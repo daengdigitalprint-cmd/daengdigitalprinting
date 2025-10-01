@@ -1,0 +1,194 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
+
+class Product extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'name',
+        'slug',
+        'description',
+        'product_details',
+        'specifications',
+        'price',
+        'original_price',
+        'stock',
+        'weight',
+        'category_id',
+        'image',
+        'images',
+        'is_featured',
+        'is_active',
+        'is_digital',
+        'digital_file_path',
+        'digital_file_name',
+        'digital_file_size',
+        'digital_instructions',
+        'digital_download_limit',
+        'digital_expires_at',
+        'shopee_link',
+    ];
+
+    protected $casts = [
+        'price' => 'decimal:2',
+        'original_price' => 'decimal:2',
+        'stock' => 'integer',
+        'weight' => 'integer',
+        'is_featured' => 'boolean',
+        'is_active' => 'boolean',
+        'is_digital' => 'boolean',
+        'images' => 'array',
+        'product_details' => 'array',
+        'specifications' => 'array',
+        'digital_expires_at' => 'datetime',
+    ];
+
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::creating(function ($product) {
+            if (empty($product->slug)) {
+                $product->slug = Str::slug($product->name);
+            }
+        });
+
+        static::updating(function ($product) {
+            if ($product->isDirty('name') && empty($product->slug)) {
+                $product->slug = Str::slug($product->name);
+            }
+        });
+    }
+
+    public function category()
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->where('is_active', true);
+    }
+
+    public function scopeFeatured($query)
+    {
+        return $query->where('is_featured', true);
+    }
+
+    public function scopeDigital($query)
+    {
+        return $query->where('is_digital', true);
+    }
+
+    public function scopePhysical($query)
+    {
+        return $query->where('is_digital', false);
+    }
+
+    public function getRouteKeyName()
+    {
+        return 'slug';
+    }
+
+    public function orderItems()
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function likedByUsers()
+    {
+        return $this->belongsToMany(User::class, 'product_likes')->withTimestamps();
+    }
+
+    public function productLikes()
+    {
+        return $this->hasMany(ProductLike::class);
+    }
+
+    public function ratings()
+    {
+        return $this->hasManyThrough(Rating::class, OrderItem::class);
+    }
+
+    public function getAverageRatingAttribute()
+    {
+        return $this->ratings()->avg('rating') ?? 0;
+    }
+
+    public function getRatingCountAttribute()
+    {
+        return $this->ratings()->count();
+    }
+
+    /**
+     * Cek apakah produk digital masih valid untuk didownload
+     */
+    public function isDigitalValid()
+    {
+        if (!$this->is_digital) {
+            return false;
+        }
+
+        // Cek apakah ada batas waktu dan sudah expired
+        if ($this->digital_expires_at && $this->digital_expires_at->isPast()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Cek apakah file digital tersedia
+     */
+    public function hasDigitalFile()
+    {
+        return $this->is_digital && $this->digital_file_path && file_exists(storage_path('app/' . $this->digital_file_path));
+    }
+
+    /**
+     * Dapatkan URL download untuk produk digital
+     */
+    public function getDigitalDownloadUrl()
+    {
+        if (!$this->hasDigitalFile()) {
+            return null;
+        }
+
+        return route('digital.download', ['product' => $this->id]);
+    }
+
+    /**
+     * Get image URL attribute
+     */
+    public function getImageUrlAttribute()
+    {
+        if (!$this->image) {
+            return null;
+        }
+        
+        // Gunakan path yang konsisten: /storage/ untuk semua halaman
+        return asset('storage/' . $this->image);
+    }
+
+    /**
+     * Get images URLs attribute
+     */
+    public function getImagesUrlsAttribute()
+    {
+        if (!$this->images || !is_array($this->images)) {
+            return [];
+        }
+        
+        // Gunakan path yang konsisten: /storage/ untuk semua halaman
+        return array_map(function($image) {
+            return asset('storage/' . $image);
+        }, $this->images);
+    }
+} 

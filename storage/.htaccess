@@ -1,0 +1,15 @@
+# Simple storage access - allow all files
+Require all granted
+Options -Indexes
+
+# Set proper headers for images
+<FilesMatch "\.(jpg|jpeg|png|gif|webp|svg|ico)$">
+    Header set Cache-Control "public, max-age=31536000"
+    Header set Access-Control-Allow-Origin "*"
+</FilesMatch>
+
+# Set proper headers for other files
+<FilesMatch "\.(pdf|doc|docx|xls|xlsx|txt|zip|rar)$">
+    Header set Cache-Control "public, max-age=86400"
+    Header set Access-Control-Allow-Origin "*"
+</FilesMatch>

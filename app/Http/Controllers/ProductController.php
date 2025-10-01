@@ -1,0 +1,165 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
+use App\Models\Product;
+use App\Models\Category;
+use App\Models\User;
+
+class ProductController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Product::with('category');
+        
+        // Search functionality
+        if ($request->has('search')) {
+            $query->where('name', 'like', '%' . $request->search . '%');
+        }
+        
+        // Category filter
+        if ($request->has('category')) {
+            $query->where('category_id', $request->category);
+        }
+        
+        $products = $query->paginate(12);
+        
+        // Transform products to include slug
+        $products->getCollection()->transform(function ($product) {
+            return [
+                'id' => $product->id,
+                'name' => $product->name,
+                'slug' => $product->slug,
+                'description' => $product->description,
+                'price' => $product->price,
+                'image' => $product->image ? asset('storage/' . $product->image) : null,
+                'stock' => $product->stock,
+                'category' => [
+                    'id' => $product->category->id,
+                    'name' => $product->category->name,
+                ],
+            ];
+        });
+        
+        $categories = Category::all();
+        
+        return Inertia::render('Products/Index', [
+            'products' => $products,
+            'categories' => $categories,
+            'filters' => $request->only(['search', 'category'])
+        ]);
+    }
+
+    public function show(Product $product)
+    {
+        // Load product with category and format data
+        $product->load('category');
+        
+        // Get ratings for this product
+        $ratings = \App\Models\Rating::whereHas('order', function ($query) use ($product) {
+            $query->whereHas('items', function ($itemQuery) use ($product) {
+                $itemQuery->where('product_id', $product->id);
+            });
+        })->with('user')->get();
+
+        $averageRating = $ratings->avg('rating') ?? 0;
+        $ratingCount = $ratings->count();
+
+        $formattedProduct = [
+            'id' => $product->id,
+            'name' => $product->name,
+            'slug' => $product->slug,
+            'description' => $product->description,
+            'price' => $product->price,
+            'original_price' => $product->original_price,
+            'discount' => $product->original_price && $product->price < $product->original_price 
+                ? round((($product->original_price - $product->price) / $product->original_price) * 100)
+                : 0,
+            'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
+            'images' => $product->images ? collect($product->images)->map(function ($image) {
+                return asset('storage/' . $image);
+            })->toArray() : [],
+            'rating' => round($averageRating, 1),
+            'reviewCount' => $ratingCount,
+            'stock' => $product->stock,
+            'category' => $product->category ? $product->category->name : 'Uncategorized',
+            'brand' => $product->product_details['brand'] ?? 'Brand',
+            'weight' => $product->product_details['dimensions'] ?? '1 kg',
+            'dimensions' => $product->product_details['dimensions'] ?? '10 x 10 x 10 cm',
+            'warranty' => $product->product_details['warranty'] ?? '1 tahun',
+            'seller' => [
+                'name' => 'Daeng Digital Printing',
+                'rating' => 4.9,
+                'location' => 'Makasar',
+                'responseTime' => '5 menit'
+            ],
+            'productDetails' => $product->product_details ?? [],
+            'specifications' => $product->specifications ?? [],
+            'shopee_link' => $product->shopee_link,
+            'reviews' => $ratings->map(function ($rating) {
+                return [
+                    'id' => $rating->id,
+                    'user' => $rating->is_anonymous ? 'Anonymous' : ($rating->user->name ?? 'User'),
+                    'rating' => $rating->rating,
+                    'comment' => $rating->comment,
+                    'date' => $rating->created_at->format('d M Y'),
+                ];
+            })->toArray()
+        ];
+
+        // Get related products from same category
+        $relatedProducts = Product::with('category')
+            ->active()
+            ->where('category_id', $product->category_id)
+            ->where('id', '!=', $product->id)
+            ->take(4)
+            ->get()
+            ->map(function ($relatedProduct) {
+                /** @var User|null $user */
+                $user = Auth::user();
+                $isLiked = false;
+                if ($user) {
+                    $isLiked = $user->likedProducts()->where('product_id', $relatedProduct->id)->exists();
+                }
+                
+                return [
+                    'id' => $relatedProduct->id,
+                    'name' => $relatedProduct->name,
+                    'slug' => $relatedProduct->slug,
+                    'description' => $relatedProduct->description,
+                    'price' => $relatedProduct->price,
+                    'original_price' => $relatedProduct->original_price,
+                    'image' => $relatedProduct->image ? asset('storage/' . $relatedProduct->image) : '/images/placeholder-product.svg',
+                    'stock' => $relatedProduct->stock,
+                    'isLiked' => $isLiked,
+                    'category' => [
+                        'id' => $relatedProduct->category->id,
+                        'name' => $relatedProduct->category->name,
+                        'slug' => $relatedProduct->category->slug,
+                    ],
+                ];
+            });
+
+        return Inertia::render('Products/Show', [
+            'product' => $formattedProduct,
+            'relatedProducts' => $relatedProducts,
+            'whatsapp' => [
+                'number' => \App\Helpers\WhatsAppHelper::getWhatsAppNumber(),
+                'business_name' => \App\Helpers\WhatsAppHelper::getBusinessName(),
+                'product_inquiry_url' => \App\Helpers\WhatsAppHelper::generateProductInquiryUrl($product, 1)
+            ]
+        ]);
+    }
+
+    public function featured()
+    {
+        $products = Product::with('category')->take(8)->get();
+        
+        return Inertia::render('Products/Featured', [
+            'products' => $products
+        ]);
+    }
+} 

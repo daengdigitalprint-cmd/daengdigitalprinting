@@ -1,0 +1,26 @@
+# Laravel Maintenance Cron Jobs
+# Add these to your server's crontab (crontab -e)
+
+# Clear expired cache entries every hour
+0 * * * * cd /var/www/daengdigitalprinting && php artisan cache:prune-stale-tags >> /dev/null 2>&1
+
+# Clear expired sessions every day at 2 AM
+0 2 * * * cd /var/www/daengdigitalprinting && php artisan session:gc >> /dev/null 2>&1
+
+# Clear expired tokens every day at 3 AM
+0 3 * * * cd /var/www/daengdigitalprinting && php artisan auth:clear-resets >> /dev/null 2>&1
+
+# Backup database every day at 4 AM
+0 4 * * * cd /var/www/daengdigitalprinting && php artisan backup:run >> /dev/null 2>&1
+
+# Clear temporary files every week on Sunday at 5 AM
+0 5 * * 0 cd /var/www/daengdigitalprinting && php artisan temp:clear >> /dev/null 2>&1
+
+# Optimize database every week on Sunday at 6 AM
+0 6 * * 0 cd /var/www/daengdigitalprinting && php artisan db:optimize >> /dev/null 2>&1
+
+# SSL Certificate renewal check (Let's Encrypt)
+0 12 * * * /usr/bin/certbot renew --quiet
+
+# Log rotation check
+0 0 * * 0 /usr/sbin/logrotate /etc/logrotate.d/laravel

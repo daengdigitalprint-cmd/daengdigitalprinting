@@ -1,0 +1,918 @@
+<script setup lang="ts">
+import { ref, computed } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import StoreLayout from '@/layouts/StoreLayout.vue';
+import {
+    Star,
+    ShoppingCart,
+    Minus,
+    Plus,
+    Star as StarIcon
+} from 'lucide-vue-next';
+import { useCart } from '@/composables/useCart';
+import { showLoginRequiredForCart, showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';
+
+interface Product {
+    id: number;
+    name: string;
+    slug?: string;
+    description: string;
+    price: number;
+    original_price?: number;
+    discount?: number;
+    image: string;
+    images: string[];
+    rating: number;
+    reviewCount: number;
+    stock: number;
+    category: string;
+    brand: string;
+    weight: string;
+    dimensions: string;
+    warranty: string;
+    shopee_link?: string;
+    seller: {
+        name: string;
+        rating: number;
+        location: string;
+        responseTime: string;
+    };
+    productDetails: {
+        [key: string]: string;
+    };
+    specifications: {
+        [key: string]: string;
+    };
+    reviews: Array<{
+        id: number;
+        user: string;
+        rating: number;
+        comment: string;
+        date: string;
+        images?: string[];
+    }>;
+}
+
+interface Props {
+    product: Product;
+    relatedProducts?: Product[];
+    whatsapp?: {
+        number: string;
+        business_name: string;
+        product_inquiry_url: string;
+    };
+}
+
+const props = defineProps<Props>();
+
+const { addToCart } = useCart();
+const quantity = ref(1);
+const isWishlisted = ref(false);
+const showAllReviews = ref(false);
+const showProductDetails = ref(false);
+const activeImageIndex = ref(0);
+
+// Get all images including main image
+const allImages = computed(() => {
+    const images: string[] = [];
+    
+    // Add main image if it exists
+    if (props.product.image) {
+        images.push(props.product.image);
+    }
+    
+    // Add additional images if they exist
+    if (props.product.images && props.product.images.length > 0) {
+        // Filter out duplicates by comparing URLs
+        props.product.images.forEach(image => {
+            if (!images.includes(image)) {
+                images.push(image);
+            }
+        });
+    }
+    
+    return images;
+});
+
+const setActiveImage = (index: number) => {
+    activeImageIndex.value = index;
+};
+
+// Swipe functionality for main image
+const startX = ref(0);
+const currentX = ref(0);
+const isDragging = ref(false);
+
+const handleTouchStart = (e: TouchEvent) => {
+    startX.value = e.touches[0].clientX;
+    isDragging.value = true;
+};
+
+const handleTouchMove = (e: TouchEvent) => {
+    if (!isDragging.value) return;
+    currentX.value = e.touches[0].clientX;
+};
+
+const handleTouchEnd = () => {
+    if (!isDragging.value) return;
+    
+    const diff = startX.value - currentX.value;
+    const threshold = 50; // Minimum swipe distance
+    
+    if (Math.abs(diff) > threshold) {
+        if (diff > 0 && activeImageIndex.value < allImages.value.length - 1) {
+            // Swipe left - next image
+            activeImageIndex.value++;
+        } else if (diff < 0 && activeImageIndex.value > 0) {
+            // Swipe right - previous image
+            activeImageIndex.value--;
+        }
+    }
+    
+    isDragging.value = false;
+};
+
+
+
+const formatPrice = (price: number) => {
+    return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+    }).format(price);
+};
+
+const discountPercentage = computed(() => {
+    if (props.product.original_price && props.product.price < props.product.original_price) {
+        return Math.round(((props.product.original_price - props.product.price) / props.product.original_price) * 100);
+    }
+    return 0;
+});
+
+const incrementQuantity = () => {
+    if (quantity.value < props.product.stock) {
+        quantity.value++;
+    }
+};
+
+const decrementQuantity = () => {
+    if (quantity.value > 1) {
+        quantity.value--;
+    }
+};
+
+const addToCartHandler = async () => {
+    try {
+        console.log('Adding to cart:', props.product.id, quantity.value);
+        const result = await addToCart(props.product.id, quantity.value);
+        console.log('Add to cart result:', result);
+        
+        if (result.success) {
+            // Produk berhasil ditambahkan ke keranjang
+            showSuccessMessage(
+                'Produk Ditambahkan ke Keranjang! 🛒', 
+                `${props.product.name} berhasil ditambahkan ke keranjang dengan jumlah ${quantity.value}. 
+                
+Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
+            );
+        } else {
+            if (result.message && result.message.includes('login')) {
+                showLoginRequiredForCart();
+            } else {
+                // Gagal menambahkan produk
+                showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
+            }
+        }
+    } catch (error) {
+        console.error('Error in addToCartHandler:', error);
+        showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
+    }
+};
+
+const buyNow = async () => {
+    try {
+        console.log('Buy now for product:', props.product.id, quantity.value);
+        const result = await addToCart(props.product.id, quantity.value);
+        console.log('Buy now result:', result);
+        
+        if (result.success) {
+            // Produk berhasil ditambahkan ke keranjang
+            showSuccessMessage(
+                'Produk Ditambahkan ke Keranjang! 🛒', 
+                `${props.product.name} berhasil ditambahkan ke keranjang dengan jumlah ${quantity.value}. 
+                
+Mengalihkan ke halaman keranjang...
+                
+Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
+            );
+            
+            // Tunggu sebentar agar user bisa membaca pesan
+            setTimeout(() => {
+                router.visit('/cart');
+            }, 2000);
+        } else {
+            if (result.message && result.message.includes('login')) {
+                showLoginRequiredForCart();
+            } else {
+                // Gagal menambahkan produk
+                showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
+            }
+        }
+    } catch (error) {
+        console.error('Error in buyNow:', error);
+        showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
+    }
+};
+
+const checkoutViaWhatsApp = () => {
+    if (props.whatsapp?.product_inquiry_url) {
+        // Gunakan URL dari backend yang sudah diformat
+        window.open(props.whatsapp.product_inquiry_url, '_blank');
+    } else {
+        // Fallback jika data WhatsApp tidak tersedia
+        const message = `Halo! Saya ingin membeli produk ini:
+
+*${props.product.name}*
+Harga: ${formatPrice(props.product.price)}
+Jumlah: ${quantity.value}
+Total: ${formatPrice(props.product.price * quantity.value)}
+
+Link produk: ${window.location.href}
+
+Mohon informasi lebih lanjut untuk proses pembayaran. Terima kasih!`;
+
+        const encodedMessage = encodeURIComponent(message);
+        const whatsappNumber = props.whatsapp?.number || '6281234567890';
+        const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodedMessage}`;
+        window.open(whatsappUrl, '_blank');
+    }
+};
+
+const openShopeeLink = () => {
+    if (props.product.shopee_link) {
+        window.open(props.product.shopee_link, '_blank');
+    }
+};
+
+const toggleWishlist = () => {
+    isWishlisted.value = !isWishlisted.value;
+};
+
+const shareProduct = async () => {
+    try {
+        if (navigator.share) {
+            await navigator.share({
+                title: props.product.name,
+                text: `Lihat produk ini: ${props.product.name}`,
+                url: window.location.href
+            });
+        } else {
+            await navigator.clipboard.writeText(window.location.href);
+            showSuccessMessage('Berhasil', 'Link produk berhasil disalin!');
+        }
+    } catch (error) {
+        console.error('Error sharing product:', error);
+        try {
+            const textArea = document.createElement('textarea');
+            textArea.value = window.location.href;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textArea);
+            showSuccessMessage('Berhasil', 'Link produk berhasil disalin!');
+        } catch (fallbackError) {
+            console.error('Fallback copy also failed:', fallbackError);
+            showErrorMessage('Error', 'Gagal menyalin link produk');
+        }
+    }
+};
+
+const goBack = () => {
+    router.visit('/');
+};
+
+const displayedReviews = computed(() => {
+    return showAllReviews.value 
+        ? props.product.reviews 
+        : props.product.reviews.slice(0, 3);
+});
+
+const averageRating = computed(() => {
+    return props.product.rating || 0;
+});
+</script>
+
+<template>
+    <StoreLayout>
+        <Head :title="`${product.name} - Daeng Digital Printing`" />
+
+        <!-- Mobile Layout -->
+        <div class="lg:hidden bg-white">
+            <!-- Header -->
+            <div class="sticky top-0 z-40 bg-white border-b border-gray-200">
+                <div class="flex items-center justify-between px-3 py-2">
+                    <button
+                        @click="goBack"
+                        class="w-10 h-10 bg-white rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-gray-600">
+                            <path d="m12 19-7-7 7-7"></path>
+                            <path d="M19 12H5"></path>
+                        </svg>
+                    </button>
+                    <div class="flex items-center space-x-2">
+                        <button
+                            @click="toggleWishlist"
+                            class="w-10 h-10 bg-white rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" :class="isWishlisted ? 'text-red-500 fill-current' : 'text-gray-600'">
+                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                            </svg>
+                        </button>
+                        <button
+                            @click="shareProduct"
+                            class="w-10 h-10 bg-white rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-gray-600">
+                                <circle cx="18" cy="5" r="3"></circle>
+                                <circle cx="6" cy="12" r="3"></circle>
+                                <circle cx="18" cy="19" r="3"></circle>
+                                <line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line>
+                                <line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Product Images -->
+            <div class="relative">
+                <!-- Main Image -->
+                <div class="aspect-square">
+                    <img
+                        :src="allImages[activeImageIndex]"
+                        :alt="product.name"
+                        class="w-full h-full object-cover"
+                        @touchstart="handleTouchStart"
+                        @touchmove="handleTouchMove"
+                        @touchend="handleTouchEnd"
+                    />
+                </div>
+                
+                <!-- Thumbnail Images -->
+                <div v-if="allImages.length > 1" class="px-3 py-2 bg-white border-t border-gray-200">
+                    <div class="flex space-x-2 overflow-x-auto no-scrollbar">
+                        <div
+                            v-for="(image, index) in allImages"
+                            :key="index"
+                            @click="setActiveImage(index)"
+                            class="flex-shrink-0 w-16 h-16 border-2 rounded-lg overflow-hidden cursor-pointer transition-all duration-200"
+                            :class="index === activeImageIndex ? 'border-green-500' : 'border-gray-200'"
+                        >
+                            <img
+                                :src="image"
+                                :alt="`${product.name} - Gambar ${index + 1}`"
+                                class="w-full h-full object-cover"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Product Info -->
+            <div class="px-3 py-4 space-y-4">
+                <!-- Price and Discount -->
+                <div class="flex items-center space-x-2">
+                    <span class="text-2xl font-bold text-red-600">
+                        {{ formatPrice(product.price) }}
+                    </span>
+                    <span v-if="discountPercentage > 0" class="text-lg text-gray-400 line-through">
+                        {{ formatPrice(product.original_price!) }}
+                    </span>
+                    <span v-if="discountPercentage > 0" class="bg-red-500 text-white text-xs px-2 py-1 rounded-full font-bold">
+                        {{ discountPercentage }}%
+                    </span>
+                </div>
+
+                <!-- Product Name -->
+                <h1 class="text-lg font-bold text-gray-900">{{ product.name }}</h1>
+
+                <!-- Rating -->
+                <div class="flex items-center space-x-2">
+                    <div class="flex items-center space-x-1">
+                        <StarIcon
+                            v-for="i in 5"
+                            :key="i"
+                            class="w-4 h-4"
+                            :class="i <= averageRating ? 'text-yellow-400 fill-current' : 'text-gray-300'"
+                        />
+                    </div>
+                    <span class="text-sm text-gray-600">{{ averageRating.toFixed(1) }}</span>
+                    <span class="text-sm text-gray-400">({{ product.reviewCount }} ulasan)</span>
+                </div>
+
+                <!-- Stock Status -->
+                <div class="flex items-center space-x-2">
+                    <span class="text-sm text-gray-600">Stok:</span>
+                    <span class="text-sm font-medium" :class="product.stock > 10 ? 'text-green-600' : 'text-red-600'">
+                        {{ product.stock > 10 ? `${product.stock} tersedia` : `Sisa ${product.stock}` }}
+                    </span>
+                </div>
+
+                <!-- Quantity Selector -->
+                <div class="flex items-center space-x-4">
+                    <span class="text-sm font-medium text-gray-900">Jumlah:</span>
+                    <div class="flex items-center space-x-2">
+                        <button
+                            @click="decrementQuantity"
+                            :disabled="quantity <= 1"
+                            class="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <Minus class="w-4 h-4" />
+                        </button>
+                        <span class="w-8 text-center font-medium">{{ quantity }}</span>
+                        <button
+                            @click="incrementQuantity"
+                            :disabled="quantity >= product.stock"
+                            class="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <Plus class="w-4 h-4" />
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="space-y-3">
+                    <!-- Main Action Buttons Row -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <button
+                            @click="addToCartHandler"
+                            class="bg-red-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-red-700 transition-colors flex items-center justify-center space-x-2"
+                        >
+                            <ShoppingCart class="w-5 h-5" />
+                            <span>Tambah</span>
+                        </button>
+                        <button
+                            @click="buyNow"
+                            class="bg-green-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-green-700 transition-colors"
+                        >
+                            Beli Sekarang
+                        </button>
+                    </div>
+                    
+                    <!-- Social Media Buttons Section -->
+                    <div class="space-y-2">
+                        <p class="text-sm text-gray-600 font-medium">Atau Beli Melalui :</p>
+                        <div class="flex justify-start space-x-4">
+                        <!-- Circular WhatsApp Button -->
+                        <button
+                            @click="checkoutViaWhatsApp"
+                            class="w-12 h-12 bg-green-500 text-white rounded-full font-semibold hover:bg-green-600 transition-colors flex items-center justify-center"
+                            title="Beli via WhatsApp"
+                        >
+                            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488"/>
+                            </svg>
+                        </button>
+                        <!-- Circular Shopee Button -->
+                        <button
+                            v-if="product.shopee_link"
+                            @click="openShopeeLink"
+                            class="w-12 h-12 bg-orange-500 text-white rounded-full font-semibold hover:bg-orange-600 transition-colors flex items-center justify-center p-2"
+                            title="Lihat di Shopee"
+                        >
+                            <img 
+                                src="/shopee.png" 
+                                alt="Shopee" 
+                                class="w-8 h-8 object-contain"
+                            />
+                        </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Seller Info -->
+                <div class="bg-gray-50 rounded-lg p-3">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
+                            <span class="text-green-600 font-bold text-sm">{{ product.seller.name.charAt(0) }}</span>
+                        </div>
+                        <div>
+                            <h3 class="font-medium text-gray-900">{{ product.seller.name }}</h3>
+                            <div class="flex items-center space-x-2 text-xs text-gray-600">
+                                <Star class="w-3 h-3 text-yellow-400" />
+                                <span>{{ product.seller.rating }}</span>
+                                <span>•</span>
+                                <span>{{ product.seller.location }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Product Details -->
+            <div class="border-t border-gray-200">
+                <div class="px-3 py-4">
+                    <button 
+                        @click="showProductDetails = !showProductDetails"
+                        class="flex items-center justify-between w-full text-left group hover:bg-gray-50 rounded-lg p-3 transition-all duration-200"
+                    >
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-900">Detail Produk</h2>
+                            <span class="text-sm text-gray-500 font-medium">Lihat detail</span>
+                        </div>
+                        <svg 
+                            class="w-5 h-5 text-gray-400 group-hover:text-gray-600 transition-all duration-200"
+                            :class="showProductDetails ? 'rotate-180' : ''"
+                            fill="none" 
+                            stroke="currentColor" 
+                            viewBox="0 0 24 24"
+                        >
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                    </button>
+                    
+                    <div 
+                        v-show="showProductDetails"
+                        class="mt-4 bg-gray-50 rounded-xl p-4 space-y-3 text-sm transition-all duration-300 ease-in-out"
+                    >
+                        <div class="text-gray-700 whitespace-pre-line">{{ product.description }}</div>
+                    </div>
+                </div>
+            </div>
+
+
+
+            <!-- Reviews -->
+            <div class="border-t border-gray-200">
+                <div class="px-3 py-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold text-gray-900">Ulasan ({{ product.reviewCount }})</h2>
+                    </div>
+                    
+                    <!-- No Reviews Message -->
+                    <div v-if="product.reviews.length === 0" class="text-center py-8">
+                        <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <StarIcon class="w-8 h-8 text-gray-400" />
+                        </div>
+                        <p class="text-gray-500 text-sm">Belum ada ulasan untuk produk ini</p>
+                        <p class="text-gray-400 text-xs mt-1">Jadilah yang pertama memberikan ulasan!</p>
+                    </div>
+                    
+                    <!-- Reviews List -->
+                    <div v-else class="space-y-4">
+                        <div
+                            v-for="review in displayedReviews"
+                            :key="review.id"
+                            class="border-b border-gray-100 pb-4 last:border-b-0"
+                        >
+                            <div class="flex items-start space-x-3">
+                                <div class="w-8 h-8 bg-gray-200 rounded-full flex items-center justify-center">
+                                    <span class="text-gray-600 text-xs font-medium">{{ review.user.charAt(0) }}</span>
+                                </div>
+                                <div class="flex-1">
+                                    <div class="flex items-center space-x-2 mb-1">
+                                        <span class="font-medium text-sm">{{ review.user }}</span>
+                                        <div class="flex items-center space-x-1">
+                                            <StarIcon
+                                                v-for="i in 5"
+                                                :key="i"
+                                                class="w-3 h-3"
+                                                :class="i <= review.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'"
+                                            />
+                                        </div>
+                                    </div>
+                                    <p class="text-sm text-gray-700 mb-2">{{ review.comment }}</p>
+                                    <span class="text-xs text-gray-500">{{ review.date }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Show More/Less Button -->
+                        <div v-if="product.reviews.length > 3" class="pt-2">
+                            <button
+                                @click="showAllReviews = !showAllReviews"
+                                class="w-full text-center py-3 px-4 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                            >
+                                {{ showAllReviews ? 'Sembunyikan Ulasan' : `Lihat ${product.reviews.length - 3} Ulasan Lainnya` }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Related Products -->
+            <div class="border-t border-gray-200">
+                <div class="px-3 py-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold text-gray-900">Produk Lainnya</h2>
+                        <Link
+                            href="/products"
+                            class="text-red-600 text-sm font-medium hover:text-red-700 transition-colors"
+                        >
+                            Lihat Semua
+                        </Link>
+                    </div>
+                    <div class="overflow-x-auto -mx-2">
+                        <div class="flex space-x-4 px-2 pb-2 snap-x snap-mandatory">
+                            <div
+                                v-for="relatedProduct in relatedProducts"
+                                :key="relatedProduct.id"
+                                class="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition-shadow flex-shrink-0 w-48 snap-start"
+                            >
+                                <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
+                                    <div class="relative aspect-square">
+                                        <img
+                                            :src="relatedProduct.image"
+                                            :alt="relatedProduct.name"
+                                            class="w-full h-full object-cover"
+                                        />
+                                        <div v-if="relatedProduct.discount" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-1.5 py-0.5 rounded font-bold">
+                                            {{ relatedProduct.discount }}%
+                                        </div>
+                                    </div>
+                                </Link>
+                                <div class="p-2">
+                                    <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
+                                        <h3 class="font-medium text-gray-900 text-xs mb-1 line-clamp-2 hover:text-red-600 transition-colors">
+                                            {{ relatedProduct.name }}
+                                        </h3>
+                                    </Link>
+                                    <div class="flex items-center space-x-1 mb-2">
+                                        <span v-if="relatedProduct.original_price" class="text-gray-400 line-through text-xs">
+                                            {{ formatPrice(relatedProduct.original_price) }}
+                                        </span>
+                                        <span class="text-red-600 font-bold text-xs">
+                                            {{ formatPrice(relatedProduct.price) }}
+                                        </span>
+                                    </div>
+                                                                         <button
+                                         @click="async () => {
+                                             try {
+                                                 const result = await addToCart(relatedProduct.id, 1);
+                                                 if (result.success) {
+                                                     showSuccessMessage(
+                                                         'Produk Ditambahkan ke Keranjang! 🛒', 
+                                                         `${relatedProduct.name} berhasil ditambahkan ke keranjang. 
+                                                         
+Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
+                                                     );
+                                                 } else if (result.message && result.message.includes('login')) {
+                                                     showLoginRequiredForCart();
+                                                 } else {
+                                                     showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
+                                                 }
+                                             } catch (error) {
+                                                 console.error('Error adding related product to cart:', error);
+                                                 showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
+                                             }
+                                         }"
+                                         class="w-full bg-red-600 text-white py-1.5 px-2 rounded text-xs font-medium hover:bg-red-700 transition-colors"
+                                     >
+                                         Tambah
+                                     </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Desktop Layout -->
+        <div class="hidden lg:block bg-gray-50 min-h-screen">
+            <div class="max-w-7xl mx-auto px-6 py-8">
+                <!-- Breadcrumb -->
+                <div class="mb-8">
+                    <nav class="flex items-center space-x-2 text-sm text-gray-600">
+                        <Link href="/" class="hover:text-red-600 transition-colors">Home</Link>
+                        <span>/</span>
+                        <Link href="/products" class="hover:text-red-600 transition-colors">Products</Link>
+                        <span>/</span>
+                        <span class="text-gray-900">{{ product.name }}</span>
+                    </nav>
+                </div>
+
+                <!-- Product Details -->
+                <div class="grid grid-cols-2 gap-12">
+                    <!-- Product Images -->
+                    <div class="space-y-4">
+                        <!-- Main Image -->
+                        <div class="aspect-square bg-white rounded-xl overflow-hidden">
+                            <img
+                                :src="allImages[activeImageIndex]"
+                                :alt="product.name"
+                                class="w-full h-full object-cover"
+                            />
+                        </div>
+                        
+                        <!-- Thumbnail Images -->
+                        <div v-if="allImages.length > 1" class="grid grid-cols-4 gap-4">
+                            <button
+                                v-for="(image, index) in allImages"
+                                :key="index"
+                                @click="setActiveImage(index)"
+                                class="aspect-square bg-white rounded-lg overflow-hidden border-2 transition-all"
+                                :class="activeImageIndex === index ? 'border-red-500' : 'border-gray-200 hover:border-gray-300'"
+                            >
+                                <img
+                                    :src="image"
+                                    :alt="`${product.name} - Image ${index + 1}`"
+                                    class="w-full h-full object-cover"
+                                />
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Product Info -->
+                    <div class="space-y-6">
+                        <!-- Product Title & Rating -->
+                        <div>
+                            <h1 class="text-3xl font-bold text-gray-900 mb-2">{{ product.name }}</h1>
+                            <div class="flex items-center space-x-4">
+                                <div class="flex items-center space-x-1">
+                                    <Star v-for="i in 5" :key="i" class="w-5 h-5" :class="i <= averageRating ? 'text-yellow-400 fill-current' : 'text-gray-300'" />
+                                    <span class="text-sm text-gray-600 ml-2">{{ averageRating }}/5</span>
+                                </div>
+                                <span class="text-sm text-gray-500">({{ product.reviewCount }} ulasan)</span>
+                            </div>
+                        </div>
+
+                        <!-- Price -->
+                        <div class="space-y-2">
+                            <div class="flex items-center space-x-3">
+                                <span class="text-3xl font-bold text-red-600">{{ formatPrice(product.price) }}</span>
+                                <span v-if="product.original_price" class="text-xl text-gray-400 line-through">{{ formatPrice(product.original_price) }}</span>
+                                <span v-if="discountPercentage > 0" class="bg-red-100 text-red-600 px-2 py-1 rounded text-sm font-semibold">{{ discountPercentage }}% OFF</span>
+                            </div>
+                        </div>
+
+                        <!-- Stock Status -->
+                        <div class="flex items-center space-x-2">
+                            <div class="w-3 h-3 rounded-full" :class="product.stock > 0 ? 'bg-green-500' : 'bg-red-500'"></div>
+                            <span class="text-sm" :class="product.stock > 0 ? 'text-green-600' : 'text-red-600'">
+                                {{ product.stock > 0 ? `${product.stock} tersedia` : 'Stok habis' }}
+                            </span>
+                        </div>
+
+                        <!-- Quantity Selector -->
+                        <div class="space-y-3">
+                            <label class="text-sm font-medium text-gray-700">Jumlah:</label>
+                            <div class="flex items-center space-x-3">
+                                <button
+                                    @click="decrementQuantity"
+                                    :disabled="quantity <= 1"
+                                    class="w-10 h-10 border border-gray-300 rounded-lg flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <Minus class="w-4 h-4" />
+                                </button>
+                                <span class="w-16 text-center text-lg font-medium">{{ quantity }}</span>
+                                <button
+                                    @click="incrementQuantity"
+                                    :disabled="quantity >= product.stock"
+                                    class="w-10 h-10 border border-gray-300 rounded-lg flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <Plus class="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="space-y-3">
+                            <!-- Main Action Buttons Row -->
+                            <div class="grid grid-cols-2 gap-3">
+                                <button
+                                    @click="addToCartHandler"
+                                    :disabled="product.stock <= 0"
+                                    class="bg-red-600 text-white py-4 px-6 rounded-xl font-semibold hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                >
+                                    <ShoppingCart class="w-5 h-5 inline mr-2" />
+                                    Tambah ke Keranjang
+                                </button>
+                                <button
+                                    @click="buyNow"
+                                    :disabled="product.stock <= 0"
+                                    class="bg-green-600 text-white py-4 px-6 rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                >
+                                    Beli Sekarang
+                                </button>
+                            </div>
+                            
+                            <!-- Social Media Buttons Section -->
+                            <div class="space-y-2">
+                                <p class="text-sm text-gray-600 font-medium">Atau Beli Melalui :</p>
+                                <div class="flex justify-start space-x-4">
+                                <!-- Circular WhatsApp Button -->
+                                <button
+                                    @click="checkoutViaWhatsApp"
+                                    class="w-16 h-16 bg-green-500 text-white rounded-full font-semibold hover:bg-green-600 transition-colors flex items-center justify-center"
+                                    title="Beli via WhatsApp"
+                                >
+                                    <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488"/>
+                                    </svg>
+                                </button>
+                                <!-- Circular Shopee Button -->
+                                <button
+                                    v-if="product.shopee_link"
+                                    @click="openShopeeLink"
+                                    class="w-16 h-16 bg-orange-500 text-white rounded-full font-semibold hover:bg-orange-600 transition-colors flex items-center justify-center p-3"
+                                    title="Lihat di Shopee"
+                                >
+                                    <img 
+                                        src="/shopee.png" 
+                                        alt="Shopee" 
+                                        class="w-10 h-10 object-contain"
+                                    />
+                                </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Product Description - Moved below images -->
+                <div class="bg-white rounded-xl p-8 mt-8">
+                    <h3 class="text-2xl font-bold text-gray-900 mb-6">Deskripsi Produk</h3>
+                    <div class="text-gray-600 leading-relaxed whitespace-pre-line break-words text-base">
+                        {{ product.description }}
+                    </div>
+                </div>
+
+                <!-- Related Products -->
+                <div v-if="relatedProducts && relatedProducts.length > 0" class="mt-16">
+                    <div class="flex items-center justify-between mb-8">
+                        <h2 class="text-2xl font-bold text-gray-900">Produk Terkait</h2>
+                        <Link
+                            href="/products"
+                            class="text-red-600 font-medium hover:text-red-700 transition-colors"
+                        >
+                            Lihat Semua
+                        </Link>
+                    </div>
+                    <div class="grid grid-cols-5 gap-6">
+                        <div
+                            v-for="relatedProduct in relatedProducts"
+                            :key="relatedProduct.id"
+                            class="bg-white rounded-xl overflow-hidden transition-all duration-300 transform hover:-translate-y-1"
+                        >
+                            <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
+                                <div class="relative aspect-square">
+                                    <img
+                                        :src="relatedProduct.image"
+                                        :alt="relatedProduct.name"
+                                        class="w-full h-full object-cover"
+                                    />
+                                    <div v-if="relatedProduct.discount" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-2 py-1 rounded font-bold">
+                                        {{ relatedProduct.discount }}%
+                                    </div>
+                                </div>
+                            </Link>
+                            <div class="p-4">
+                                <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
+                                    <h3 class="font-semibold text-gray-900 text-sm mb-2 line-clamp-2 hover:text-red-600 transition-colors">
+                                        {{ relatedProduct.name }}
+                                    </h3>
+                                </Link>
+                                <div class="flex items-center space-x-2 mb-3">
+                                    <span v-if="relatedProduct.original_price" class="text-gray-400 line-through text-sm">
+                                        {{ formatPrice(relatedProduct.original_price) }}
+                                    </span>
+                                    <span class="text-red-600 font-bold text-lg">
+                                        {{ formatPrice(relatedProduct.price) }}
+                                    </span>
+                                </div>
+                                                                 <button
+                                     @click="async () => {
+                                         try {
+                                             const result = await addToCart(relatedProduct.id, 1);
+                                             if (result.success) {
+                                                 showSuccessMessage(
+                                                     'Produk Ditambahkan ke Keranjang! 🛒', 
+                                                     `${relatedProduct.name} berhasil ditambahkan ke keranjang. 
+                                                     
+Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
+                                                 );
+                                             } else if (result.message && result.message.includes('login')) {
+                                                 showLoginRequiredForCart();
+                                             } else {
+                                                 showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
+                                             }
+                                         } catch (error) {
+                                             console.error('Error adding related product to cart:', error);
+                                             showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
+                                         }
+                                     }"
+                                     class="w-full bg-red-600 text-white py-2 px-4 rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
+                                 >
+                                     Tambah ke Keranjang
+                                 </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </StoreLayout>
+</template> 

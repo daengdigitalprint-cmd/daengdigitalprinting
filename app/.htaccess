@@ -1,0 +1,17 @@
+# App Directory Protection
+# Deny access to all files in app directory
+
+# Deny all access
+Require all denied
+
+# Alternative method for older Apache versions
+<Files "*">
+    Order allow,deny
+    Deny from all
+</Files>
+
+# Prevent directory listing
+Options -Indexes
+
+# Custom error page
+ErrorDocument 403 "Access Forbidden"
