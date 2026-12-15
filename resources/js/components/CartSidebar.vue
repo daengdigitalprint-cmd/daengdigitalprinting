@@ -61,7 +61,7 @@ const closeCart = () => {
                 leave-from="opacity-100"
                 leave-to="opacity-0"
             >
-                <div class="fixed inset-0 bg-black bg-opacity-25 transition-opacity" />
+                <div class="fixed inset-0 bg-black/25 transition-opacity" />
             </TransitionChild>
 
             <div class="fixed inset-0 overflow-hidden">

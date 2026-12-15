@@ -74,6 +74,46 @@ export interface Village {
     province?: string;
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * fetch dengan percobaan ulang. Sinyal HP yang putus sesaat sebelumnya membuat
+ * daftar provinsi/kurir kosong tanpa pesan. Kegagalan jaringan dan galat 5xx
+ * dicoba ulang (jeda 0,6 dtk lalu 2,4 dtk); tiap percobaan dibatasi 20 detik.
+ */
+export async function fetchRetry(url: string, init: RequestInit = {}, attempts = 3): Promise<Response> {
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 20000);
+        try {
+            const response = await fetch(url, {
+                credentials: 'same-origin',
+                ...init,
+                headers: { Accept: 'application/json', ...((init.headers as Record<string, string>) || {}) },
+                signal: controller.signal,
+            });
+            if (response.status < 500 || attempt === attempts - 1) {
+                return response;
+            }
+            lastError = new Error(`HTTP error! status: ${response.status}`);
+        } catch (err) {
+            lastError = err;
+        } finally {
+            clearTimeout(timeoutId);
+        }
+        if (attempt < attempts - 1) {
+            await sleep(600 * (attempt + 1) * (attempt + 1));
+        }
+    }
+    throw lastError;
+}
+
+export interface RegionLoadError {
+    message: string;
+    retry: () => Promise<void>;
+}
+
 export function useShipping() {
     const provinces = ref<Province[]>([]);
     const cities = ref<City[]>([]);
@@ -88,6 +128,8 @@ export function useShipping() {
     const shippingCosts = ref<ShippingCost[]>([]);
     const isLoading = ref(false);
     const error = ref<string>('');
+    // Gagal memuat daftar wilayah/kurir: ditampilkan di formulir dengan tombol "Coba lagi"
+    const regionError = ref<RegionLoadError | null>(null);
 
     // Provider state
     const shippingProvider = ref<string>('rajaongkir');
@@ -99,15 +141,9 @@ export function useShipping() {
         try {
             isLoading.value = true;
             error.value = '';
+            regionError.value = null;
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to match backend
-
-            const response = await fetch('/api/shipping/provinces', {
-                signal: controller.signal
-            });
-
-            clearTimeout(timeoutId);
+            const response = await fetchRetry('/api/shipping/provinces');
 
 
             if (!response.ok) {
@@ -124,17 +160,23 @@ export function useShipping() {
                     ...item
                 }));
                 provinces.value = normalizedData;
+                if (normalizedData.length === 0) {
+                    regionError.value = { message: 'Daftar provinsi belum tersedia. Coba lagi beberapa saat lagi.', retry: () => loadProvinces() };
+                }
             } else {
                 console.error('useShipping: API returned success: false, message:', data.message);
                 error.value = data.message || 'Gagal memuat data provinsi';
+                regionError.value = { message: 'Gagal memuat daftar provinsi. Periksa koneksi internet Anda.', retry: () => loadProvinces() };
                 provinces.value = [];
             }
         } catch (err) {
             console.error('useShipping: Error in loadProvinces:', err);
             if (err instanceof Error && err.name === 'AbortError') {
                 error.value = 'Request timeout - gagal memuat data provinsi';
+                regionError.value = { message: 'Gagal memuat daftar provinsi. Periksa koneksi internet Anda.', retry: () => loadProvinces() };
             } else {
                 error.value = 'Terjadi kesalahan saat memuat data provinsi';
+                regionError.value = { message: 'Gagal memuat daftar provinsi. Periksa koneksi internet Anda.', retry: () => loadProvinces() };
             }
             provinces.value = [];
         } finally {
@@ -147,15 +189,9 @@ export function useShipping() {
         try {
             isLoading.value = true;
             error.value = '';
+            regionError.value = null;
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to match backend
-
-            const response = await fetch(`/api/shipping/cities?province_id=${provinceId}`, {
-                signal: controller.signal
-            });
-
-            clearTimeout(timeoutId);
+            const response = await fetchRetry(`/api/shipping/cities?province_id=${provinceId}`);
 
 
             if (!response.ok) {
@@ -174,13 +210,16 @@ export function useShipping() {
                 cities.value = normalizedData;
             } else {
                 error.value = data.message || 'Gagal memuat data kota';
+                regionError.value = { message: 'Gagal memuat daftar kota/kabupaten. Periksa koneksi internet Anda.', retry: () => loadCities(provinceId) };
                 cities.value = [];
             }
         } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') {
                 error.value = 'Request timeout - gagal memuat data kota';
+                regionError.value = { message: 'Gagal memuat daftar kota/kabupaten. Periksa koneksi internet Anda.', retry: () => loadCities(provinceId) };
             } else {
                 error.value = 'Terjadi kesalahan saat memuat data kota';
+                regionError.value = { message: 'Gagal memuat daftar kota/kabupaten. Periksa koneksi internet Anda.', retry: () => loadCities(provinceId) };
                 console.error('Error loading cities:', err);
             }
             cities.value = [];
@@ -194,15 +233,9 @@ export function useShipping() {
         try {
             isLoading.value = true;
             error.value = '';
+            regionError.value = null;
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to match backend
-
-            const response = await fetch(`/api/shipping/districts?city_id=${cityId}`, {
-                signal: controller.signal
-            });
-
-            clearTimeout(timeoutId);
+            const response = await fetchRetry(`/api/shipping/districts?city_id=${cityId}`);
 
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
@@ -220,13 +253,16 @@ export function useShipping() {
                 districts.value = normalizedData;
             } else {
                 error.value = data.message || 'Gagal memuat data district';
+                regionError.value = { message: 'Gagal memuat daftar kecamatan. Periksa koneksi internet Anda.', retry: () => loadDistricts(cityId) };
                 districts.value = [];
             }
         } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') {
                 error.value = 'Request timeout - gagal memuat data district';
+                regionError.value = { message: 'Gagal memuat daftar kecamatan. Periksa koneksi internet Anda.', retry: () => loadDistricts(cityId) };
             } else {
                 error.value = 'Terjadi kesalahan saat memuat data district';
+                regionError.value = { message: 'Gagal memuat daftar kecamatan. Periksa koneksi internet Anda.', retry: () => loadDistricts(cityId) };
                 console.error('Error loading districts:', err);
             }
             districts.value = [];
@@ -240,15 +276,9 @@ export function useShipping() {
         try {
             isLoading.value = true;
             error.value = '';
+            regionError.value = null;
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to match backend
-
-            const response = await fetch(`/api/shipping/subdistricts?district_id=${districtId}`, {
-                signal: controller.signal
-            });
-
-            clearTimeout(timeoutId);
+            const response = await fetchRetry(`/api/shipping/subdistricts?district_id=${districtId}`);
 
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
@@ -266,12 +296,15 @@ export function useShipping() {
                 subdistricts.value = normalizedData;
             } else {
                 error.value = data.message || 'Gagal memuat data subdistrict';
+                regionError.value = { message: 'Gagal memuat daftar kelurahan. Periksa koneksi internet Anda.', retry: () => loadSubdistricts(districtId) };
             }
         } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') {
                 error.value = 'Request timeout - gagal memuat data subdistrict';
+                regionError.value = { message: 'Gagal memuat daftar kelurahan. Periksa koneksi internet Anda.', retry: () => loadSubdistricts(districtId) };
             } else {
                 error.value = 'Terjadi kesalahan saat memuat data subdistrict';
+                regionError.value = { message: 'Gagal memuat daftar kelurahan. Periksa koneksi internet Anda.', retry: () => loadSubdistricts(districtId) };
                 console.error('Error loading subdistricts:', err);
             }
         } finally {
@@ -285,14 +318,7 @@ export function useShipping() {
             isLoading.value = true;
             error.value = '';
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to match backend
-
-            const response = await fetch('/api/shipping/couriers', {
-                signal: controller.signal
-            });
-
-            clearTimeout(timeoutId);
+            const response = await fetchRetry('/api/shipping/couriers');
 
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
@@ -323,12 +349,9 @@ export function useShipping() {
             isLoading.value = true;
             error.value = '';
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to match backend
-
             const csrfInfo = await getCSRFTokenInfo();
 
-            const response = await fetch('/api/shipping/calculate', {
+            const response = await fetchRetry('/api/shipping/calculate', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -341,11 +364,8 @@ export function useShipping() {
                     weight,
                     courier
                 }),
-                signal: controller.signal,
                 credentials: 'same-origin'
             });
-
-            clearTimeout(timeoutId);
 
             if (response.status === 419 && !isRetry) {
                 try {
@@ -465,7 +485,7 @@ export function useShipping() {
     // Get the active shipping provider from backend
     const getShippingProvider = async (): Promise<ProviderInfo | null> => {
         try {
-            const response = await fetch('/api/shipping/provider');
+            const response = await fetchRetry('/api/shipping/provider');
             if (!response.ok) return null;
             const data = await response.json();
             if (data.success) {
@@ -492,12 +512,9 @@ export function useShipping() {
             isLoading.value = true;
             error.value = '';
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 30000);
-
             const csrfInfo = await getCSRFTokenInfo();
 
-            const response = await fetch('/api/shipping/calculate-apicoid', {
+            const response = await fetchRetry('/api/shipping/calculate-apicoid', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -509,11 +526,8 @@ export function useShipping() {
                     destination_village_code: destinationVillageCode,
                     weight,
                 }),
-                signal: controller.signal,
                 credentials: 'same-origin',
             });
-
-            clearTimeout(timeoutId);
 
             if (response.status === 419 && !isRetry) {
                 try {
@@ -561,7 +575,7 @@ export function useShipping() {
     const searchVillages = async (query: string): Promise<Village[]> => {
         if (!query || query.length < 3) return [];
         try {
-            const response = await fetch(`/api/shipping/villages?search=${encodeURIComponent(query)}`);
+            const response = await fetchRetry(`/api/shipping/villages?search=${encodeURIComponent(query)}`, {}, 2);
             if (!response.ok) return [];
             const data = await response.json();
             return data.success ? data.data : [];
@@ -586,6 +600,7 @@ export function useShipping() {
         shippingCosts,
         isLoading,
         error,
+        regionError,
         shippingProvider,
         originVillageCode,
         providerLoaded,

@@ -118,10 +118,10 @@
                                 <p class="text-gray-600 text-sm">Phone: +62 21 1234 5678</p>
                             </div>
                             <div class="flex space-x-4">
-                                <a href="#" class="w-10 h-10 bg-gray-800 bg-opacity-20 rounded-full flex items-center justify-center hover:bg-opacity-30 transition-colors">
+                                <a href="#" class="w-10 h-10 bg-gray-800/20 rounded-full flex items-center justify-center hover:bg-gray-800/30 transition-colors">
                                     <span class="text-sm font-bold text-white">f</span>
                                 </a>
-                                <a href="#" class="w-10 h-10 bg-gray-800 bg-opacity-20 rounded-full flex items-center justify-center hover:bg-opacity-30 transition-colors">
+                                <a href="#" class="w-10 h-10 bg-gray-800/20 rounded-full flex items-center justify-center hover:bg-gray-800/30 transition-colors">
                                     <span class="text-sm font-bold text-white">📷</span>
                                 </a>
                             </div>

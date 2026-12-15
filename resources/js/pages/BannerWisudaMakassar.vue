@@ -321,11 +321,11 @@ const contactWhatsApp = () => {
 
 const zoomImage = (imageSrc: string, imageName: string) => {
   const modal = document.createElement('div')
-  modal.className = 'fixed inset-0 bg-black bg-opacity-0 flex items-center justify-center z-50 px-1 py-4 md:px-2 md:py-4 transition-all duration-300 ease-out'
+  modal.className = 'fixed inset-0 bg-black/0 flex items-center justify-center z-50 px-1 py-4 md:px-2 md:py-4 transition-all duration-300 ease-out'
   modal.innerHTML = `
     <div class="relative transform scale-75 opacity-0 transition-all duration-300 ease-out">
       <img src="${imageSrc}" alt="${imageName}" class="max-w-[98vw] max-h-[90vh] md:max-w-[98vw] md:max-h-[95vh] object-contain rounded-lg">
-      <button class="absolute top-2 right-2 bg-white bg-opacity-20 hover:bg-opacity-30 text-white rounded-full p-2 transition-all duration-200 transform hover:scale-110">
+      <button class="absolute top-2 right-2 bg-white/20 hover:bg-white/30 text-white rounded-full p-2 transition-all duration-200 transform hover:scale-110">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
         </svg>

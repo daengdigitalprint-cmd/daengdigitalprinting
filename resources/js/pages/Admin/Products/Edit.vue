@@ -189,7 +189,7 @@
                                             :alt="`Existing ${index + 1}`"
                                             class="w-full h-32 object-cover rounded-lg"
                                         >
-                                        <div class="absolute inset-0 bg-black bg-opacity-50 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex items-center justify-center">
+                                        <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex items-center justify-center">
                                             <span class="text-white text-sm">Gambar Saat Ini</span>
                                         </div>
                                     </div>

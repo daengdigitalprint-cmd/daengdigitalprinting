@@ -69,6 +69,49 @@
                 $viteEntries[] = $pageEntry; // preload chunk halaman aktif
             }
         @endphp
+        {{--
+            Penjaga file gagal dimuat. Di sinyal HP yang putus sesaat, file JS/CSS
+            (termasuk app.js) bisa gagal diunduh dan hasilnya layar putih tanpa
+            pesan. Skrip ini dipasang sebelum @vite agar tetap berjalan walau
+            app.js gagal: halaman dimuat ulang otomatis sekali, bila masih gagal
+            tampil pesan dengan tombol "Muat ulang". app.ts memakai fungsi yang sama.
+        --}}
+        <script>
+            (function () {
+                var KEY = 'chunk-reload-at', reloading = false;
+                function showFailure() {
+                    if (document.getElementById('load-failure')) return;
+                    var box = document.createElement('div');
+                    box.id = 'load-failure';
+                    box.setAttribute('role', 'alert');
+                    box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#fff;font-family:system-ui,sans-serif;text-align:center;color:#111827';
+                    box.innerHTML = '<p style="font-size:18px;font-weight:700;margin:0">Halaman gagal dimuat</p>'
+                        + '<p style="font-size:14px;color:#6b7280;margin:0;max-width:320px">Koneksi internet Anda sepertinya terputus sebentar. Periksa koneksi, lalu muat ulang.</p>'
+                        + '<button type="button" style="margin-top:8px;height:44px;padding:0 20px;border:0;border-radius:10px;background:#dc2626;color:#fff;font-size:15px;font-weight:700">Muat ulang</button>';
+                    box.querySelector('button').addEventListener('click', function () { window.location.reload(); });
+                    (document.body || document.documentElement).appendChild(box);
+                }
+                window.__onAssetLoadFailed = function () {
+                    if (reloading) return;
+                    var last = 0;
+                    try { last = Number(sessionStorage.getItem(KEY) || 0); } catch (e) {}
+                    if (Date.now() - last > 15000) {
+                        try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+                        reloading = true;
+                        window.location.reload();
+                        return;
+                    }
+                    if (document.body) showFailure();
+                    else document.addEventListener('DOMContentLoaded', showFailure);
+                };
+                window.addEventListener('error', function (event) {
+                    var el = event.target;
+                    if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+                    var url = el.src || el.href || '';
+                    if (url.indexOf('/build/assets/') !== -1) window.__onAssetLoadFailed();
+                }, true);
+            })();
+        </script>
         @vite($viteEntries)
 
         @inertiaHead

@@ -20,6 +20,24 @@ const appName = import.meta.env.VITE_APP_NAME || 'Daeng Digital Printing';
 const isKnownVuePatchError = (message: string): boolean =>
     /Cannot read properties of null \(reading '(ce|nextSibling|parentNode|insertBefore|emitsOptions|subTree)'\)/.test(message);
 
+// File halaman (chunk JS/CSS) yang gagal diunduh ditangani penjaga di
+// resources/views/app.blade.php (muat ulang sekali, lalu pesan "Muat ulang").
+const handleChunkLoadError = (error: unknown) => {
+    console.error('Gagal memuat file halaman:', error);
+    (window as any).__onAssetLoadFailed?.();
+};
+const isChunkLoadError = (error: unknown): boolean =>
+    /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i
+        .test(String((error as any)?.message ?? error));
+
+if (typeof window !== 'undefined') {
+    // Vite memicu event ini saat preload JS/CSS gagal
+    window.addEventListener('vite:preloadError', (event: any) => {
+        event.preventDefault();
+        handleChunkLoadError(event.payload);
+    });
+}
+
 // Initialize app (rute Ziggy dari props server, lihat setup di bawah)
 const initApp = async () => {
     try {
@@ -40,6 +58,11 @@ const initApp = async () => {
             // Handle unhandled promise rejections
             window.addEventListener('unhandledrejection', (event) => {
                 const error = event.reason;
+                if (isChunkLoadError(error)) {
+                    event.preventDefault();
+                    handleChunkLoadError(error);
+                    return;
+                }
                 if (error && (error as any)?.message) {
                     const errorMessage = (error as any).message;
                     if (isKnownVuePatchError(errorMessage)) {
@@ -54,7 +77,11 @@ const initApp = async () => {
         createInertiaApp({
             // Judul halaman sudah memuat nama toko (lihat SEO.vue), jadi jangan ditambah lagi
             title: (title) => title || appName,
-            resolve: (name) => resolvePageComponent(`./pages/${name}.vue`, import.meta.glob<DefineComponent>('./pages/**/*.vue')),
+            resolve: (name) => resolvePageComponent(`./pages/${name}.vue`, import.meta.glob<DefineComponent>('./pages/**/*.vue'))
+                .catch((error) => {
+                    if (isChunkLoadError(error)) handleChunkLoadError(error);
+                    throw error;
+                }),
             setup({ el, App, props, plugin }) {
                 try {
                     // Ensure element exists before mounting

@@ -157,7 +157,7 @@ onUnmounted(() => {
                                     class="w-full h-28 object-cover rounded-lg"
                                 />
                                 <!-- Video Icon -->
-                                <div v-if="product.hasVideo" class="absolute top-2 right-2 w-6 h-6 bg-black bg-opacity-50 rounded-full flex items-center justify-center">
+                                <div v-if="product.hasVideo" class="absolute top-2 right-2 w-6 h-6 bg-black/50 rounded-full flex items-center justify-center">
                                     <Play class="w-3 h-3 text-white" />
                                 </div>
                                 <!-- Discount Badge -->
@@ -229,7 +229,7 @@ onUnmounted(() => {
                                     class="w-full h-32 object-cover rounded-lg"
                                 />
                                 <!-- Video Icon -->
-                                <div v-if="product.hasVideo" class="absolute top-2 right-2 w-6 h-6 bg-black bg-opacity-50 rounded-full flex items-center justify-center">
+                                <div v-if="product.hasVideo" class="absolute top-2 right-2 w-6 h-6 bg-black/50 rounded-full flex items-center justify-center">
                                     <Play class="w-3 h-3 text-white" />
                                 </div>
                                 <!-- Discount Badge -->

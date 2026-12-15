@@ -196,6 +196,47 @@ class ShippingController extends Controller
     }
 
     /**
+     * Nama tampilan kurir menurut kodenya. api.co.id mengirim "Unknown Courier"
+     * (atau nama kosong) untuk sebagian kurir, mis. SPX dan POS Indonesia.
+     */
+    private const COURIER_NAMES = [
+        'spx' => 'SPX Express',
+        'pos' => 'POS Indonesia',
+        'jne' => 'JNE Express',
+        'jnt' => 'J&T Express',
+        'j&t' => 'J&T Express',
+        'sicepat' => 'SiCepat Express',
+        'anteraja' => 'AnterAja',
+        'ninja' => 'Ninja Xpress',
+        'tiki' => 'TIKI',
+        'lion' => 'Lion Parcel',
+        'idexpress' => 'iDexpress',
+        'sap' => 'SAP Express',
+        'wahana' => 'Wahana Express',
+        'jet' => 'JET Express',
+        'rpx' => 'RPX',
+        'ncs' => 'NCS Kurir',
+        'sentral' => 'Sentral Cargo',
+        'gojek' => 'GoSend',
+        'grab' => 'GrabExpress',
+    ];
+
+    private function withCourierName(array $cost): array
+    {
+        $name = trim((string) ($cost['courier_name'] ?? ''));
+        if ($name !== '' && strcasecmp($name, 'Unknown Courier') !== 0) {
+            return $cost;
+        }
+
+        $code = strtolower(trim((string) ($cost['courier_code'] ?? $cost['service'] ?? '')));
+        $name = self::COURIER_NAMES[$code] ?? ($code !== '' ? strtoupper($code) : 'Kurir');
+        $cost['courier_name'] = $name;
+        $cost['description'] = $name;
+
+        return $cost;
+    }
+
+    /**
      * Calculate shipping cost using api.co.id
      * Returns all couriers in a single call
      */
@@ -216,6 +257,7 @@ class ShippingController extends Controller
 
             if (!empty($result['success']) && !empty($result['costs'])) {
                 $result['costs'] = array_map(function ($cost) use ($request) {
+                    $cost = $this->withCourierName($cost);
                     $cost['quote_id'] = ShippingQuotes::remember(
                         (int) ($cost['price'] ?? $cost['cost'] ?? 0),
                         (string) ($cost['courier_name'] ?? $cost['description'] ?? $cost['service'] ?? 'Kurir'),

@@ -127,6 +127,7 @@ const {
     calculateShipping,
     calculateShippingApiCoId,
     getShippingProvider,
+    regionError,
     searchVillages: searchVillagesApi,
     selectProvince,
     selectCity,
@@ -177,6 +178,8 @@ const selectedBankAccount = ref<BankAccount | null>(null);
 
 // Shipping state
 const shippingMethods = ref<any[]>([]);
+// true hanya bila pembeli sendiri memilih kurir; pilihan otomatis selalu yang termurah
+const shippingPickedByUser = ref(false);
 const isLoadingShipping = ref(false);
 const shippingError = ref('');
 
@@ -184,27 +187,50 @@ const shippingError = ref('');
 const isMidtransLoaded = ref(false);
 const midtransError = ref('');
 
-// Load Midtrans Snap.js
-const loadMidtransSnap = () => {
-    if (isMidtransLoaded.value || !props.midtransClientKey || !props.midtransSnapUrl) return;
-    
-    // Check if already loaded
+// Load Midtrans Snap.js. Dicoba sampai 3 kali (koneksi HP sering putus
+// sesaat); yang dianggap siap hanya bila window.snap benar-benar ada.
+let midtransLoading: Promise<boolean> | null = null;
+const MIDTRANS_LOAD_ERROR = 'Sistem pembayaran otomatis gagal dimuat. Periksa koneksi internet Anda, lalu coba lagi.';
+
+const injectSnapScript = () => new Promise<boolean>((resolve) => {
+    document.querySelectorAll('script[data-midtrans-snap]').forEach((el) => el.remove());
+    const script = document.createElement('script');
+    script.src = props.midtransSnapUrl!;
+    script.setAttribute('data-client-key', props.midtransClientKey!);
+    script.setAttribute('data-midtrans-snap', '');
+    const timer = setTimeout(() => resolve(!!window.snap), 20000);
+    script.onload = () => { clearTimeout(timer); resolve(!!window.snap); };
+    script.onerror = () => { clearTimeout(timer); resolve(false); };
+    document.head.appendChild(script);
+});
+
+const loadMidtransSnap = (): Promise<boolean> => {
     if (window.snap) {
         isMidtransLoaded.value = true;
-        return;
+        midtransError.value = '';
+        return Promise.resolve(true);
     }
-    
-    const script = document.createElement('script');
-    script.src = props.midtransSnapUrl;
-    script.setAttribute('data-client-key', props.midtransClientKey);
-    script.onload = () => {
-        isMidtransLoaded.value = true;
-    };
-    script.onerror = () => {
-        midtransError.value = 'Gagal memuat Midtrans. Silakan refresh halaman.';
+    if (!props.midtransClientKey || !props.midtransSnapUrl) return Promise.resolve(false);
+    if (midtransLoading) return midtransLoading;
+
+    midtransError.value = '';
+    midtransLoading = (async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            if (await injectSnapScript()) {
+                isMidtransLoaded.value = true;
+                midtransError.value = '';
+                return true;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+        }
+        isMidtransLoaded.value = false;
+        midtransError.value = MIDTRANS_LOAD_ERROR;
         console.error('Failed to load Midtrans Snap.js');
-    };
-    document.head.appendChild(script);
+        return false;
+    })().finally(() => {
+        midtransLoading = null;
+    });
+    return midtransLoading;
 };
 
 // Pesan perubahan item (dikeluarkan / jumlah disesuaikan) dari server
@@ -321,6 +347,9 @@ onMounted(async () => {
     
     // Load saved form data
     loadFormData();
+    if (!selectedAddress.value) {
+        await restoreSavedRegions();
+    }
     
     // Auto-select first bank account if available
     if (props.bankAccounts && props.bankAccounts.length > 0) {
@@ -375,6 +404,38 @@ const fetchStoreCourierMethods = async (weightKg: number): Promise<any[]> => {
         return [];
     }
 };
+
+const isRetryingRegion = ref(false);
+const retryRegion = async () => {
+    if (!regionError.value || isRetryingRegion.value) return;
+    isRetryingRegion.value = true;
+    try {
+        await regionError.value.retry();
+    } finally {
+        isRetryingRegion.value = false;
+    }
+};
+
+// Perkiraan hari tercepat dari teks estimasi ("1 - 2 hari" -> 1). Tanpa estimasi -> paling akhir.
+const etaDays = (method: any): number => {
+    const match = String(method?.etd || method?.description || '').match(/\d+/);
+    return match ? Number(match[0]) : 99;
+};
+
+// Label di lembar kurir: satu "Termurah" dan satu "Tercepat"
+const shippingBadges = computed<Record<string, string>>(() => {
+    const methods = shippingMethods.value as any[];
+    if (methods.length < 2) return {};
+    const cheapest = methods.reduce((best, m) => (Number(m.price) < Number(best.price) ? m : best));
+    const withEta = methods.filter((m) => etaDays(m) < 99);
+    const badges: Record<string, string> = { [cheapest.id]: 'Termurah' };
+    if (withEta.length) {
+        const fastest = withEta.reduce((best, m) =>
+            etaDays(m) < etaDays(best) || (etaDays(m) === etaDays(best) && Number(m.price) < Number(best.price)) ? m : best);
+        if (fastest.id !== cheapest.id) badges[fastest.id] = 'Tercepat';
+    }
+    return badges;
+});
 
 // Setiap panggilan diberi nomor urut; hasil panggilan yang sudah usang
 // (alamat diganti lagi sebelum selesai) diabaikan agar tidak menimpa hasil terbaru.
@@ -479,15 +540,19 @@ const loadShippingMethods = async (address: Address) => {
         if (!isCurrent()) return;
 
         // Hanya tarif yang dihitung server (punya quote_id) yang bisa dipakai
-        const available = [...storeMethods, ...results].filter(method => method.quote_id);
+        // Diurutkan dari yang termurah; bila harga sama, yang lebih cepat dulu
+        const available = [...storeMethods, ...results]
+            .filter(method => method.quote_id)
+            .sort((a, b) => (Number(a.price) - Number(b.price)) || (etaDays(a) - etaDays(b)));
         shippingMethods.value = available;
 
         if (available.length === 0) {
             shippingError.value = NO_SHIPPING_MESSAGE;
         }
 
-        // Pertahankan pilihan pembeli bila masih tersedia, selain itu pilih yang pertama
-        if (!available.some(method => method.id === form.value.shippingMethod)) {
+        // Pertahankan pilihan pembeli bila masih tersedia, selain itu pilih yang termurah
+        if (!shippingPickedByUser.value || !available.some(method => method.id === form.value.shippingMethod)) {
+            shippingPickedByUser.value = false;
             form.value.shippingMethod = available[0]?.id || '';
         }
     } catch (error) {
@@ -521,6 +586,7 @@ const loadFormData = () => {
             // Transfer manual hanya bila toko punya rekening yang bisa dipilih
             form.value.paymentMethod = parsedData.paymentMethod === 'bank_transfer' && props.bankAccounts.length > 0 ? 'bank_transfer' : 'midtrans';
             form.value.shippingMethod = parsedData.shippingMethod || '';
+            shippingPickedByUser.value = parsedData.shippingPickedByUser === true;
             form.value.province = parsedData.province || null;
             form.value.city = parsedData.city || null;
             form.value.district = parsedData.district || null;
@@ -610,6 +676,31 @@ const onDistrictChange = async () => {
     }
 };
 
+// Alamat yang dipulihkan dari sesi (mis. setelah halaman dimuat ulang) hanya
+// berisi pilihan wilayahnya; daftar kota/kecamatan/kelurahan perlu dimuat lagi
+// agar pilihan tampil dan ongkir dihitung. Pilihan yang tak lagi ada dikosongkan.
+const sameRegion = (list: any[], value: any) => !!value && typeof value === 'object' && list.some((item: any) => String(item.id) === String(value.id));
+const restoreSavedRegions = async () => {
+    const { province, city, district, subdistrict } = form.value;
+    if (!sameRegion(provinces.value, province)) return;
+    await selectProvince(province);
+    if (!sameRegion(cities.value, city)) {
+        form.value.city = null; form.value.district = null; form.value.subdistrict = null;
+        return;
+    }
+    await selectCity(city);
+    if (!sameRegion(districts.value, district)) {
+        form.value.district = null; form.value.subdistrict = null;
+        return;
+    }
+    await selectDistrict(district);
+    if (!sameRegion(subdistricts.value, subdistrict)) {
+        form.value.subdistrict = null;
+        return;
+    }
+    await onSubdistrictChange();
+};
+
 // Handle subdistrict change
 const onSubdistrictChange = async () => {
     if (form.value.subdistrict && typeof form.value.subdistrict === 'object') {
@@ -671,6 +762,7 @@ const saveFormData = () => {
             notes: form.value.notes,
             paymentMethod: form.value.paymentMethod,
             shippingMethod: form.value.shippingMethod,
+            shippingPickedByUser: shippingPickedByUser.value,
             province: form.value.province,
             city: form.value.city,
             district: form.value.district,
@@ -1153,11 +1245,16 @@ const submitOrder = async () => {
         return;
     }
 
-    // Validate Midtrans is loaded
-    if (form.value.paymentMethod === 'midtrans' && !isMidtransLoaded.value) {
-        alertError('Sistem Pembayaran', 'Sistem pembayaran sedang dimuat, silakan tunggu sebentar...');
-        loadMidtransSnap();
-        return;
+    // Midtrans harus siap SEBELUM pesanan dibuat; bila tidak, pesanan
+    // akan tercipta tanpa bisa dibayar.
+    if (form.value.paymentMethod === 'midtrans' && !window.snap) {
+        isProcessing.value = true;
+        const ready = await loadMidtransSnap();
+        isProcessing.value = false;
+        if (!ready) {
+            alertError('Pembayaran Belum Siap', MIDTRANS_LOAD_ERROR + ' Atau pilih transfer bank manual.');
+            return;
+        }
     }
 
     isProcessing.value = true;
@@ -1491,6 +1588,7 @@ const visibleItems = computed(() => (showAllItems.value ? checkoutItems.value : 
 const selectedShipping = computed<any>(() => shippingMethods.value.find((method: any) => method.id === form.value.shippingMethod) || null);
 const chooseShipping = (id: string) => {
     form.value.shippingMethod = id;
+    shippingPickedByUser.value = true;
     showShippingSheet.value = false;
 };
 
@@ -1526,11 +1624,15 @@ const openNotes = async () => {
 };
 
 // Lembar bawah: kunci gulir halaman dan tutup dengan Esc
-watch([showShippingSheet, showPaymentSheet, showAddressSelector], (open) => {
+watch([showShippingSheet, showPaymentSheet, showAddressSelector, showVouchersModal], (open) => {
     document.body.style.overflow = open.some(Boolean) ? 'hidden' : '';
 });
 const onSheetKeydown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
+    if (showVouchersModal.value) {
+        closeVouchersModal();
+        return;
+    }
     showShippingSheet.value = false;
     showPaymentSheet.value = false;
     showAddressSelector.value = false;
@@ -1718,6 +1820,17 @@ const goToVouchers = () => {
                                     <p v-else-if="isGuest" id="checkout-email-hint" class="text-xs text-gray-500 mt-1">Untuk mengirim bukti pesanan dan melacak pengiriman.</p>
                                 </div>
 
+                                <div v-if="regionError" role="alert" class="md:col-span-2 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3">
+                                    <p class="flex-1 text-sm text-red-700">{{ regionError.message }}</p>
+                                    <button
+                                        type="button"
+                                        class="h-9 shrink-0 rounded-lg border border-red-300 bg-white px-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                                        :disabled="isRetryingRegion"
+                                        @click="retryRegion"
+                                    >
+                                        {{ isRetryingRegion ? 'Memuat...' : 'Coba lagi' }}
+                                    </button>
+                                </div>
                                 <div>
                                     <label for="checkout-province" class="block text-sm font-medium text-gray-700 mb-1">Provinsi *</label>
                                     <select
@@ -1730,7 +1843,7 @@ const goToVouchers = () => {
                                         class="w-full h-11 px-3 border rounded-xl text-base bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         required
                                     >
-                                        <option value="">Pilih provinsi</option>
+                                        <option :value="null">Pilih provinsi</option>
                                         <option v-for="province in provinces" :key="province.id" :value="province">{{ province.name }}</option>
                                     </select>
                                     <p v-if="fieldErrors.province" id="checkout-province-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.province }}</p>
@@ -1748,7 +1861,7 @@ const goToVouchers = () => {
                                         :disabled="!form.province || typeof form.province !== 'object'"
                                         required
                                     >
-                                        <option value="">{{ form.province ? 'Pilih kota/kabupaten' : 'Pilih provinsi dulu' }}</option>
+                                        <option :value="null">{{ form.province ? 'Pilih kota/kabupaten' : 'Pilih provinsi dulu' }}</option>
                                         <option v-for="city in cities" :key="city.id" :value="city">{{ city.name }}</option>
                                     </select>
                                     <p v-if="fieldErrors.city" id="checkout-city-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.city }}</p>
@@ -1763,7 +1876,7 @@ const goToVouchers = () => {
                                         :disabled="!form.city || typeof form.city !== 'object'"
                                         required
                                     >
-                                        <option value="">{{ form.city ? 'Pilih kecamatan' : 'Pilih kota dulu' }}</option>
+                                        <option :value="null">{{ form.city ? 'Pilih kecamatan' : 'Pilih kota dulu' }}</option>
                                         <option v-for="district in districts" :key="district.id" :value="district">{{ district.name }}</option>
                                     </select>
                                 </div>
@@ -1776,7 +1889,7 @@ const goToVouchers = () => {
                                         class="w-full h-11 px-3 border border-gray-300 rounded-xl text-base bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400"
                                         :disabled="!form.district || typeof form.district !== 'object'"
                                     >
-                                        <option value="">{{ form.district ? 'Pilih kelurahan' : 'Pilih kecamatan dulu' }}</option>
+                                        <option :value="null">{{ form.district ? 'Pilih kelurahan' : 'Pilih kecamatan dulu' }}</option>
                                         <option v-for="subdistrict in subdistricts" :key="subdistrict.id" :value="subdistrict">{{ subdistrict.name }}</option>
                                     </select>
                                 </div>
@@ -2008,6 +2121,20 @@ const goToVouchers = () => {
                                 Ganti <ChevronRight class="w-4 h-4" aria-hidden="true" />
                             </span>
                         </button>
+                        <div
+                            v-if="form.paymentMethod === 'midtrans' && midtransError"
+                            role="alert"
+                            class="mx-4 mb-3 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3"
+                        >
+                            <p class="flex-1 text-sm text-red-700">{{ midtransError }}</p>
+                            <button
+                                type="button"
+                                class="h-9 shrink-0 rounded-lg border border-red-300 bg-white px-3 text-sm font-semibold text-red-700 hover:bg-red-50"
+                                @click="loadMidtransSnap()"
+                            >
+                                Coba lagi
+                            </button>
+                        </div>
                         <!-- Rekening tujuan transfer manual -->
                         <div v-if="form.paymentMethod === 'bank_transfer' && selectedBankAccount" class="mx-4 mb-3 rounded-xl border border-green-100 bg-green-50 p-3 flex items-center justify-between gap-2">
                             <div class="min-w-0">
@@ -2152,7 +2279,13 @@ const goToVouchers = () => {
                             @click="chooseShipping(method.id)"
                         >
                             <span class="flex-1 min-w-0">
-                                <span class="block text-sm font-semibold text-gray-900">{{ method.name }}</span>
+                                <span class="flex items-center gap-2 text-sm font-semibold text-gray-900">
+                                    {{ method.name }}
+                                    <span
+                                        v-if="shippingBadges[method.id]"
+                                        :class="['rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none', shippingBadges[method.id] === 'Termurah' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700']"
+                                    >{{ shippingBadges[method.id] }}</span>
+                                </span>
                                 <span v-if="method.description" class="block text-xs text-gray-500">Estimasi {{ method.description }}</span>
                                 <span v-if="method.note" class="block text-xs text-gray-500">{{ method.note }}</span>
                             </span>
@@ -2245,13 +2378,12 @@ const goToVouchers = () => {
         </div>
 
         <!-- Voucher Selection Modal -->
-        <div v-if="showVouchersModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4 sm:p-0" @click.self="closeVouchersModal">
+        <div v-if="showVouchersModal" class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 sm:p-4" @click.self="closeVouchersModal">
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="voucher-modal-title"
-                class="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
-                @keydown.esc="closeVouchersModal"
+                class="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-2xl max-h-[85vh] sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl pb-[env(safe-area-inset-bottom)]"
             >
                 <div class="p-4 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gray-50">
                     <div class="flex items-center space-x-3">

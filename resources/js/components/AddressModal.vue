@@ -39,11 +39,23 @@ const {
     subdistricts,
     isLoading: isShippingLoading,
     error: shippingError,
+    regionError,
     loadProvinces,
     loadCities,
     loadDistricts,
     loadSubdistricts,
 } = useShipping();
+
+const isRetryingRegion = ref(false);
+const retryRegion = async () => {
+    if (!regionError.value || isRetryingRegion.value) return;
+    isRetryingRegion.value = true;
+    try {
+        await regionError.value.retry();
+    } finally {
+        isRetryingRegion.value = false;
+    }
+};
 
 type Region = { id: number | string; name: string; postal_code?: string } | null;
 
@@ -279,7 +291,18 @@ const selectPlaceholder = (label: string, parentChosen: boolean) =>
             </div>
 
             <form id="address-form" @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4" novalidate>
-                <div v-if="shippingError" role="alert" class="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">
+                <div v-if="regionError" role="alert" class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3">
+                    <p class="flex-1 text-sm text-red-700">{{ regionError.message }}</p>
+                    <button
+                        type="button"
+                        class="h-9 shrink-0 rounded-lg border border-red-300 bg-white px-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                        :disabled="isRetryingRegion"
+                        @click="retryRegion"
+                    >
+                        {{ isRetryingRegion ? 'Memuat...' : 'Coba lagi' }}
+                    </button>
+                </div>
+                <div v-else-if="shippingError" role="alert" class="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">
                     {{ shippingError }}
                 </div>
 

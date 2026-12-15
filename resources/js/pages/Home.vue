@@ -479,7 +479,7 @@ const setupCategoryTouchScrolling = () => {
                                     </div>
                                     
                                     <!-- Overlay Content -->
-                                    <div class="absolute inset-0 bg-black bg-opacity-30"></div>
+                                    <div class="absolute inset-0 bg-black/30"></div>
                                     
                                     <!-- Content -->
                                     <div class="relative z-10 p-8 flex items-center h-full">
@@ -492,7 +492,7 @@ const setupCategoryTouchScrolling = () => {
                                                 Order Sekarang
                                             </button>
                                         </div>
-                                        <div class="w-48 h-48 bg-white bg-opacity-20 rounded-2xl flex items-center justify-center">
+                                        <div class="w-48 h-48 bg-white/20 rounded-2xl flex items-center justify-center">
                                             <span class="text-white text-sm">Banner Image</span>
                                         </div>
                                     </div>
@@ -511,7 +511,7 @@ const setupCategoryTouchScrolling = () => {
                                             ></div>
                                             <div 
                                                 v-else
-                                                class="w-2 h-2 bg-white bg-opacity-50 rounded-full transition-all duration-300 ease-out hover:bg-opacity-70"
+                                                class="w-2 h-2 bg-white/50 rounded-full transition-all duration-300 ease-out hover:bg-white/70"
                                             ></div>
                                         </button>
                                     </div>
@@ -554,11 +554,11 @@ const setupCategoryTouchScrolling = () => {
                         
                         <!-- Fallback banners if no slider data -->
                         <div v-if="!sliders || !sliders[1]" class="bg-gradient-to-r from-purple-500 to-purple-600 rounded-2xl p-6 text-white relative overflow-hidden h-[192px]">
-                            <div class="absolute top-2 right-2 bg-white bg-opacity-20 px-2 py-1 rounded text-xs font-semibold">
+                            <div class="absolute top-2 right-2 bg-white/20 px-2 py-1 rounded text-xs font-semibold">
                                 MERCHANDISE
                             </div>
                             <h4 class="text-xl font-bold mb-3">Custom Gantungan Kunci</h4>
-                            <div class="w-16 h-16 bg-white bg-opacity-20 rounded-lg mb-4 flex items-center justify-center">
+                            <div class="w-16 h-16 bg-white/20 rounded-lg mb-4 flex items-center justify-center">
                                 <span class="text-white text-xs">Keychain</span>
                             </div>
                             <button class="bg-white text-purple-600 px-4 py-2 rounded-lg font-semibold hover:bg-purple-50 transition-colors text-sm">
@@ -567,11 +567,11 @@ const setupCategoryTouchScrolling = () => {
                         </div>
                         
                         <div v-if="!sliders || !sliders[2]" class="bg-gradient-to-r from-red-500 to-red-600 rounded-2xl p-6 text-white relative overflow-hidden h-[192px]">
-                            <div class="absolute top-2 left-2 bg-white bg-opacity-20 px-2 py-1 rounded text-xs font-semibold">
+                            <div class="absolute top-2 left-2 bg-white/20 px-2 py-1 rounded text-xs font-semibold">
                                 PRINT BOOKLET
                             </div>
                             <h4 class="text-xl font-bold mb-3">Cetak Buku / Majalah</h4>
-                            <div class="w-16 h-16 bg-white bg-opacity-20 rounded-lg mb-4 flex items-center justify-center">
+                            <div class="w-16 h-16 bg-white/20 rounded-lg mb-4 flex items-center justify-center">
                                 <span class="text-white text-xs">Book</span>
                             </div>
                             <button class="bg-white text-red-600 px-4 py-2 rounded-lg font-semibold hover:bg-red-50 transition-colors text-sm">
@@ -1032,7 +1032,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Dot for inactive slides -->
                         <div 
                             v-else
-                            class="w-2 h-2 bg-white bg-opacity-50 rounded-full transition-all duration-300 ease-out hover:bg-opacity-70"
+                            class="w-2 h-2 bg-white/50 rounded-full transition-all duration-300 ease-out hover:bg-white/70"
                         ></div>
                     </button>
                 </div>
