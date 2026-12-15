@@ -593,13 +593,7 @@ class OrderController extends Controller
         $isPaid = (bool) $orderModel->paid_at
             || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
 
-        $timezone = config('store.timezone', 'Asia/Makassar');
-        $createdAt = $orderModel->created_at->copy()->setTimezone($timezone)->locale('id');
-
-        $whatsappNumber = preg_replace('/\D+/', '', (string) config('store.contact.whatsapp'));
-        if (str_starts_with($whatsappNumber, '0')) {
-            $whatsappNumber = '62' . substr($whatsappNumber, 1);
-        }
+        $whatsappNumber = $this->storeWhatsappNumber();
 
         $orderDetails = [
             'id' => $orderModel->id,
@@ -611,7 +605,7 @@ class OrderController extends Controller
             'discount' => $discount,
             'total' => (int) $orderModel->total,
             'created_at' => $orderModel->created_at->toIso8601String(),
-            'created_at_label' => $createdAt->translatedFormat('j F Y, H.i') . ' ' . $this->timezoneLabel($timezone),
+            'created_at_label' => $this->localDateLabel($orderModel->created_at),
             'items' => $items,
             'shipping_address' => $orderModel->shipping_address ?? [],
             'payment_method' => $orderModel->payment_method,
@@ -635,6 +629,30 @@ class OrderController extends Controller
         ]);
     }
 
+    /** Tanggal untuk pembeli dalam zona waktu toko, mis. "15 Desember 2026, 13.25 WITA". */
+    private function localDateLabel($date): ?string
+    {
+        if (!$date) {
+            return null;
+        }
+
+        $timezone = config('store.timezone', 'Asia/Makassar');
+
+        return $date->copy()->setTimezone($timezone)->locale('id')->translatedFormat('j F Y, H.i')
+            . ' ' . $this->timezoneLabel($timezone);
+    }
+
+    /** Nomor WhatsApp toko dalam format wa.me (62xxx), atau null. */
+    private function storeWhatsappNumber(): ?string
+    {
+        $number = preg_replace('/\D+/', '', (string) config('store.contact.whatsapp'));
+        if (str_starts_with($number, '0')) {
+            $number = '62' . substr($number, 1);
+        }
+
+        return $number ?: null;
+    }
+
     private function timezoneLabel(string $timezone): string
     {
         return match ($timezone) {
@@ -648,70 +666,78 @@ class OrderController extends Controller
     public function show($order)
     {
         // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
-        $query = Order::with(['items.product', 'rating'])->where('id', $order)->accessibleBy(request());
-
-        $orderModel = $query->first();
+        $orderModel = Order::with(['items.product', 'rating'])->where('id', $order)->accessibleBy(request())->first();
 
         if (!$orderModel) {
             abort(404, 'Pesanan tidak ditemukan');
         }
 
-        $midtransPaymentType = $orderModel->midtrans_payment_type ?? ($orderModel->midtrans_response['payment_type'] ?? null);
-        
-        // If it's a bank transfer, try to get the specific bank
-        if ($midtransPaymentType === 'bank_transfer' && isset($orderModel->midtrans_response['va_numbers'][0]['bank'])) {
-            $midtransPaymentType = $orderModel->midtrans_response['va_numbers'][0]['bank'] . '_va';
+        $response = $orderModel->midtrans_response ?? [];
+        $midtransPaymentType = $orderModel->midtrans_payment_type ?: ($response['payment_type'] ?? null);
+        if ($midtransPaymentType === 'bank_transfer' && isset($response['va_numbers'][0]['bank'])) {
+            $midtransPaymentType = $response['va_numbers'][0]['bank'] . '_va';
+        } elseif (!$midtransPaymentType && isset($response['bill_key'])) {
+            $midtransPaymentType = 'echannel';
         }
+
+        $items = $orderModel->items->map(function ($item) {
+            $product = $item->product;
+            return [
+                'id' => $item->id,
+                'product_name' => $product->name ?? 'Produk tidak tersedia',
+                'product_slug' => $product->slug ?? null,
+                'product_image' => $product?->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
+                'quantity' => (int) $item->quantity,
+                'price' => (int) $item->price,
+                'subtotal' => (int) $item->quantity * (int) $item->price,
+            ];
+        })->values();
+
+        $isPaid = (bool) $orderModel->paid_at
+            || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
 
         $orderDetails = [
             'id' => $orderModel->id,
             'order_number' => $orderModel->order_number,
             'status' => $orderModel->status,
-            'total' => $orderModel->total,
-            'created_at' => $orderModel->created_at->format('Y-m-d H:i:s'),
-            'updated_at' => $orderModel->updated_at->format('Y-m-d H:i:s'),
-            'payment_method' => $orderModel->payment_method ?? 'Transfer Bank',
-            'shipping_address' => $orderModel->shipping_address ?? [
-                'name' => '',
-                'phone' => '',
-                'address' => '',
-                'city' => '',
-                'province' => '',
-                'postal_code' => ''
-            ],
-            'items' => $orderModel->items->map(function ($item) {
-                return [
-                    'id' => $item->id,
-                    'product_name' => $item->product->name,
-                    'product_image' => $item->product->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg',
-                    'quantity' => $item->quantity,
-                    'price' => $item->price,
-                    'subtotal' => $item->quantity * $item->price,
-                ];
-            }),
-            'delivered_at' => $orderModel->delivered_at ? $orderModel->delivered_at->format('Y-m-d H:i:s') : null,
-            'bank_account' => $orderModel->bank_account ?? null,
+            'is_paid' => $isPaid,
+            'subtotal' => $items->sum('subtotal'),
+            'shipping_cost' => (int) data_get($orderModel->shipping_method, 'price', 0),
+            'shipping_method_name' => data_get($orderModel->shipping_method, 'name'),
+            'discount' => (int) data_get($orderModel->voucher_data, 'discount', 0),
+            'voucher_code' => data_get($orderModel->voucher_data, 'code'),
+            'total' => (int) $orderModel->total,
+            'created_at_label' => $this->localDateLabel($orderModel->created_at),
+            'paid_at_label' => $this->localDateLabel($orderModel->paid_at),
+            'delivered_at_label' => $this->localDateLabel($orderModel->delivered_at),
+            'payment_method' => $orderModel->payment_method,
+            'shipping_address' => $orderModel->shipping_address ?? [],
+            'items' => $items,
+            'bank_account' => $orderModel->payment_method === 'bank_transfer' ? $orderModel->bank_account : null,
             'snap_token' => $orderModel->snap_token,
-            'midtrans_payment_type' => $midtransPaymentType ?: (function($order) {
-                $type = $order->midtrans_payment_type;
-                $res = $order->midtrans_response;
-                if ($type) return $type;
-                if (isset($res['va_numbers'][0]['bank'])) return $res['va_numbers'][0]['bank'] . '_va';
-                if (isset($res['bill_key'])) return 'echannel';
-                return $res['payment_type'] ?? null;
-            })($orderModel),
+            'midtrans_payment_type' => $midtransPaymentType,
             'payment_name' => $this->getPaymentName($orderModel),
+            'notes' => $orderModel->notes,
             'rating' => $orderModel->rating ? [
                 'rating' => $orderModel->rating->rating,
                 'comment' => $orderModel->rating->comment,
-                'created_at' => $orderModel->rating->created_at->format('Y-m-d H:i:s'),
+                'created_at_label' => $this->localDateLabel($orderModel->rating->created_at),
             ] : null,
         ];
 
         return Inertia::render('Orders/Show', [
             'order' => $orderDetails,
+            'isGuest' => !Auth::check(),
+            'whatsappNumber' => $this->storeWhatsappNumber(),
             'midtransClientKey' => config('midtrans.client_key'),
             'midtransSnapUrl' => config('midtrans.snap_url'),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Detail Pesanan ' . $orderModel->order_number . ' - ' . config('app.name'),
+                'description' => 'Detail pesanan Anda di ' . config('app.name') . '.',
+                'url' => route('orders.show', ['order' => $orderModel->id]),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
     }
 
@@ -721,7 +747,11 @@ class OrderController extends Controller
     private function getPaymentName($order)
     {
         if ($order->payment_method !== 'midtrans') {
-            return $order->payment_method ?? 'Transfer Bank';
+            return match ($order->payment_method) {
+                'bank_transfer', null => 'Transfer Bank (Manual)',
+                'cod' => 'Bayar di Tempat (COD)',
+                default => $order->payment_method,
+            };
         }
 
         $type = $order->midtrans_payment_type;
@@ -830,12 +860,13 @@ class OrderController extends Controller
     /**
      * Mark order as delivered
      */
-    public function markAsDelivered(Request $request, Order $order)
+    public function markAsDelivered(Request $request, $order)
     {
         try {
-            $user = Auth::user();
+            // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
+            $order = Order::where('id', $order)->accessibleBy($request)->first();
 
-            if ($order->user_id !== $user->id) {
+            if (!$order) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Pesanan tidak ditemukan atau tidak dapat ditandai sebagai diterima'
@@ -845,7 +876,7 @@ class OrderController extends Controller
             if ($order->status !== 'shipped') {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Pesanan tidak dapat ditandai sebagai diterima (status bukan shipped)'
+                    'message' => 'Pesanan belum dikirim, jadi belum bisa ditandai diterima.'
                 ], 400);
             }
 
@@ -861,8 +892,8 @@ class OrderController extends Controller
 
         } catch (\Exception $e) {
             \Log::error('Error marking order as delivered', [
-                'order_id' => $order->id ?? null,
-                'user_id' => Auth::user()?->id,
+                'order_id' => is_object($order) ? $order->id : $order,
+                'user_id' => Auth::id(),
                 'error' => $e->getMessage(),
             ]);
 

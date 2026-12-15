@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, onMounted, ref } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
-import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, Phone, User, Star, Shield } from 'lucide-vue-next';
-import { alertConfirm, alertSuccess, alertError } from '@/lib/sweetalert';
+import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, User, Star, CreditCard, Copy, Check, MessageCircle, Wallet } from 'lucide-vue-next';
+import { alertConfirm, alertError } from '@/lib/sweetalert';
 import { shouldRedirectToSnap, snapRedirectUrl } from '@/lib/midtrans';
 
 interface OrderItem {
     id: number;
     product_name: string;
+    product_slug?: string | null;
     product_image: string;
     quantity: number;
     price: number;
@@ -19,42 +20,43 @@ interface Order {
     id: number;
     order_number: string;
     status: string;
+    is_paid: boolean;
+    subtotal: number;
+    shipping_cost: number;
+    shipping_method_name?: string | null;
+    discount: number;
+    voucher_code?: string | null;
     total: number;
-    created_at: string;
-    updated_at: string;
+    created_at_label: string;
+    paid_at_label?: string | null;
+    delivered_at_label?: string | null;
     payment_method: string;
     snap_token?: string | null;
-    shipping_address: {
-        name: string;
-        phone: string;
-        address: string;
-        city: string;
-        province: string;
-        postal_code: string;
-    };
+    shipping_address: Record<string, any>;
     items: OrderItem[];
-    delivered_at?: string | null;
     bank_account?: {
         bank_name: string;
         account_number: string;
         account_name: string;
-    };
+    } | null;
     rating?: {
         rating: number;
         comment: string;
-        created_at: string;
+        created_at_label: string;
     } | null;
     midtrans_payment_type?: string | null;
     payment_name?: string;
+    notes?: string | null;
 }
 
 interface Props {
     order: Order;
+    isGuest: boolean;
+    whatsappNumber: string | null;
     midtransClientKey?: string;
     midtransSnapUrl?: string;
 }
 
-// Declare Snap global type
 declare global {
     interface Window {
         snap?: {
@@ -67,79 +69,71 @@ declare global {
 
 const props = defineProps<Props>();
 
-// Loading state for mark as delivered
 const isMarkingAsDelivered = ref(false);
 const isPaying = ref(false);
 const isMidtransLoaded = ref(false);
 
-// Load Midtrans Snap.js
+const isMidtrans = computed(() => props.order.payment_method === 'midtrans');
+const isBankTransfer = computed(() => props.order.payment_method === 'bank_transfer');
+const isCancelled = computed(() => props.order.status === 'cancelled');
+const needsPayment = computed(() => props.order.status === 'pending' && !props.order.is_paid);
+const isDelivered = computed(() => ['delivered', 'completed'].includes(props.order.status));
+const totalQuantity = computed(() => props.order.items.reduce((sum, item) => sum + item.quantity, 0));
+const address = computed(() => props.order.shipping_address || {});
+const isDigitalOnly = computed(() => address.value.province === 'Produk Digital');
+const regionLine = computed(() =>
+    [[address.value.city, address.value.province].filter(Boolean).join(', '), address.value.postal_code].filter(Boolean).join(' ')
+);
+
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+
 const loadMidtransSnap = () => {
     if (isMidtransLoaded.value || !props.midtransClientKey || !props.midtransSnapUrl) return;
-    
     if (window.snap) {
         isMidtransLoaded.value = true;
         return;
     }
-    
     const script = document.createElement('script');
     script.src = props.midtransSnapUrl;
     script.setAttribute('data-client-key', props.midtransClientKey);
-    script.onload = () => {
-        isMidtransLoaded.value = true;
-        console.log('Midtrans Snap.js loaded');
-    };
-    script.onerror = () => {
-        console.error('Failed to load Midtrans Snap.js');
-    };
+    script.onload = () => { isMidtransLoaded.value = true; };
     document.head.appendChild(script);
 };
 
-// Initial load
-import { onMounted } from 'vue';
 onMounted(() => {
-    if (props.order.status === 'pending' && props.order.payment_method === 'midtrans') {
+    if (needsPayment.value && isMidtrans.value) {
         loadMidtransSnap();
     }
 });
 
 const payNow = async () => {
     if (isPaying.value) return;
-    
+    isPaying.value = true;
+
     try {
-        isPaying.value = true;
-        
-        let snapToken = props.order.snap_token;
-        
-        // If no token, request one
-        if (!snapToken) {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            if (!csrfToken) throw new Error('CSRF token tidak ditemukan');
-            
-            const response = await fetch('/midtrans/create-transaction', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                    'Accept': 'application/json',
-                },
-                body: JSON.stringify({ 
-                    order_id: props.order.id,
-                    payment_type: props.order.midtrans_payment_type 
-                })
-            });
-            
-            const data = await response.json();
-            if (data.success) {
-                snapToken = data.snap_token;
-            } else {
-                throw new Error(data.message || 'Gagal mendapatkan token pembayaran');
-            }
+        // Token baru tiap kali: token Snap lama bisa sudah kedaluwarsa
+        const response = await fetch('/midtrans/create-transaction', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+                'Accept': 'application/json',
+            },
+            body: JSON.stringify({
+                order_id: props.order.id,
+                payment_type: props.order.midtrans_payment_type,
+            }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success || !data.snap_token) {
+            throw new Error(data.message || 'Gagal menyiapkan pembayaran. Silakan coba lagi.');
         }
-        
+        const snapToken: string = data.snap_token;
+
         // Di HP/tablet popup Snap bisa tampil terpotong; arahkan ke halaman
         // pembayaran Midtrans (lihat lib/midtrans.ts).
         if (shouldRedirectToSnap()) {
-            const url = snapRedirectUrl(props.midtransSnapUrl, snapToken!);
+            const url = snapRedirectUrl(props.midtransSnapUrl, snapToken);
             if (url) {
                 window.location.href = url;
                 return;
@@ -147,31 +141,49 @@ const payNow = async () => {
         }
 
         if (!window.snap) {
-            throw new Error('Midtrans Snap belum dimuat. Silakan refresh halaman.');
+            throw new Error('Halaman pembayaran belum siap. Silakan muat ulang halaman.');
         }
 
-        window.snap.pay(snapToken!, {
-            onSuccess: (result: any) => {
-                console.log('Payment success:', result);
-                window.location.reload();
-            },
-            onPending: (result: any) => {
-                console.log('Payment pending:', result);
-                window.location.reload();
-            },
-            onError: (result: any) => {
-                console.error('Payment error:', result);
-                alertError('Gagal!', 'Pembayaran gagal diproses.');
-            },
-            onClose: () => {
-                console.log('Snap closed');
-            }
+        window.snap.pay(snapToken, {
+            onSuccess: () => router.reload(),
+            onPending: () => router.reload(),
+            onError: () => alertError('Pembayaran Gagal', 'Pembayaran gagal diproses. Silakan coba lagi.'),
         });
     } catch (error: any) {
-        console.error('Pay Now error:', error);
-        alertError('Gagal!', error.message || 'Terjadi kesalahan.');
+        alertError('Gagal', error?.message || 'Terjadi kesalahan.');
     } finally {
         isPaying.value = false;
+    }
+};
+
+const markAsDelivered = async () => {
+    const result = await alertConfirm(
+        'Pesanan Sudah Diterima?',
+        'Pastikan barang sudah Anda terima dalam keadaan baik.',
+        'Ya, Sudah Diterima'
+    );
+    if (!result.isConfirmed) return;
+
+    isMarkingAsDelivered.value = true;
+    try {
+        const response = await fetch(`/orders/${props.order.id}/mark-delivered`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+                'Accept': 'application/json',
+            },
+            body: JSON.stringify({}),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || 'Gagal menandai pesanan sebagai diterima.');
+        }
+        router.reload();
+    } catch (error: any) {
+        alertError('Gagal', error?.message || 'Terjadi kesalahan.');
+    } finally {
+        isMarkingAsDelivered.value = false;
     }
 };
 
@@ -180,418 +192,380 @@ const formatPrice = (price: number) => {
         style: 'currency',
         currency: 'IDR',
         minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
     }).format(price);
 };
 
-const getStatusColor = (status: string) => {
-    switch (status) {
+const statusInfo = computed(() => {
+    switch (props.order.status) {
         case 'pending':
-            return 'text-yellow-600 bg-yellow-100';
+            return isBankTransfer.value
+                ? { text: 'Menunggu Pembayaran', hint: 'Sudah transfer? Kirim bukti transfer agar admin segera memverifikasi.', icon: Clock, color: 'text-yellow-700 bg-yellow-100' }
+                : { text: 'Menunggu Pembayaran', hint: 'Selesaikan pembayaran agar pesanan diproses.', icon: Clock, color: 'text-yellow-700 bg-yellow-100' };
         case 'processing':
-            return 'text-blue-600 bg-blue-100';
+            return { text: 'Sedang Diproses', hint: 'Pembayaran diterima. Pesanan sedang kami siapkan.', icon: Package, color: 'text-blue-700 bg-blue-100' };
         case 'shipped':
-            return 'text-purple-600 bg-purple-100';
+            return { text: 'Sedang Dikirim', hint: 'Pesanan dalam perjalanan ke alamat Anda.', icon: Truck, color: 'text-purple-700 bg-purple-100' };
         case 'delivered':
-            return 'text-green-600 bg-green-100';
+        case 'completed':
+            return { text: 'Pesanan Selesai', hint: 'Pesanan sudah diterima. Terima kasih telah berbelanja!', icon: CheckCircle, color: 'text-green-700 bg-green-100' };
         case 'cancelled':
-            return 'text-red-600 bg-red-100';
+            return { text: 'Pesanan Dibatalkan', hint: 'Pesanan ini dibatalkan.', icon: XCircle, color: 'text-red-700 bg-red-100' };
         default:
-            return 'text-gray-600 bg-gray-100';
+            return { text: props.order.status, hint: '', icon: Clock, color: 'text-gray-700 bg-gray-100' };
     }
-};
+});
 
-const getStatusIcon = (status: string) => {
-    switch (status) {
-        case 'pending':
-            return Clock;
+// Langkah pesanan: dibuat → dibayar → diproses → dikirim → diterima
+const steps = ['Dibuat', 'Dibayar', 'Diproses', 'Dikirim', 'Diterima'];
+const currentStep = computed(() => {
+    switch (props.order.status) {
         case 'processing':
-            return Package;
+            return 2;
         case 'shipped':
-            return Truck;
+            return 3;
         case 'delivered':
-            return CheckCircle;
-        case 'cancelled':
-            return XCircle;
+        case 'completed':
+            return 4;
         default:
-            return Clock;
+            return props.order.is_paid ? 1 : 0;
     }
-};
+});
 
-const getStatusText = (status: string) => {
-    switch (status) {
-        case 'pending':
-            return 'Menunggu Pembayaran';
-        case 'processing':
-            return 'Diproses';
-        case 'shipped':
-            return 'Dikirim';
-        case 'delivered':
-            return 'Diterima';
-        case 'cancelled':
-            return 'Dibatalkan';
-        default:
-            return status;
-    }
-};
-
-const markAsDelivered = async () => {
-    const result = await alertConfirm(
-        'Konfirmasi Pesanan Diterima',
-        'Apakah Anda yakin pesanan sudah diterima?',
-        'Ya, Pesanan Diterima'
-    );
-
-    if (!result.isConfirmed) {
-        return;
-    }
-
-    // Add to loading state
-    isMarkingAsDelivered.value = true;
-
-    try {
-        // Get CSRF token from meta tag
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-        
-        if (!csrfToken) {
-            throw new Error('CSRF token tidak ditemukan');
-        }
-
-        console.log('Sending request to mark order as delivered:', {
-            orderId: props.order.id,
-            csrfToken: csrfToken.substring(0, 10) + '...',
-            url: `/orders/${props.order.id}/mark-delivered`
-        });
-
-        const response = await fetch(`/orders/${props.order.id}/mark-delivered`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': csrfToken,
-                'Accept': 'application/json',
-            },
-            body: JSON.stringify({})
-        });
-
-        console.log('Response status:', response.status);
-        console.log('Response headers:', Object.fromEntries(response.headers.entries()));
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            console.error('Error response data:', errorData);
-            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        console.log('Success response data:', data);
-
-        if (data.success) {
-            // Show success SweetAlert
-            await alertSuccess('Berhasil!', 'Pesanan berhasil ditandai sebagai diterima');
-            
-            // Reload the page to update the status
-            window.location.reload();
-        } else {
-            // Show error SweetAlert
-            await alertError('Gagal!', data.message || 'Terjadi kesalahan saat menandai pesanan sebagai diterima');
-        }
-    } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Terjadi kesalahan saat menandai pesanan sebagai diterima';
-        
-        // Show error SweetAlert
-        await alertError('Gagal!', errorMessage);
-    } finally {
-        // Remove from loading state
-        isMarkingAsDelivered.value = false;
-    }
-};
-
-const getBankLogo = (bankName: string, paymentType?: string | null) => {
-    const name = bankName.toLowerCase();
-    const type = paymentType?.toLowerCase();
-    
-    // Check by payment type first (Midtrans) - use local logos
-    if (type) {
-        if (type.includes('bca')) return '/logo/bca.png';
-        if (type.includes('bni')) return '/logo/BNI.png';
-        if (type.includes('bri')) return '/logo/BRI.png';
-        if (type.includes('mandiri') || type.includes('echannel')) return '/logo/mandiri.png';
-        if (type.includes('gopay')) return '/logo/gopay.png';
-        if (type.includes('shopeepay')) return '/logo/shopeepay.png';
-        if (type.includes('qris')) return '/logo/qris.png';
-        if (type.includes('permata')) return '/logo/permata.png';
-    }
-
-    // Fallback to bank name check
-    if (name.includes('bca')) return '/logo/bca.png';
-    if (name.includes('mandiri')) return '/logo/mandiri.png';
-    if (name.includes('bni')) return '/logo/BNI.png';
-    if (name.includes('bri')) return '/logo/BRI.png';
+// Logo lokal (public/logo)
+const paymentLogo = computed(() => {
+    const value = (isBankTransfer.value ? props.order.bank_account?.bank_name : props.order.midtrans_payment_type)?.toLowerCase() ?? '';
+    if (value.includes('bca')) return '/logo/bca.png';
+    if (value.includes('mandiri') || value.includes('echannel')) return '/logo/mandiri.png';
+    if (value.includes('bni')) return '/logo/BNI.png';
+    if (value.includes('bri')) return '/logo/BRI.png';
+    if (value.includes('qris')) return '/logo/qris.png';
     return null;
+});
+
+const copied = ref<string | null>(null);
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+const copyText = async (key: string, value: string) => {
+    try {
+        await navigator.clipboard.writeText(value);
+    } catch {
+        const textArea = document.createElement('textarea');
+        textArea.value = value;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+    }
+    copied.value = key;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => { copied.value = null; }, 2000);
 };
+
+const whatsappUrl = (text: string) =>
+    props.whatsappNumber ? `https://wa.me/${props.whatsappNumber}?text=${encodeURIComponent(text)}` : null;
+
+const proofWhatsappUrl = computed(() =>
+    whatsappUrl(`Halo, saya ingin mengirim bukti transfer untuk pesanan ${props.order.order_number} sebesar ${formatPrice(props.order.total)}.`)
+);
+const helpWhatsappUrl = computed(() =>
+    whatsappUrl(`Halo, saya ingin bertanya tentang pesanan ${props.order.order_number}.`)
+);
 </script>
 
 <template>
     <StoreLayout>
-        <Head :title="`Detail Pesanan ${order.order_number} - Daeng Digital Printing`" />
-        
+        <Head :title="`Detail Pesanan ${order.order_number} - Daeng Digital Printing`">
+            <meta name="robots" content="noindex, nofollow" />
+        </Head>
+
         <div class="min-h-screen bg-gray-50/50">
-            <!-- Breadcrumb Navigation -->
-            <div class="bg-white border-b border-gray-100 py-4 px-4 sm:px-6">
-                <div class="max-w-7xl mx-auto flex items-center justify-between">
-                    <div class="flex items-center space-x-4">
-                        <Link href="/orders" class="inline-flex items-center text-sm font-bold text-gray-500 hover:text-red-600 transition-colors group">
-                           <div class="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center mr-2 group-hover:bg-red-50 transition-colors">
-                               <ArrowLeft class="w-4 h-4" />
-                           </div>
-                           Daftar Pesanan
-                        </Link>
-                        <div class="w-px h-4 bg-gray-200"></div>
-                        <div class="flex items-center space-x-2">
-                             <Package class="w-5 h-5 text-red-600" />
-                             <h1 class="text-base font-black text-gray-900 uppercase tracking-wider">Detail Pesanan</h1>
-                        </div>
-                    </div>
-                    <div class="hidden sm:block">
-                        <span class="text-xs font-black text-gray-300 tracking-widest">{{ order.order_number }}</span>
+            <!-- Header -->
+            <div class="bg-white border-b border-gray-100 py-3 px-4 sm:px-6">
+                <div class="max-w-7xl mx-auto flex items-center gap-3">
+                    <Link
+                        :href="isGuest ? '/' : '/orders'"
+                        :aria-label="isGuest ? 'Kembali ke beranda' : 'Kembali ke daftar pesanan'"
+                        class="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center flex-shrink-0 text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors"
+                    >
+                        <ArrowLeft class="w-4 h-4" />
+                    </Link>
+                    <div class="min-w-0">
+                        <h1 class="text-base font-black text-gray-900">Detail Pesanan</h1>
+                        <p class="text-xs font-semibold text-gray-500 truncate">{{ order.order_number }}</p>
                     </div>
                 </div>
             </div>
 
-            <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                    
-                    <!-- Left Column: Order Main Info -->
-                    <div class="lg:col-span-8 space-y-6">
-                        
-                        <!-- Status Card -->
-                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                            <div class="p-6 border-b border-gray-50 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white">
-                                <div class="flex items-center space-x-4">
-                                    <div class="w-12 h-12 rounded-xl flex items-center justify-center" :class="getStatusColor(order.status)">
-                                        <component :is="getStatusIcon(order.status)" class="w-6 h-6" />
-                                    </div>
-                                    <div>
-                                        <p class="text-xs font-black text-gray-400 uppercase tracking-widest mb-0.5">Status Pesanan</p>
-                                        <h3 class="text-lg font-black text-gray-900 leading-none">{{ getStatusText(order.status) }}</h3>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <p class="text-xs font-black text-gray-400 uppercase tracking-widest mb-1">Dipesan Pada</p>
-                                    <p class="text-sm font-bold text-gray-900">{{ new Date(order.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) }}</p>
-                                </div>
-                            </div>
-                            
-                            <!-- Detailed Delivery Info for Shipped/Delivered -->
-                            <div v-if="order.status === 'delivered' && order.delivered_at" class="px-6 py-4 bg-green-50/30 flex items-center space-x-3">
-                                <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                                <p class="text-sm font-bold text-green-700">Diterima pada: {{ new Date(order.delivered_at).toLocaleDateString('id-ID', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'long' }) }}</p>
-                            </div>
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
-                            <!-- Shipped Info & Actions -->
-                            <div v-if="order.status === 'shipped'" class="p-6 bg-blue-50/30">
-                                <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
-                                     <div class="flex items-center space-x-3">
-                                         <Truck class="w-5 h-5 text-blue-600" />
-                                         <p class="text-sm font-bold text-blue-800">Pesanan telah dikirim! Pastikan barang diterima sebelum konfirmasi.</p>
-                                     </div>
-                                     <button
-                                        @click="markAsDelivered"
-                                        :disabled="isMarkingAsDelivered"
-                                        class="w-full sm:w-auto px-6 py-3 bg-blue-600 text-white rounded-xl font-black text-sm uppercase tracking-widest hover:bg-blue-700 border border-blue-500 disabled:opacity-50 transition-all flex items-center justify-center space-x-2"
-                                     >
-                                        <CheckCircle v-if="!isMarkingAsDelivered" class="w-4 h-4" />
-                                        <div v-else class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                        <span>Konfirmasi Diterima</span>
-                                     </button>
-                                </div>
+                    <!-- Status -->
+                    <div class="lg:col-span-8 bg-white rounded-2xl border border-gray-100 overflow-hidden">
+                        <div class="p-4 sm:p-6 flex items-start gap-4">
+                            <div class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0" :class="statusInfo.color">
+                                <component :is="statusInfo.icon" class="w-6 h-6" />
                             </div>
-
-                            <!-- Rating Actions -->
-                            <div v-if="order.status === 'delivered' && !order.rating" class="p-6">
-                                <Link
-                                    :href="`/rating/${order.id}`"
-                                    class="w-full flex items-center justify-center space-x-2 px-6 py-4 bg-gradient-to-r from-yellow-400 to-orange-400 text-white rounded-xl font-black text-sm uppercase tracking-widest active:scale-95 transition-all border border-yellow-300"
-                                >
-                                    <Star class="w-5 h-5" />
-                                    <span>Berikan Penilaian & Ulasan</span>
-                                </Link>
-                            </div>
-
-                             <!-- Rating Display -->
-                            <div v-if="order.status === 'delivered' && order.rating" class="p-6 border-t border-gray-50">
-                                <div class="bg-gray-50 rounded-2xl p-6 border border-gray-100">
-                                    <div class="flex items-center justify-between mb-4">
-                                        <div class="flex items-center space-x-2">
-                                            <Star class="w-5 h-5 text-yellow-500 fill-yellow-400" />
-                                            <span class="font-black text-gray-900 uppercase tracking-widest text-sm">Penilaian Anda</span>
-                                        </div>
-                                        <div class="flex space-x-1">
-                                            <Star v-for="s in 5" :key="s" class="w-4 h-4" :class="s <= order.rating.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'" />
-                                        </div>
-                                    </div>
-                                    <p class="text-gray-700 font-medium italic text-sm mb-4">"{{ order.rating.comment }}"</p>
-                                    <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Diberikan pada {{ new Date(order.rating.created_at).toLocaleDateString() }}</p>
-                                </div>
+                            <div class="min-w-0">
+                                <p class="text-lg font-black text-gray-900 leading-tight">{{ statusInfo.text }}</p>
+                                <p v-if="statusInfo.hint" class="text-sm text-gray-600 mt-1">{{ statusInfo.hint }}</p>
+                                <p class="text-xs text-gray-400 mt-2">Dipesan {{ order.created_at_label }}</p>
+                                <p v-if="order.paid_at_label" class="text-xs text-gray-400">Dibayar {{ order.paid_at_label }}</p>
+                                <p v-if="order.delivered_at_label" class="text-xs text-gray-400">Diterima {{ order.delivered_at_label }}</p>
                             </div>
                         </div>
 
-                        <!-- Order Items Card -->
-                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                            <div class="px-6 py-4 border-b border-gray-50 bg-gray-50/30">
-                                <h3 class="text-sm font-black text-gray-900 uppercase tracking-widest">Daftar Produk</h3>
+                        <!-- Langkah pesanan -->
+                        <ol v-if="!isCancelled" class="px-4 sm:px-6 pb-5 grid grid-cols-5 gap-1">
+                            <li v-for="(step, index) in steps" :key="step" class="flex flex-col items-center text-center">
+                                <div
+                                    class="w-full h-1.5 rounded-full mb-2"
+                                    :class="index <= currentStep ? 'bg-red-600' : 'bg-gray-200'"
+                                ></div>
+                                <span
+                                    class="text-[11px] sm:text-xs font-semibold"
+                                    :class="index === currentStep ? 'text-red-700' : index < currentStep ? 'text-gray-700' : 'text-gray-400'"
+                                >{{ step }}</span>
+                            </li>
+                        </ol>
+
+                        <!-- Dikirim: konfirmasi diterima -->
+                        <div v-if="order.status === 'shipped'" class="p-4 sm:p-6 bg-purple-50/50 border-t border-purple-100">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <p class="text-sm font-semibold text-purple-900">Sudah menerima pesanan? Konfirmasi setelah barang Anda periksa.</p>
+                                <button
+                                    type="button"
+                                    @click="markAsDelivered"
+                                    :disabled="isMarkingAsDelivered"
+                                    class="w-full sm:w-auto px-5 py-3 bg-purple-700 text-white rounded-xl font-bold text-sm hover:bg-purple-800 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                                >
+                                    <CheckCircle v-if="!isMarkingAsDelivered" class="w-4 h-4" />
+                                    <span v-else class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                    <span>Pesanan Diterima</span>
+                                </button>
                             </div>
-                            <div class="divide-y divide-gray-50">
-                                <div v-for="item in order.items" :key="item.id" class="p-6">
-                                    <div class="flex items-center space-x-4">
-                                        <div class="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-gray-50 border border-gray-100">
-                                             <img :src="item.product_image" :alt="item.product_name" class="w-full h-full object-cover" />
-                                        </div>
-                                        <div class="flex-1 min-w-0">
-                                            <h4 class="text-base font-black text-gray-900 line-clamp-1 mb-1">{{ item.product_name }}</h4>
-                                            <div class="flex items-center space-x-4">
-                                                 <span class="text-xs font-bold text-gray-500">Qty: {{ item.quantity }}</span>
-                                                 <span class="text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded">{{ formatPrice(item.price) }}</span>
+                        </div>
+
+                        <!-- Penilaian (khusus akun: ulasan tersimpan per pengguna) -->
+                        <div v-if="isDelivered && !order.rating && !isGuest" class="p-4 sm:p-6 border-t border-gray-50">
+                            <Link
+                                :href="`/rating/${order.id}`"
+                                class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-gradient-to-r from-yellow-400 to-orange-400 text-white rounded-xl font-bold text-sm active:scale-95 transition-all"
+                            >
+                                <Star class="w-5 h-5" />
+                                <span>Berikan Penilaian & Ulasan</span>
+                            </Link>
+                        </div>
+
+                        <div v-if="isDelivered && order.rating" class="p-4 sm:p-6 border-t border-gray-50">
+                            <div class="bg-gray-50 rounded-2xl p-4 sm:p-6 border border-gray-100">
+                                <div class="flex items-center justify-between mb-3">
+                                    <span class="font-bold text-gray-900 text-sm">Penilaian Anda</span>
+                                    <div class="flex gap-0.5" :aria-label="`${order.rating.rating} dari 5 bintang`">
+                                        <Star v-for="s in 5" :key="s" class="w-4 h-4" :class="s <= order.rating.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'" />
+                                    </div>
+                                </div>
+                                <p v-if="order.rating.comment" class="text-gray-700 italic text-sm mb-3">"{{ order.rating.comment }}"</p>
+                                <p class="text-xs text-gray-400">Diberikan {{ order.rating.created_at_label }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pembayaran (di HP tampil tepat setelah status) -->
+                    <div class="lg:col-span-4 lg:row-span-2 space-y-6 lg:sticky lg:top-24">
+                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden" :class="needsPayment ? 'border-2 border-red-200' : ''">
+                            <div class="px-4 sm:px-6 py-4 border-b border-gray-50 bg-gray-50/30">
+                                <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center">
+                                    <Wallet class="w-4 h-4 mr-2 text-red-600" />
+                                    Pembayaran
+                                </h2>
+                            </div>
+                            <div class="p-4 sm:p-6 space-y-5">
+                                <!-- Rincian -->
+                                <div class="space-y-2 text-sm">
+                                    <div class="flex justify-between gap-3">
+                                        <span class="text-gray-600">Subtotal ({{ totalQuantity }} barang)</span>
+                                        <span class="font-medium text-gray-900">{{ formatPrice(order.subtotal) }}</span>
+                                    </div>
+                                    <div v-if="!isDigitalOnly" class="flex justify-between gap-3">
+                                        <span class="text-gray-600">Ongkos Kirim<span v-if="order.shipping_method_name"> ({{ order.shipping_method_name }})</span></span>
+                                        <span class="font-medium text-gray-900">{{ formatPrice(order.shipping_cost) }}</span>
+                                    </div>
+                                    <div v-if="order.discount > 0" class="flex justify-between gap-3">
+                                        <span class="text-gray-600">Diskon Voucher<span v-if="order.voucher_code"> ({{ order.voucher_code }})</span></span>
+                                        <span class="font-medium text-green-700">-{{ formatPrice(order.discount) }}</span>
+                                    </div>
+                                    <div class="flex justify-between items-center border-t border-dashed border-gray-200 pt-3">
+                                        <span class="font-bold text-gray-900">Total</span>
+                                        <span class="text-xl font-black text-red-700">{{ formatPrice(order.total) }}</span>
+                                    </div>
+                                </div>
+
+                                <!-- Metode -->
+                                <div class="flex items-center gap-3">
+                                    <div class="w-12 h-8 bg-white rounded border border-gray-100 flex items-center justify-center p-1 flex-shrink-0">
+                                        <img v-if="paymentLogo" :src="paymentLogo" alt="" class="max-w-full max-h-full object-contain" />
+                                        <CreditCard v-else class="w-5 h-5 text-gray-400" />
+                                    </div>
+                                    <div>
+                                        <p class="text-xs text-gray-500">Metode Pembayaran</p>
+                                        <p class="text-sm font-bold text-gray-900">{{ order.payment_name || order.payment_method }}</p>
+                                    </div>
+                                </div>
+
+                                <!-- Belum bayar: Midtrans -->
+                                <div v-if="needsPayment && isMidtrans" class="space-y-2">
+                                    <button
+                                        type="button"
+                                        @click="payNow"
+                                        :disabled="isPaying"
+                                        class="w-full py-3 bg-red-700 text-white rounded-xl font-bold text-sm hover:bg-red-800 disabled:opacity-60 transition-all flex items-center justify-center gap-2 active:scale-95"
+                                    >
+                                        <CreditCard v-if="!isPaying" class="w-5 h-5" />
+                                        <span v-else class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                        <span>Bayar Sekarang</span>
+                                    </button>
+                                    <p class="text-xs text-gray-500 text-center">Status diperbarui otomatis setelah pembayaran berhasil.</p>
+                                </div>
+
+                                <!-- Belum bayar: transfer manual -->
+                                <div v-if="needsPayment && isBankTransfer && order.bank_account" class="space-y-4">
+                                    <div class="bg-amber-50 rounded-xl p-4 border border-amber-100 space-y-3">
+                                        <div>
+                                            <p class="text-xs text-amber-800">Transfer tepat sebesar</p>
+                                            <div class="flex items-center justify-between gap-3">
+                                                <p class="text-lg font-black text-amber-950">{{ formatPrice(order.total) }}</p>
+                                                <button
+                                                    type="button"
+                                                    @click="copyText('total', String(order.total))"
+                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-white text-xs font-semibold text-amber-900"
+                                                >
+                                                    <Check v-if="copied === 'total'" class="w-3.5 h-3.5 text-green-600" />
+                                                    <Copy v-else class="w-3.5 h-3.5" />
+                                                    {{ copied === 'total' ? 'Tersalin' : 'Salin' }}
+                                                </button>
                                             </div>
                                         </div>
-                                        <div class="text-right">
-                                            <p class="text-base font-black text-gray-900">{{ formatPrice(item.subtotal) }}</p>
+                                        <div>
+                                            <p class="text-xs text-amber-800">Ke rekening {{ order.bank_account.bank_name }}</p>
+                                            <div class="flex items-center justify-between gap-3">
+                                                <p class="text-lg font-mono font-black text-amber-950 break-all">{{ order.bank_account.account_number }}</p>
+                                                <button
+                                                    type="button"
+                                                    @click="copyText('account', order.bank_account.account_number)"
+                                                    class="inline-flex flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-white text-xs font-semibold text-amber-900"
+                                                >
+                                                    <Check v-if="copied === 'account'" class="w-3.5 h-3.5 text-green-600" />
+                                                    <Copy v-else class="w-3.5 h-3.5" />
+                                                    {{ copied === 'account' ? 'Tersalin' : 'Salin' }}
+                                                </button>
+                                            </div>
+                                            <p class="text-sm text-amber-900">a.n. <span class="font-bold">{{ order.bank_account.account_name }}</span></p>
                                         </div>
+                                    </div>
+                                    <a
+                                        v-if="proofWhatsappUrl"
+                                        :href="proofWhatsappUrl"
+                                        target="_blank"
+                                        rel="noopener"
+                                        class="w-full inline-flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl text-sm"
+                                    >
+                                        <MessageCircle class="w-5 h-5" />
+                                        Kirim Bukti Transfer via WhatsApp
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Bantuan -->
+                        <div v-if="helpWhatsappUrl" class="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6 flex items-center justify-between gap-3">
+                            <div>
+                                <p class="text-sm font-bold text-gray-900">Ada pertanyaan tentang pesanan ini?</p>
+                                <p class="text-xs text-gray-500">Hubungi kami dan sebutkan nomor pesanan.</p>
+                            </div>
+                            <a
+                                :href="helpWhatsappUrl"
+                                target="_blank"
+                                rel="noopener"
+                                class="inline-flex flex-shrink-0 items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                            >
+                                <MessageCircle class="w-4 h-4 text-green-600" />
+                                Hubungi
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Produk & pengiriman -->
+                    <div class="lg:col-span-8 lg:col-start-1 space-y-6">
+                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+                            <div class="px-4 sm:px-6 py-4 border-b border-gray-50 bg-gray-50/30 flex items-center justify-between">
+                                <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest">Daftar Produk</h2>
+                                <span class="text-xs font-bold text-gray-500">{{ totalQuantity }} barang</span>
+                            </div>
+                            <div class="divide-y divide-gray-50">
+                                <div v-for="item in order.items" :key="item.id" class="p-4 sm:p-6 flex items-start gap-3 sm:gap-4">
+                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden flex-shrink-0 bg-gray-50 border border-gray-100">
+                                        <img
+                                            :src="item.product_image"
+                                            :alt="item.product_name"
+                                            class="w-full h-full object-cover"
+                                            @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
+                                        />
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <h3 class="text-sm sm:text-base font-bold text-gray-900 line-clamp-2">
+                                            <Link v-if="item.product_slug" :href="`/products/${item.product_slug}`" class="hover:text-red-600">{{ item.product_name }}</Link>
+                                            <template v-else>{{ item.product_name }}</template>
+                                        </h3>
+                                        <p class="text-xs sm:text-sm text-gray-500 mt-1">{{ item.quantity }} × {{ formatPrice(item.price) }}</p>
+                                        <p class="text-sm sm:text-base font-black text-gray-900 mt-1">{{ formatPrice(item.subtotal) }}</p>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                         <!-- Shipping Info Card -->
-                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                            <div class="px-6 py-4 border-b border-gray-50 bg-gray-50/30">
-                                <h3 class="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center">
+                        <div v-if="!isDigitalOnly" class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+                            <div class="px-4 sm:px-6 py-4 border-b border-gray-50 bg-gray-50/30">
+                                <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center">
                                     <MapPin class="w-4 h-4 mr-2 text-green-600" />
                                     Informasi Pengiriman
-                                </h3>
+                                </h2>
                             </div>
-                            <div class="p-6">
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                    <div>
-                                        <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Penerima</p>
-                                        <div class="flex items-center space-x-4">
-                                             <div class="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center text-gray-400">
-                                                 <User class="w-5 h-5" />
-                                             </div>
-                                             <div>
-                                                 <p class="text-sm font-black text-gray-900">{{ order.shipping_address.name }}</p>
-                                                 <p class="text-xs font-bold text-gray-500">{{ order.shipping_address.phone }}</p>
-                                             </div>
+                            <div class="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                <div>
+                                    <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Penerima</p>
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center text-gray-400 flex-shrink-0">
+                                            <User class="w-5 h-5" />
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-bold text-gray-900">{{ address.name }}</p>
+                                            <p class="text-sm text-gray-500">{{ address.phone }}</p>
                                         </div>
                                     </div>
+                                </div>
+                                <div>
+                                    <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Alamat</p>
+                                    <p class="text-sm text-gray-700 leading-relaxed">
+                                        {{ address.address }}<br />
+                                        {{ regionLine }}
+                                    </p>
+                                </div>
+                                <div v-if="order.shipping_method_name" class="sm:col-span-2 flex items-center gap-3 pt-4 border-t border-gray-100">
+                                    <Truck class="w-5 h-5 text-gray-400" />
                                     <div>
-                                        <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Alamat Lengkap</p>
-                                        <p class="text-sm font-bold text-gray-700 leading-relaxed">
-                                            {{ order.shipping_address.address }}, {{ order.shipping_address.city }}, {{ order.shipping_address.province }} {{ order.shipping_address.postal_code }}
-                                        </p>
+                                        <p class="text-xs text-gray-500">Kurir</p>
+                                        <p class="text-sm font-bold text-gray-900">{{ order.shipping_method_name }}</p>
                                     </div>
+                                </div>
+                                <div v-if="order.notes" class="sm:col-span-2">
+                                    <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Catatan</p>
+                                    <p class="text-sm text-gray-700">{{ order.notes }}</p>
                                 </div>
                             </div>
                         </div>
-                    </div>
-
-                    <!-- Right Column: Summary & Payment -->
-                    <div class="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
-                        
-                        <!-- Payment Section -->
-                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                            <div class="px-6 py-4 border-b border-gray-50 bg-gray-50/30">
-                                <h3 class="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center">
-                                    <Shield class="w-4 h-4 mr-2 text-blue-600" />
-                                    Pembayaran
-                                </h3>
-                            </div>
-                            <div class="p-6">
-                                <!-- Order Total Summary -->
-                                <div class="space-y-4 mb-6">
-                                    <div class="flex justify-between items-center text-sm">
-                                        <span class="font-bold text-gray-500">Jumlah Item</span>
-                                        <span class="font-black text-gray-900">{{ order.items.length }}</span>
-                                    </div>
-                                    <div class="flex justify-between items-center text-sm border-t border-dashed border-gray-100 pt-4">
-                                        <span class="font-bold text-gray-900">Total Tagihan</span>
-                                        <span class="text-xl font-black text-green-600">{{ formatPrice(order.total) }}</span>
-                                    </div>
-                                </div>
-
-                                <!-- Payment Details (Local logos integration) -->
-                                <div class="bg-gray-50 rounded-2xl p-4 border border-gray-100 mb-6 font-bold">
-                                     <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Metode Pembayaran</p>
-                                     <div class="flex items-center space-x-3">
-                                         <div class="w-12 h-8 bg-white rounded border border-gray-100 flex items-center justify-center p-1">
-                                             <img v-if="order.bank_account && getBankLogo(order.bank_account.bank_name, order.midtrans_payment_type)" :src="getBankLogo(order.bank_account.bank_name, order.midtrans_payment_type)!" class="max-w-full max-h-full object-contain" />
-                                             <img v-else-if="order.payment_method === 'midtrans' && getBankLogo('', order.midtrans_payment_type)" :src="getBankLogo('', order.midtrans_payment_type)!" class="max-w-full max-h-full object-contain" />
-                                             <CreditCard v-else class="w-5 h-5 text-gray-400" />
-                                         </div>
-                                         <p class="text-sm text-gray-900">{{ order.payment_name || order.payment_method }}</p>
-                                     </div>
-                                 </div>
-
-                                <!-- Action for Pending -->
-                                <div v-if="order.status === 'pending'">
-                                     <div v-if="order.payment_method === 'midtrans'" class="space-y-3">
-                                         <button 
-                                            @click="payNow"
-                                            class="w-full py-4 bg-red-600 text-white rounded-xl font-black text-sm uppercase tracking-widest hover:bg-red-700 transition-all flex items-center justify-center space-x-2 border border-red-500 active:scale-95"
-                                            :disabled="isPaying"
-                                         >
-                                            <CreditCard v-if="!isPaying" class="w-5 h-5" />
-                                            <div v-else class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                            <span>Bayar Sekarang</span>
-                                         </button>
-                                         <p class="text-[10px] text-gray-400 text-center italic">Klik untuk memunculkan instruksi pembayaran online</p>
-                                     </div>
-                                     <div v-else-if="order.bank_account" class="space-y-4">
-                                          <div class="p-4 bg-amber-50 rounded-xl border border-amber-100">
-                                              <p class="text-xs font-black text-amber-800 uppercase tracking-widest mb-2">Instruksi Transfer</p>
-                                              <div class="space-y-2">
-                                                   <div>
-                                                       <p class="text-[10px] text-amber-700">Bank</p>
-                                                       <p class="text-sm font-black text-amber-900">{{ order.bank_account.bank_name }}</p>
-                                                   </div>
-                                                   <div>
-                                                       <p class="text-[10px] text-amber-700">Nomor Rekening</p>
-                                                       <div class="flex items-center justify-between">
-                                                            <p class="text-sm font-black text-amber-900 tracking-widest">{{ order.bank_account.account_number }}</p>
-                                                       </div>
-                                                   </div>
-                                                   <div>
-                                                       <p class="text-[10px] text-amber-700">Atas Nama</p>
-                                                       <p class="text-sm font-black text-amber-900">{{ order.bank_account.account_name }}</p>
-                                                   </div>
-                                              </div>
-                                          </div>
-                                          <p class="text-[10px] text-gray-500 text-center">Silakan lampirkan bukti transfer ke WhatsApp admin kami untuk konfirmasi lebih cepat.</p>
-                                     </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Secondary Info -->
-                         <div class="bg-white rounded-2xl border border-gray-100 p-6 flex items-center space-x-3">
-                             <Shield class="w-8 h-8 text-green-500 flex-shrink-0" />
-                             <div>
-                                 <p class="text-xs font-black text-gray-900 uppercase">Perlindungan Pembelian</p>
-                                 <p class="text-[10px] text-gray-500">Saldo Anda aman dan akan dikembalikan jika barang tidak sampai atau cacat.</p>
-                             </div>
-                         </div>
                     </div>
                 </div>
-            </main>
+            </div>
         </div>
     </StoreLayout>
 </template>
-
-<style scoped>
-.line-clamp-1 {
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    line-clamp: 1;
-    overflow: hidden;
-}
-</style>

@@ -131,6 +131,8 @@ Route::post('/orders/search', [OrderController::class, 'searchOrder'])->name('or
 // Kepemilikan dicek di controller.
 Route::get('/orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('orders.show');
 Route::get('/orders/{order}/confirmation', [OrderController::class, 'confirmation'])->whereNumber('order')->name('orders.confirmation');
+// Konfirmasi diterima: pemilik atau tamu yang berhak (dicek di controller)
+Route::post('/orders/{order}/mark-delivered', [OrderController::class, 'markAsDelivered'])->whereNumber('order')->middleware('throttle:20,1')->name('orders.mark-delivered');
 Route::post('/midtrans/create-transaction', [App\Http\Controllers\MidtransController::class, 'createTransaction'])->name('midtrans.create-transaction')->middleware('throttle:20,1');
 Route::get('/midtrans/finish', [App\Http\Controllers\MidtransController::class, 'finish'])->name('midtrans.finish');
 Route::get('/midtrans/unfinish', [App\Http\Controllers\MidtransController::class, 'unfinish'])->name('midtrans.unfinish');
@@ -144,7 +146,6 @@ Route::post('/checkout/store', [OrderController::class, 'store'])->name('checkou
 Route::middleware(['ajax.auth'])->group(function () {
     // Order routes (authenticated)
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
-    Route::post('/orders/{order}/mark-delivered', [OrderController::class, 'markAsDelivered'])->name('orders.mark-delivered');
     
     // Rating routes
     Route::get('/rating/{order}', [App\Http\Controllers\RatingController::class, 'show'])->name('rating.show');
