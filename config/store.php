@@ -6,11 +6,11 @@ return [
 
     'location' => 'Makassar',
 
+    // Info penjual di halaman produk. Jangan isi rating/waktu respons tetap:
+    // angka yang tidak berasal dari data nyata menyesatkan pembeli.
     'seller' => [
         'name' => env('APP_NAME', 'Daeng Digital Printing'),
-        'rating' => 4.9,
         'location' => 'Makassar',
-        'response_time' => '5 menit',
     ],
 
     'contact' => [

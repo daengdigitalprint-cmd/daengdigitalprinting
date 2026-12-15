@@ -102,8 +102,6 @@ class ProductController extends Controller
             'category_slug' => $product->category?->slug,
             'brand' => $product->product_details['brand'] ?? config('app.name'),
             'weight' => $product->product_details['weight'] ?? '1 kg',
-            'dimensions' => $product->product_details['dimensions'] ?? '10 x 10 x 10 cm',
-            'warranty' => $product->product_details['warranty'] ?? '1 tahun',
             'seller' => config('store.seller'),
             'productDetails' => $product->product_details ?? [],
             'specifications' => $product->specifications ?? [],
@@ -120,13 +118,26 @@ class ProductController extends Controller
             })->toArray()
         ];
 
-        // Get related products from same category
+        // Produk terkait: dari kategori yang sama dulu; bila kurang dari 4
+        // (mis. produk satu-satunya di kategorinya), isi dengan produk aktif
+        // lain supaya bagian "Produk Terkait" tidak kosong.
         $relatedProducts = Product::with('category')
             ->active()
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->take(4)
             ->get();
+
+        if ($relatedProducts->count() < 4) {
+            $relatedProducts = $relatedProducts->concat(
+                Product::with('category')
+                    ->active()
+                    ->whereNotIn('id', $relatedProducts->pluck('id')->push($product->id))
+                    ->latest()
+                    ->take(4 - $relatedProducts->count())
+                    ->get()
+            );
+        }
 
         // Satu query untuk status "disukai" semua produk terkait (bukan satu query per produk)
         /** @var User|null $user */

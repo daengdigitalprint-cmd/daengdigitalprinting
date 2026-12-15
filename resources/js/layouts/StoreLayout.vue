@@ -247,12 +247,18 @@ onUnmounted(() => {
         <span>Sedang memulihkan tampilan...</span>
     </div>
     
-    <!-- Desktop Layout -->
-    <div class="hidden lg:block min-h-screen bg-gray-50">
+    <!--
+        Satu layout untuk HP & desktop: hanya header/navigasi yang berbeda per
+        ukuran layar, isi halaman (<slot>) dirender SEKALI. Sebelumnya slot
+        dirender dua kali (pembungkus desktop + pembungkus HP), sehingga setiap
+        halaman muncul ganda di HTML: H1/konten duplikat, DOM dua kali lebih
+        besar, dan komponen halaman ter-mount dua kali.
+    -->
+    <div class="min-h-screen bg-gray-50">
         <!-- SEO Head tags are managed by individual pages, not the layout -->
 
                  <!-- Desktop Header -->
-         <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
+         <header class="hidden lg:block bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
              <div class="max-w-7xl mx-auto px-6">
                  <div class="flex items-center justify-between h-16">
                      <!-- Logo -->
@@ -377,16 +383,8 @@ onUnmounted(() => {
              </div>
          </header>
 
-         <!-- Desktop Main Content -->
-         <main class="flex-1 min-h-screen">
-             <slot />
-         </main>
-    </div>
-
-    <!-- Mobile Layout (Existing) -->
-    <div class="lg:hidden min-h-screen bg-gray-50 max-w-md mx-auto">
-        <!-- SEO Head tags are managed by individual pages, not the layout -->
-
+    <!-- Mobile Top Bar -->
+    <div class="lg:hidden max-w-md mx-auto">
         <!-- Top Bar -->
          <div class="bg-white text-gray-800 shadow-sm border-b border-gray-200">
             <div class="px-3 py-2">
@@ -445,13 +443,15 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <!-- Main Content -->
-        <main class="pb-16">
+    </div>
+
+        <!-- Main Content (sekali untuk semua ukuran layar) -->
+        <main class="min-h-screen pb-16 max-w-md mx-auto lg:pb-0 lg:max-w-none">
             <slot />
         </main>
 
-        <!-- Bottom Navigation -->
-        <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 max-w-md mx-auto">
+        <!-- Bottom Navigation (HP) -->
+        <div class="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 max-w-md mx-auto">
             <div class="flex items-center justify-around py-1">
                 <Link href="/" class="flex flex-col items-center space-y-0.5 py-1">
                                          <div :class="isActive('/') ? 'w-5 h-5 bg-red-600 rounded-full flex items-center justify-center' : 'w-5 h-5'">

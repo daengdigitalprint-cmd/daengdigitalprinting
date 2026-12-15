@@ -69,6 +69,26 @@ class Product extends Model
         });
     }
 
+    /**
+     * Rapikan nama: buang spasi di awal/akhir dan spasi ganda (mis.
+     * "Banner  Wisuda"), yang ikut ke title, H1 dan meta sosial. Diterapkan
+     * saat disimpan dan saat dibaca, jadi data lama pun tampil rapi.
+     */
+    public static function normalizeName($value)
+    {
+        return is_string($value) ? trim(preg_replace('/\s+/u', ' ', $value)) : $value;
+    }
+
+    public function setNameAttribute($value): void
+    {
+        $this->attributes['name'] = static::normalizeName($value);
+    }
+
+    public function getNameAttribute($value)
+    {
+        return static::normalizeName($value);
+    }
+
     public function category()
     {
         return $this->belongsTo(Category::class);

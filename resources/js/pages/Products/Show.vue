@@ -8,6 +8,7 @@ import {
     ShoppingCart,
     Minus,
     Plus,
+    MapPin,
     Star as StarIcon
 } from 'lucide-vue-next';
 import { useCart } from '@/composables/useCart';
@@ -30,14 +31,10 @@ interface Product {
     category_slug?: string | null;
     brand: string;
     weight: string;
-    dimensions: string;
-    warranty: string;
     shopee_link?: string;
     seller: {
         name: string;
-        rating: number;
         location: string;
-        responseTime: string;
     };
     productDetails: {
         [key: string]: string;
@@ -295,7 +292,8 @@ const plainDescription = computed(() =>
 );
 
 const jsonLd = computed(() => {
-    const images = [props.product.image, ...(props.product.images || [])].filter(Boolean);
+    // allImages sudah tanpa duplikat (gambar utama juga ada di daftar images)
+    const images = allImages.value;
     const schema: any = {
         '@context': 'https://schema.org',
         '@type': 'Product',
@@ -582,9 +580,7 @@ const jsonLd = computed(() => {
                         <div>
                             <h3 class="font-medium text-gray-900">{{ product.seller.name }}</h3>
                             <div class="flex items-center space-x-2 text-xs text-gray-600">
-                                <Star class="w-3 h-3 text-yellow-400" />
-                                <span>{{ product.seller.rating }}</span>
-                                <span>•</span>
+                                <MapPin class="w-3 h-3 text-gray-400" />
                                 <span>{{ product.seller.location }}</span>
                             </div>
                         </div>
@@ -807,7 +803,8 @@ const jsonLd = computed(() => {
                     <div class="space-y-6">
                         <!-- Product Title & Rating -->
                         <div>
-                            <h1 class="text-3xl font-bold text-gray-900 mb-2">{{ product.name }}</h1>
+                            <!-- Satu <h1> per halaman ada di layout HP; di desktop judul memakai role heading agar pembaca layar tetap mengenalinya. -->
+                            <p role="heading" aria-level="1" class="text-3xl font-bold text-gray-900 mb-2">{{ product.name }}</p>
                             <div class="flex items-center space-x-4">
                                 <div class="flex items-center space-x-1">
                                     <Star v-for="i in 5" :key="i" class="w-5 h-5" :class="i <= averageRating ? 'text-yellow-400 fill-current' : 'text-gray-300'" />
@@ -913,9 +910,7 @@ const jsonLd = computed(() => {
                 <!-- Product Description - Moved below images -->
                 <div class="bg-white rounded-xl p-8 mt-8">
                     <h3 class="text-2xl font-bold text-gray-900 mb-6">Deskripsi Produk</h3>
-                    <div class="text-gray-600 leading-relaxed whitespace-pre-line break-words text-base">
-                        {{ product.description }}
-                    </div>
+                    <div class="text-gray-600 leading-relaxed whitespace-pre-line break-words text-base">{{ product.description }}</div>
                 </div>
 
                 <!-- Related Products -->
