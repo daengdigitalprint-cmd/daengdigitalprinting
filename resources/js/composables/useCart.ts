@@ -11,6 +11,7 @@ interface CartItem {
     product: {
         id: number;
         name: string;
+        slug?: string;
         price: number;
         image: string;
         image_url?: string;
@@ -109,6 +110,12 @@ const addToCart = async (productId: number, quantity: number = 1, isRetry: boole
         }
 
         if (!response.ok) {
+            // Pesan validasi dari server (mis. stok tidak cukup) ditampilkan apa adanya
+            const errorData = await response.json().catch(() => ({}));
+            if (errorData?.message && response.status < 500) {
+                cart.value.error = errorData.message;
+                return { success: false, message: errorData.message as string };
+            }
             throw new Error(`HTTP error! status: ${response.status}`);
         }
 
@@ -169,6 +176,12 @@ const updateQuantity = async (cartId: number, quantity: number, isRetry: boolean
         }
 
         if (!response.ok) {
+            // Pesan validasi dari server (mis. stok tidak cukup) ditampilkan apa adanya
+            const errorData = await response.json().catch(() => ({}));
+            if (errorData?.message && response.status < 500) {
+                cart.value.error = errorData.message;
+                return { success: false, message: errorData.message as string };
+            }
             throw new Error(`HTTP error! status: ${response.status}`);
         }
 
@@ -226,6 +239,12 @@ const removeFromCart = async (cartId: number, isRetry: boolean = false) => {
         }
 
         if (!response.ok) {
+            // Pesan validasi dari server (mis. stok tidak cukup) ditampilkan apa adanya
+            const errorData = await response.json().catch(() => ({}));
+            if (errorData?.message && response.status < 500) {
+                cart.value.error = errorData.message;
+                return { success: false, message: errorData.message as string };
+            }
             throw new Error(`HTTP error! status: ${response.status}`);
         }
 
@@ -298,6 +317,21 @@ const loadCart = async () => {
         }
     } finally {
         cart.value.isLoading = false;
+    }
+};
+
+/**
+ * Isi state keranjang dari data yang sudah dikirim server (props halaman),
+ * supaya halaman keranjang tidak perlu fetch ulang dan tidak sempat kosong.
+ * Panggil hanya di sisi browser (onMounted): state modul ini dipakai bersama
+ * dan tidak boleh diisi saat SSR.
+ */
+const hydrateCart = (items: CartItem[], authenticated?: boolean) => {
+    cart.value.items = items || [];
+    cart.value.error = null;
+    cartCount.value = totalItems.value;
+    if (typeof authenticated === 'boolean') {
+        isAuthenticated.value = authenticated;
     }
 };
 
@@ -433,7 +467,8 @@ export function useCart() {
         goToCheckout,
         mergeGuestCart,
         formatPrice,
-        initializeCart
+        initializeCart,
+        hydrateCart
     };
 }
 

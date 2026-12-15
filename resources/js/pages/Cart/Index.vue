@@ -1,27 +1,79 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { ArrowLeft, Plus, Minus, Trash2, ShoppingBag, CreditCard, Shield } from 'lucide-vue-next';
 import { useCart } from '@/composables/useCart';
-import { alertError } from '@/lib/sweetalert';
+import { alertError, alertConfirm } from '@/lib/sweetalert';
+
+interface CartItem {
+    id: number;
+    product_id: number;
+    quantity: number;
+    product: {
+        id: number;
+        name: string;
+        slug?: string;
+        price: number;
+        image: string;
+        image_url?: string;
+        stock: number;
+        weight?: number;
+        is_digital?: boolean;
+    };
+}
+
+const props = withDefaults(defineProps<{
+    cartItems?: CartItem[];
+    authenticated?: boolean;
+}>(), {
+    cartItems: () => [],
+    authenticated: false,
+});
 
 const {
-    items: cartItems,
-    totalItems,
-    isEmpty,
+    items: storeItems,
     updateQuantity,
     removeFromCart,
     formatPrice,
-    initializeCart
+    hydrateCart,
 } = useCart();
 
-const isUpdating = ref(false);
-const selectedItems = ref<Set<number>>(new Set());
+// Render pertama (SSR + hidrasi) memakai data dari server; setelah mount,
+// state useCart (yang diisi dari data yang sama) dipakai agar perubahan
+// jumlah/hapus langsung tercermin. Tidak ada lagi fetch ulang saat dibuka,
+// jadi tampilan "Keranjang Kosong" tidak sempat berkedip.
+const mounted = ref(false);
+const cartItems = computed<CartItem[]>(() => (mounted.value ? storeItems.value as CartItem[] : props.cartItems));
+const isEmpty = computed(() => cartItems.value.length === 0);
+const totalItems = computed(() => cartItems.value.reduce((sum, item) => sum + item.quantity, 0));
 
-// Computed properties
+const isUpdating = ref(false);
+const isRemoving = ref(false);
+const selectedItems = ref<Set<number>>(new Set(props.cartItems.map(item => item.id)));
+
+// Item yang baru muncul otomatis tercentang; pilihan pembeli untuk item lama
+// dipertahankan. Item yang sudah hilang dikeluarkan dari pilihan.
+const knownIds = new Set<number>(props.cartItems.map(item => item.id));
+watch(cartItems, (items) => {
+    const ids = new Set(items.map(item => item.id));
+    for (const id of ids) {
+        if (!knownIds.has(id)) {
+            knownIds.add(id);
+            selectedItems.value.add(id);
+        }
+    }
+    for (const id of [...selectedItems.value]) {
+        if (!ids.has(id)) selectedItems.value.delete(id);
+    }
+});
+
 const selectedCartItems = computed(() => {
     return cartItems.value.filter(item => selectedItems.value.has(item.id));
+});
+
+const selectedQuantity = computed(() => {
+    return selectedCartItems.value.reduce((sum, item) => sum + item.quantity, 0);
 });
 
 const cartSubtotal = computed(() => {
@@ -30,21 +82,18 @@ const cartSubtotal = computed(() => {
     }, 0);
 });
 
-const shippingCost = computed(() => {
-    return selectedCartItems.value.length > 0 ? 0 : 0; // Free shipping
-});
+const allSelected = computed(() => cartItems.value.length > 0 && selectedItems.value.size === cartItems.value.length);
 
-const total = computed(() => {
-    return cartSubtotal.value + shippingCost.value;
-});
+const maxQuantity = (item: CartItem) => (item.product.is_digital ? 999 : item.product.stock);
 
-// Methods
-const updateQuantityHandler = async (itemId: number, newQuantity: number) => {
-    if (newQuantity < 1 || newQuantity > 99) return;
-    
+const productUrl = (item: CartItem) => (item.product.slug ? `/products/${item.product.slug}` : null);
+
+const updateQuantityHandler = async (item: CartItem, newQuantity: number) => {
+    if (newQuantity < 1 || newQuantity > maxQuantity(item)) return;
+
     isUpdating.value = true;
     try {
-        const result = await updateQuantity(itemId, newQuantity);
+        const result = await updateQuantity(item.id, newQuantity);
         if (result && !result.success) {
             alertError('Gagal Update', result.message || 'Gagal mengubah jumlah produk');
         }
@@ -61,17 +110,44 @@ const removeItemHandler = async (itemId: number) => {
         const result = await removeFromCart(itemId);
         if (result && result.success) {
             selectedItems.value.delete(itemId);
-        } else if (result) {
+            return true;
+        }
+        if (result) {
             alertError('Gagal Hapus', result.message || 'Gagal menghapus produk dari keranjang');
         }
     } catch (error) {
         console.error('Error removing item:', error);
         alertError('Gagal Hapus', 'Terjadi kesalahan saat menghapus produk');
     }
+    return false;
+};
+
+// Hapus beberapa item sekaligus: minta konfirmasi dulu, lalu hapus satu per satu
+// (bukan paralel) agar tidak ada permintaan yang saling mendahului.
+const removeSelectedHandler = async () => {
+    const targets = [...selectedCartItems.value];
+    if (targets.length === 0 || isRemoving.value) return;
+
+    const confirmed = await alertConfirm(
+        'Hapus dari keranjang?',
+        `${targets.length} produk yang dipilih akan dihapus dari keranjang.`,
+        'Ya, Hapus'
+    );
+    if (!confirmed.isConfirmed) return;
+
+    isRemoving.value = true;
+    try {
+        for (const item of targets) {
+            const ok = await removeItemHandler(item.id);
+            if (!ok) break;
+        }
+    } finally {
+        isRemoving.value = false;
+    }
 };
 
 const toggleSelectAll = () => {
-    if (selectedItems.value.size === cartItems.value.length) {
+    if (allSelected.value) {
         selectedItems.value.clear();
     } else {
         cartItems.value.forEach(item => selectedItems.value.add(item.id));
@@ -88,20 +164,14 @@ const toggleSelectItem = (itemId: number) => {
 
 const proceedToCheckout = () => {
     if (selectedCartItems.value.length === 0) return;
-    
-    const selectedIds = Array.from(selectedItems.value);
-    const selectedCartData = cartItems.value.filter(item => selectedIds.includes(item.id));
-    
-    // Save selected cart data to localStorage
+
     try {
-        localStorage.setItem('checkoutItems', JSON.stringify(selectedCartData));
-        localStorage.setItem('checkout_items', JSON.stringify(selectedCartData)); // Backup key
+        localStorage.setItem('checkoutItems', JSON.stringify(selectedCartItems.value));
+        localStorage.setItem('checkout_items', JSON.stringify(selectedCartItems.value)); // Backup key
     } catch (error) {
         console.error('Error saving cart data to localStorage:', error);
-        // Continue anyway, checkout might still work
     }
-    
-    // Redirect to checkout
+
     router.visit('/checkout');
 };
 
@@ -109,15 +179,17 @@ const continueShopping = () => {
     router.visit('/products');
 };
 
-// Load cart data on mount
-onMounted(async () => {
-    await initializeCart();
+onMounted(() => {
+    hydrateCart(props.cartItems as any, props.authenticated);
+    mounted.value = true;
 });
 </script>
 
 <template>
     <StoreLayout>
-        <Head title="Keranjang Belanja - Daeng Digital Printing" />
+        <Head title="Keranjang Belanja - Daeng Digital Printing">
+            <meta name="robots" content="noindex, nofollow" />
+        </Head>
 
         <!-- Desktop Layout -->
         <div class="hidden lg:block min-h-screen bg-gray-50">
@@ -137,7 +209,8 @@ onMounted(async () => {
                             </Link>
                             <div class="w-px h-6 bg-gray-200"></div>
                             <div>
-                                <h1 class="text-2xl font-black text-gray-900 uppercase tracking-tight">Keranjang Belanja</h1>
+                                <!-- Satu <h1> per halaman: judul HP sudah memakai h1 -->
+                                <p role="heading" aria-level="1" class="text-2xl font-black text-gray-900 uppercase tracking-tight">Keranjang Belanja</p>
                                 <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-0.5">Pilih produk yang ingin dibeli</p>
                             </div>
                         </div>
@@ -175,7 +248,7 @@ onMounted(async () => {
                                     <div class="flex items-center space-x-3">
                                         <input
                                             type="checkbox"
-                                            :checked="selectedItems.size === cartItems.length"
+                                            :checked="allSelected"
                                             @change="toggleSelectAll"
                                             class="w-5 h-5 text-red-600 rounded-lg focus:ring-red-500 border-gray-200 cursor-pointer"
                                         />
@@ -185,7 +258,8 @@ onMounted(async () => {
                                     </div>
                                     <button
                                         v-if="selectedCartItems.length > 0"
-                                        @click="() => selectedCartItems.forEach(item => removeItemHandler(item.id))"
+                                        @click="removeSelectedHandler"
+                                        :disabled="isRemoving"
                                         class="text-red-600 hover:text-red-700 text-[10px] font-black uppercase tracking-widest flex items-center space-x-1 border border-red-100 bg-red-50 px-3 py-1.5 rounded-xl transition-all active:scale-95"
                                     >
                                         <Trash2 class="w-3 h-3" />
@@ -209,18 +283,18 @@ onMounted(async () => {
                                             class="w-6 h-6 text-red-600 rounded-xl focus:ring-red-500 border-gray-200 cursor-pointer transition-all active:scale-90"
                                         />
 
-                                        <div class="w-24 h-24 flex-shrink-0 bg-gray-50 rounded-2xl overflow-hidden border border-gray-100 group hover:border-red-100 transition-colors">
+                                        <Link :href="productUrl(item) ?? '/products'" class="block w-24 h-24 flex-shrink-0 bg-gray-50 rounded-2xl overflow-hidden border border-gray-100 group hover:border-red-100 transition-colors">
                                             <img
                                                 :src="item.product.image_url || item.product.image"
                                                 :alt="item.product.name"
                                                 class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                                                 @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
                                             />
-                                        </div>
+                                        </Link>
 
                                         <div class="flex-1 min-w-0">
                                             <h3 class="text-sm font-black text-gray-900 uppercase tracking-tight mb-1">
-                                                {{ item.product.name }}
+                                                <Link :href="productUrl(item) ?? '/products'" class="hover:text-red-600 transition-colors">{{ item.product.name }}</Link>
                                             </h3>
                                             <div class="flex items-center space-x-3 mb-2">
                                                 <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Stok: {{ item.product.stock }}</span>
@@ -232,7 +306,7 @@ onMounted(async () => {
 
                                         <div class="flex items-center space-x-1 bg-gray-50 p-1 rounded-2xl border border-gray-100">
                                             <button
-                                                @click="updateQuantityHandler(item.id, item.quantity - 1)"
+                                                @click="updateQuantityHandler(item, item.quantity - 1)"
                                                 :disabled="isUpdating || item.quantity <= 1"
                                                 class="w-8 h-8 flex items-center justify-center bg-white rounded-xl hover:bg-gray-100 transition-all border border-gray-100 disabled:opacity-30 active:scale-90"
                                             >
@@ -242,8 +316,8 @@ onMounted(async () => {
                                                 {{ item.quantity }}
                                             </span>
                                             <button
-                                                @click="updateQuantityHandler(item.id, item.quantity + 1)"
-                                                :disabled="isUpdating || item.quantity >= item.product.stock"
+                                                @click="updateQuantityHandler(item, item.quantity + 1)"
+                                                :disabled="isUpdating || item.quantity >= maxQuantity(item)"
                                                 class="w-8 h-8 flex items-center justify-center bg-white rounded-xl hover:bg-gray-100 transition-all border border-gray-100 disabled:opacity-30 active:scale-90"
                                             >
                                                 <Plus class="w-4 h-4" />
@@ -261,6 +335,7 @@ onMounted(async () => {
                                         <button
                                             @click="removeItemHandler(item.id)"
                                             class="text-red-500 hover:text-red-700 transition-colors p-2"
+                                            aria-label="Hapus dari keranjang"
                                         >
                                             <Trash2 class="w-5 h-5" />
                                         </button>
@@ -277,17 +352,17 @@ onMounted(async () => {
 
                             <div class="space-y-4 mb-6">
                                 <div class="flex justify-between">
-                                    <span class="text-gray-600">Subtotal ({{ selectedCartItems.length }} item)</span>
+                                    <span class="text-gray-600">Subtotal ({{ selectedQuantity }} barang)</span>
                                     <span class="font-medium">{{ formatPrice(cartSubtotal) }}</span>
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-gray-600">Ongkos Kirim</span>
-                                    <span class="font-medium text-red-600">Gratis</span>
+                                    <span class="text-sm text-gray-500">Dihitung saat checkout</span>
                                 </div>
                                 <div class="border-t border-gray-200 pt-4">
                                     <div class="flex justify-between">
-                                        <span class="text-lg font-semibold">Total</span>
-                                        <span class="text-xl font-bold text-red-600">{{ formatPrice(total) }}</span>
+                                        <span class="text-lg font-semibold">Total <span class="text-xs font-normal text-gray-500">(belum termasuk ongkir)</span></span>
+                                        <span class="text-xl font-bold text-red-600">{{ formatPrice(cartSubtotal) }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -375,7 +450,7 @@ onMounted(async () => {
                                     <div class="flex items-center space-x-2">
                                         <input
                                             type="checkbox"
-                                            :checked="selectedItems.size === cartItems.length"
+                                            :checked="allSelected"
                                             @change="toggleSelectAll"
                                             class="w-4 h-4 text-red-600 rounded-lg focus:ring-red-500 border-gray-200"
                                         />
@@ -385,8 +460,9 @@ onMounted(async () => {
                                     </div>
                                     <button
                                         v-if="selectedCartItems.length > 0"
-                                        @click="() => selectedCartItems.forEach(item => removeItemHandler(item.id))"
-                                        class="text-red-600 hover:text-red-700 text-[10px] font-black uppercase tracking-widest"
+                                        @click="removeSelectedHandler"
+                                        :disabled="isRemoving"
+                                        class="text-red-600 hover:text-red-700 text-[10px] font-black uppercase tracking-widest px-3 py-2 -my-2 -mr-2 disabled:opacity-50"
                                     >
                                         Hapus
                                     </button>
@@ -409,17 +485,19 @@ onMounted(async () => {
                                         />
 
                                         <!-- Product Image -->
+                                        <Link :href="productUrl(item) ?? '/products'" class="flex-shrink-0">
                                         <img
                                             :src="item.product.image_url || item.product.image"
                                             :alt="item.product.name"
-                                            class="w-14 h-14 object-cover rounded-lg flex-shrink-0"
+                                            class="w-14 h-14 object-cover rounded-lg"
                                             @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
                                         />
+                                        </Link>
 
                                         <!-- Product Info -->
                                         <div class="flex-1 min-w-0">
                                             <h3 class="text-sm font-medium text-gray-900 leading-tight line-clamp-2 mb-1">
-                                                {{ item.product.name }}
+                                                <Link :href="productUrl(item) ?? '/products'">{{ item.product.name }}</Link>
                                             </h3>
                                             <p class="text-sm text-red-600 font-semibold mb-1">
                                                 {{ formatPrice(item.product.price) }}
@@ -432,21 +510,21 @@ onMounted(async () => {
                                             <div class="flex items-center justify-between">
                                                 <div class="flex items-center space-x-2">
                                                     <button
-                                                        @click="updateQuantityHandler(item.id, item.quantity - 1)"
+                                                        @click="updateQuantityHandler(item, item.quantity - 1)"
                                                         :disabled="isUpdating || item.quantity <= 1"
-                                                        class="w-6 h-6 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                        class="w-10 h-10 flex items-center justify-center border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                     >
-                                                        <Minus class="w-3 h-3" />
+                                                        <Minus class="w-4 h-4" />
                                                     </button>
-                                                    <span class="w-6 text-center text-sm font-medium">
+                                                    <span class="w-8 text-center text-sm font-medium">
                                                         {{ item.quantity }}
                                                     </span>
                                                     <button
-                                                        @click="updateQuantityHandler(item.id, item.quantity + 1)"
-                                                        :disabled="isUpdating || item.quantity >= item.product.stock"
-                                                        class="w-6 h-6 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                        @click="updateQuantityHandler(item, item.quantity + 1)"
+                                                        :disabled="isUpdating || item.quantity >= maxQuantity(item)"
+                                                        class="w-10 h-10 flex items-center justify-center border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                     >
-                                                        <Plus class="w-3 h-3" />
+                                                        <Plus class="w-4 h-4" />
                                                     </button>
                                                 </div>
                                                 
@@ -462,7 +540,8 @@ onMounted(async () => {
                                         <!-- Remove Button -->
                                         <button
                                             @click="removeItemHandler(item.id)"
-                                            class="text-red-500 hover:text-red-700 transition-colors p-1 flex-shrink-0"
+                                            class="text-red-500 hover:text-red-700 transition-colors p-3 -m-2 flex-shrink-0"
+                                            aria-label="Hapus dari keranjang"
                                         >
                                             <Trash2 class="w-4 h-4" />
                                         </button>
@@ -477,17 +556,17 @@ onMounted(async () => {
 
                             <div class="space-y-2 mb-3">
                                 <div class="flex justify-between">
-                                    <span class="text-gray-600 text-xs">Subtotal ({{ selectedCartItems.length }} item)</span>
+                                    <span class="text-gray-600 text-xs">Subtotal ({{ selectedQuantity }} barang)</span>
                                     <span class="font-medium text-xs">{{ formatPrice(cartSubtotal) }}</span>
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-gray-600 text-xs">Ongkos Kirim</span>
-                                    <span class="font-medium text-red-600 text-xs">Gratis</span>
+                                    <span class="text-gray-500 text-xs">Dihitung saat checkout</span>
                                 </div>
                                 <div class="border-t border-gray-200 pt-2">
                                     <div class="flex justify-between">
-                                        <span class="font-semibold text-sm">Total</span>
-                                        <span class="font-bold text-red-600 text-sm">{{ formatPrice(total) }}</span>
+                                        <span class="font-semibold text-sm">Total <span class="text-[10px] font-normal text-gray-500">(belum termasuk ongkir)</span></span>
+                                        <span class="font-bold text-red-600 text-sm">{{ formatPrice(cartSubtotal) }}</span>
                                     </div>
                                 </div>
                             </div>

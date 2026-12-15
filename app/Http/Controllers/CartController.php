@@ -66,13 +66,56 @@ class CartController extends Controller
         return is_null($cart->user_id) && $cart->session_id === $sessionId;
     }
 
+    /**
+     * Hanya kolom produk yang dipakai keranjang & checkout. Sebelumnya seluruh
+     * model produk ikut terkirim (deskripsi, spesifikasi, digital_file_path, dll).
+     */
+    private function formatItem(Cart $item): array
+    {
+        $product = $item->product;
+
+        return [
+            'id' => $item->id,
+            'product_id' => $item->product_id,
+            'quantity' => $item->quantity,
+            'product' => [
+                'id' => $product->id,
+                'name' => $product->name,
+                'slug' => $product->slug,
+                'price' => (int) $product->price,
+                'original_price' => $product->original_price ? (int) $product->original_price : null,
+                'stock' => (int) $product->stock,
+                'weight' => $product->weight,
+                'image' => $product->image_url,
+                'image_url' => $product->image_url,
+                'is_active' => (bool) $product->is_active,
+                'is_digital' => (bool) $product->is_digital,
+                'digital_file_name' => $product->digital_file_name,
+                'digital_file_size' => $product->digital_file_size,
+            ],
+        ];
+    }
+
+    /**
+     * Jumlah maksimum yang boleh ada di keranjang untuk produk ini.
+     * Produk digital tidak dibatasi stok fisik.
+     */
+    private function maxQuantity(Product $product): int
+    {
+        return $product->is_digital ? 999 : max(0, (int) $product->stock);
+    }
+
     public function index(Request $request): Response|JsonResponse|RedirectResponse
     {
-        $cartItems = $this->getCartQuery($request)->get();
+        $cartItems = $this->getCartQuery($request)->get()
+            ->filter(fn (Cart $item) => $item->product !== null)
+            ->values();
 
         $total = $cartItems->sum(function ($item) {
             return $item->quantity * $item->product->price;
         });
+
+        $cartItems = $cartItems->map(fn (Cart $item) => $this->formatItem($item))->all();
 
         $sessionId = null;
         if (!Auth::check()) {
@@ -97,6 +140,13 @@ class CartController extends Controller
             'cartItems' => $cartItems,
             'total' => $total,
             'authenticated' => Auth::check(),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Keranjang Belanja - ' . config('app.name'),
+                'description' => 'Keranjang belanja Anda di ' . config('app.name') . '.',
+                'url' => route('cart.index'),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
 
         if ($sessionId && !Auth::check()) {
@@ -113,17 +163,32 @@ class CartController extends Controller
             'quantity' => 'required|integer|min:1',
         ]);
 
-        $matchConditions = $this->getCartMatchConditions($request);
-        $matchConditions['product_id'] = $request->product_id;
+        $product = Product::findOrFail($request->product_id);
+        if (!$product->is_active) {
+            return response()->json(['message' => 'Produk ini sedang tidak tersedia'], 422);
+        }
 
-        $cartItem = Cart::updateOrCreate(
-            $matchConditions,
-            ['quantity' => $request->quantity]
-        );
+        $max = $this->maxQuantity($product);
+        if ($max < 1) {
+            return response()->json(['message' => 'Stok produk ini sedang habis'], 422);
+        }
+
+        $matchConditions = $this->getCartMatchConditions($request);
+        $matchConditions['product_id'] = $product->id;
+
+        // Produk yang sudah ada di keranjang: jumlahnya DITAMBAH, bukan ditimpa.
+        $cartItem = Cart::firstOrNew($matchConditions);
+        $requested = ($cartItem->exists ? $cartItem->quantity : 0) + (int) $request->quantity;
+        $cartItem->quantity = min($requested, $max);
+        $cartItem->save();
+
+        $message = $requested > $max
+            ? "Jumlah disesuaikan dengan stok tersedia ({$max})"
+            : 'Produk berhasil ditambahkan ke keranjang';
 
         $response = response()->json([
-            'message' => 'Produk berhasil ditambahkan ke keranjang',
-            'cartItem' => $cartItem->load('product'),
+            'message' => $message,
+            'cartItem' => $this->formatItem($cartItem->load('product')),
             'authenticated' => Auth::check(),
         ]);
 
@@ -146,13 +211,20 @@ class CartController extends Controller
             'quantity' => 'required|integer|min:1',
         ]);
 
+        $max = $cart->product ? $this->maxQuantity($cart->product) : 0;
+        if ((int) $request->quantity > $max) {
+            return response()->json([
+                'message' => $max > 0 ? "Stok tersedia hanya {$max}" : 'Stok produk ini sedang habis',
+            ], 422);
+        }
+
         $cart->update([
             'quantity' => $request->quantity,
         ]);
 
         return response()->json([
             'message' => 'Jumlah produk berhasil diupdate',
-            'cartItem' => $cart->load('product'),
+            'cartItem' => $this->formatItem($cart->load('product')),
             'authenticated' => Auth::check(),
         ]);
     }
@@ -211,7 +283,11 @@ class CartController extends Controller
                 ->first();
 
             if ($existingItem) {
-                $existingItem->update(['quantity' => $existingItem->quantity + $item->quantity]);
+                $merged = $existingItem->quantity + $item->quantity;
+                if ($item->product) {
+                    $merged = max(1, min($merged, $this->maxQuantity($item->product)));
+                }
+                $existingItem->update(['quantity' => $merged]);
                 $item->delete();
             } else {
                 $item->update(['user_id' => Auth::id(), 'session_id' => null]);
