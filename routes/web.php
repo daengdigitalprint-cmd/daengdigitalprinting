@@ -52,6 +52,7 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 // Product routes
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');
 Route::get('/products/featured', [ProductController::class, 'featured'])->name('products.featured');
+Route::get('/api/search/suggest', \App\Http\Controllers\SearchSuggestionController::class)->middleware('throttle:60,1')->name('search.suggest');
 Route::get('/products/{product:slug}', [ProductController::class, 'show'])->name('products.show');
 
 // /api/products (infinite scroll) didefinisikan di routes/api.php

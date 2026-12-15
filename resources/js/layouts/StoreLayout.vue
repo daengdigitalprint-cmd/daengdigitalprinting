@@ -15,10 +15,12 @@ import {
     Headphones,
     Home,
     Tag,
+    ClipboardList,
 } from 'lucide-vue-next';
 import { Menu as HeadlessMenu, MenuButton as HeadlessMenuButton, MenuItems as HeadlessMenuItems, MenuItem as HeadlessMenuItem } from '@headlessui/vue';
 import { useCart } from '@/composables/useCart';
 import { toast } from '@/lib/sweetalert';
+import MobileSearch from '@/components/MobileSearch.vue';
 
 const { totalItems: cartCount, loadCart } = useCart();
 const page = usePage();
@@ -89,8 +91,8 @@ const isActive = (path: string) => {
         }
         
         // For cart, check if URL starts with /cart (includes /cart, /cart/anything)
-        if (path === '/cart') {
-            return page.url.startsWith('/cart');
+        if (path === '/cart' || path === '/orders') {
+            return page.url.startsWith(path);
         }
         // For other paths, check exact match
         return page.url === path;
@@ -115,11 +117,12 @@ watch(
 
 // Header HP menempel, kecuali di halaman yang punya header menempel sendiri
 const stickyMobileHeader = computed(() => page.component !== 'Products/Show');
+const isSearchOpen = ref(false);
 
 const bottomNavItems = [
     { href: '/', label: 'Beranda', icon: Home },
     { href: '/promo', label: 'Promo', icon: Tag },
-    { href: '/liked-products', label: 'Favorit', icon: Heart },
+    { href: '/orders', label: 'Pesanan', icon: ClipboardList },
     { href: '/cart', label: 'Keranjang', icon: ShoppingCart },
     { href: '/account', label: 'Akun', icon: User },
 ];
@@ -454,51 +457,47 @@ onUnmounted(() => {
              </div>
          </header>
 
-    <!-- Header HP: menempel di atas agar kolom cari selalu terjangkau.
+    <!-- Header HP berwarna brand: menempel di atas agar kolom cari selalu terjangkau.
          Halaman detail produk punya header menempel sendiri, jadi di sana tidak. -->
     <div
         :class="[
-            'lg:hidden max-w-md mx-auto bg-white border-b border-gray-200 sm:border-x',
-            stickyMobileHeader ? 'sticky top-0 z-40' : '',
+            'lg:hidden max-w-md mx-auto bg-red-600 sm:border-x sm:border-red-700',
+            stickyMobileHeader ? 'sticky top-0 z-40' : 'relative z-40',
         ]"
     >
         <div class="flex items-center gap-2 h-14 px-3">
-            <Link href="/" :aria-label="`${$page.props.name} - Beranda`" class="flex-shrink-0 flex items-center h-11 -ml-1 px-1">
-                <img
-                    src="/logo.png"
-                    :alt="$page.props.name"
-                    width="66"
-                    height="32"
-                    class="h-8 w-auto object-contain"
-                    @error="(event) => { const t = event.target as HTMLImageElement | null; if (t) t.style.display = 'none'; }"
-                />
-            </Link>
-
-            <form role="search" class="relative flex-1 min-w-0" action="/products" method="get" @submit.prevent="handleSearch">
-                <Search class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
-                <input
-                    v-model="searchQuery"
-                    type="search"
-                    name="search"
-                    enterkeyhint="search"
-                    autocomplete="off"
-                    aria-label="Cari produk"
-                    placeholder="Cari produk..."
-                    class="w-full h-10 pl-9 pr-3 rounded-full border border-gray-200 bg-gray-100 text-base text-gray-800 placeholder-gray-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                />
-            </form>
-
             <Link
-                href="/orders/tracking"
-                aria-label="Lacak pesanan"
-                :class="[
-                    'flex-shrink-0 flex flex-col items-center justify-center w-11 h-11 -mr-1 rounded-xl transition-colors',
-                    isActive('/orders/tracking') ? 'text-red-600' : 'text-gray-600 hover:bg-gray-100',
-                ]"
+                v-if="!isSearchOpen"
+                href="/"
+                :aria-label="`${$page.props.name} - Beranda`"
+                class="flex-shrink-0 w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-sm"
             >
-                <Truck class="w-5 h-5" aria-hidden="true" />
-                <span class="text-[11px] font-medium leading-tight" aria-hidden="true">Lacak</span>
+                <img src="/apple-touch-icon.png" alt="" width="28" height="28" class="w-7 h-7 object-contain" />
             </Link>
+
+            <MobileSearch :initial-query="searchQuery" @open-change="isSearchOpen = $event" />
+
+            <template v-if="!isSearchOpen">
+                <button
+                    v-if="whatsappNumber"
+                    type="button"
+                    @click="openWhatsApp"
+                    aria-label="Chat WhatsApp"
+                    class="flex-shrink-0 flex flex-col items-center justify-center w-11 h-11 -mr-1 rounded-xl text-white hover:bg-white/10"
+                >
+                    <MessageCircle class="w-5 h-5" aria-hidden="true" />
+                    <span class="text-[11px] font-medium leading-tight" aria-hidden="true">Chat</span>
+                </button>
+                <Link
+                    v-else
+                    href="/orders/tracking"
+                    aria-label="Lacak pesanan"
+                    class="flex-shrink-0 flex flex-col items-center justify-center w-11 h-11 -mr-1 rounded-xl text-white hover:bg-white/10"
+                >
+                    <Truck class="w-5 h-5" aria-hidden="true" />
+                    <span class="text-[11px] font-medium leading-tight" aria-hidden="true">Lacak</span>
+                </Link>
+            </template>
         </div>
     </div>
 
@@ -543,7 +542,8 @@ onUnmounted(() => {
     
     <!-- Floating WhatsApp Chat Button -->
     <!-- Di keranjang (HP) tombol dinaikkan agar tidak menutupi bilah checkout -->
-    <div v-if="whatsappNumber" :class="['fixed right-4 z-50', page.component === 'Cart/Index' ? 'bottom-36 lg:bottom-12' : 'bottom-12']">
+    <!-- Di HP tombol chat ada di header, jadi tombol mengambang hanya di desktop -->
+    <div v-if="whatsappNumber" class="hidden lg:block fixed right-4 bottom-12 z-50">
         <!-- Chat Toggle Button -->
         <div class="relative">
             <!-- Chat Popup -->

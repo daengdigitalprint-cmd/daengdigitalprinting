@@ -584,11 +584,11 @@ const setupCategoryTouchScrolling = () => {
 
 
 
-            <!-- Shop By Category - Desktop -->
+            <!-- Kategori - Desktop -->
             <section class="py-12 bg-gray-50">
                 <div class="max-w-7xl mx-auto px-6">
                     <div class="flex items-center justify-between mb-8">
-                        <h2 class="text-2xl font-bold text-gray-900">Shop By Category</h2>
+                        <h2 class="text-2xl font-bold text-gray-900">Kategori</h2>
                     </div>
                     
                     <!-- Categories Horizontal Row - Desktop -->
@@ -1043,7 +1043,7 @@ const setupCategoryTouchScrolling = () => {
             <section class="py-4 bg-gray-50">
             <div class="px-4">
                 <div class="flex items-center justify-between mb-3">
-                        <h2 class="text-lg font-bold text-gray-900">Shop By Category</h2>
+                        <h2 class="text-lg font-bold text-gray-900">Kategori</h2>
                 </div>
                 
                     <!-- Categories Horizontal Row - Mobile -->
