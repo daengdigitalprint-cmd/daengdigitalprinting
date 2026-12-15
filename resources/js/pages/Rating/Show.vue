@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, nextTick, ref } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
-import { ArrowLeft, Star, Package } from 'lucide-vue-next';
-import { alertSuccess, alertError } from '@/lib/sweetalert';
+import { ArrowLeft, Star, Send } from 'lucide-vue-next';
 import { getCSRFTokenInfo } from '@/lib/domUtils';
 
 interface OrderItem {
@@ -11,86 +10,135 @@ interface OrderItem {
     product_name: string;
     product_image: string;
     quantity: number;
-    price: number;
-    subtotal: number;
 }
 
 interface Order {
     id: number;
     order_number: string;
     total: number;
-    created_at: string;
+    created_at_label: string | null;
+    delivered_at_label: string | null;
     items: OrderItem[];
 }
 
-interface Props {
+const props = withDefaults(defineProps<{
     order: Order;
-}
-
-const props = defineProps<Props>();
+    commentMaxLength?: number;
+}>(), {
+    commentMaxLength: 1000,
+});
 
 const rating = ref(0);
+const hoverRating = ref(0);
 const comment = ref('');
 const isAnonymous = ref(false);
 const isSubmitting = ref(false);
+const error = ref('');
+const errorField = ref<'rating' | 'comment' | null>(null);
+const starButtons = ref<HTMLButtonElement[]>([]);
 
-const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        minimumFractionDigits: 0,
-    }).format(price);
-};
+const ratingLabels = ['Sangat kecewa', 'Kecewa', 'Cukup', 'Puas', 'Sangat puas'];
+const shownRating = computed(() => hoverRating.value || rating.value);
+const ratingText = computed(() => (shownRating.value ? ratingLabels[shownRating.value - 1] : 'Ketuk bintang untuk menilai'));
+
+const totalQuantity = computed(() => props.order.items.reduce((sum, item) => sum + item.quantity, 0));
+// Ringkasan barang: maks. 4 gambar, sisanya "+N"
+const previewItems = computed(() => props.order.items.slice(0, 4));
+const moreItems = computed(() => Math.max(0, props.order.items.length - previewItems.value.length));
+const itemsSummary = computed(() => {
+    const names = props.order.items.map((item) => item.product_name);
+    if (names.length <= 2) return names.join(' dan ');
+    return `${names.slice(0, 2).join(', ')} dan ${names.length - 2} lainnya`;
+});
+
+const commentLength = computed(() => comment.value.length);
+
+const formatPrice = (price: number) =>
+    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(price);
 
 const setRating = (value: number) => {
     rating.value = value;
+    if (errorField.value === 'rating') {
+        error.value = '';
+        errorField.value = null;
+    }
 };
 
-const submitRating = async (isRetry: boolean = false) => {
+// Bintang sebagai satu grup radio: panah kiri/kanan memindah pilihan
+const onStarKeydown = (event: KeyboardEvent, star: number) => {
+    let next = star;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = Math.min(5, star + 1);
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = Math.max(1, star - 1);
+    else if (event.key === 'Home') next = 1;
+    else if (event.key === 'End') next = 5;
+    else return;
+    event.preventDefault();
+    setRating(next);
+    starButtons.value[next - 1]?.focus();
+};
+
+const showError = (message: string, field: 'rating' | 'comment' | null) => {
+    error.value = message;
+    errorField.value = field;
+    nextTick(() => {
+        if (field === 'rating') starButtons.value[Math.max(0, rating.value - 1)]?.focus();
+        if (field === 'comment') document.getElementById('rating-comment')?.focus();
+    });
+};
+
+const submitRating = async (isRetry = false) => {
+    if (isSubmitting.value && !isRetry) return;
+    error.value = '';
+    errorField.value = null;
+
     if (rating.value === 0) {
-        await alertError('Peringatan', 'Silakan berikan rating terlebih dahulu');
+        showError('Pilih jumlah bintang terlebih dahulu.', 'rating');
         return;
     }
 
     isSubmitting.value = true;
-
     try {
         const csrfInfo = await getCSRFTokenInfo();
-        
         const response = await fetch(`/rating/${props.order.id}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                Accept: 'application/json',
                 [csrfInfo.header]: csrfInfo.value,
-                'Accept': 'application/json',
             },
             body: JSON.stringify({
                 rating: rating.value,
-                comment: comment.value,
-                is_anonymous: isAnonymous.value
+                comment: comment.value.trim(),
+                is_anonymous: isAnonymous.value,
             }),
-            credentials: 'same-origin'
+            credentials: 'same-origin',
         });
 
+        // Token CSRF kedaluwarsa: ambil ulang lalu kirim sekali lagi
         if (response.status === 419 && !isRetry) {
-            console.log('Rating: CSRF expired, retrying submission...');
             await fetch('/cart/count', { credentials: 'same-origin' });
             return await submitRating(true);
         }
 
-        const data = await response.json();
+        const data = await response.json().catch(() => null);
 
-        if (data.success) {
-            await alertSuccess('Berhasil!', 'Terima kasih atas penilaian Anda');
-            
-            // Redirect ke halaman order
-            window.location.href = `/orders/${props.order.id}`;
-        } else {
-            await alertError('Gagal!', data.message || 'Terjadi kesalahan saat menyimpan penilaian');
+        // Berhasil, atau ternyata sudah dinilai: penilaian tampil di detail pesanan
+        if (data?.redirect && (data.success || response.status === 409)) {
+            router.visit(data.redirect);
+            return;
         }
-    } catch (error) {
-        console.error('Error submitting rating:', error);
-        await alertError('Gagal!', 'Terjadi kesalahan saat menyimpan penilaian');
+        if (response.status === 422 && data?.errors) {
+            const field = data.errors.comment ? 'comment' : 'rating';
+            showError(data.errors[field]?.[0] || data.message, field);
+            return;
+        }
+        if (response.status === 429) {
+            showError('Terlalu banyak percobaan. Silakan tunggu sebentar lalu coba lagi.', null);
+            return;
+        }
+        showError(data?.message || 'Terjadi kesalahan saat menyimpan penilaian. Silakan coba lagi.', null);
+    } catch {
+        showError('Gagal mengirim penilaian. Periksa koneksi Anda lalu coba lagi.', null);
     } finally {
         isSubmitting.value = false;
     }
@@ -99,129 +147,144 @@ const submitRating = async (isRetry: boolean = false) => {
 
 <template>
     <StoreLayout>
-        <Head title="Berikan Penilaian - Daeng Digital Printing" />
-        
-        <div class="min-h-screen bg-gray-50">
+        <Head :title="`Beri Penilaian ${order.order_number} - Daeng Digital Printing`">
+            <meta name="robots" content="noindex, nofollow" />
+        </Head>
+
+        <div class="min-h-screen bg-gray-50/50">
             <!-- Header -->
-            <div class="bg-white border-b border-gray-200 px-4 py-3">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center space-x-3">
-                        <Link href="/orders" class="text-gray-600 hover:text-gray-800">
-                            <ArrowLeft class="w-5 h-5" />
-                        </Link>
-                        <div class="flex items-center space-x-2">
-                            <Star class="w-6 h-6 text-yellow-500" />
-                            <h1 class="text-lg font-bold text-gray-900">Berikan Penilaian</h1>
-                        </div>
+            <div class="bg-white border-b border-gray-100 py-3 px-4 sm:px-6">
+                <div class="max-w-xl mx-auto flex items-center gap-3">
+                    <Link
+                        :href="`/orders/${order.id}`"
+                        aria-label="Kembali ke detail pesanan"
+                        class="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center flex-shrink-0 text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors"
+                    >
+                        <ArrowLeft class="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <div class="min-w-0">
+                        <h1 class="text-base font-black text-gray-900">Beri Penilaian</h1>
+                        <p class="text-xs font-semibold text-gray-500 truncate">{{ order.order_number }}</p>
                     </div>
                 </div>
             </div>
 
-            <!-- Content -->
-            <div class="px-4 py-6">
-                <!-- Order Info -->
-                <div class="bg-white rounded-lg border border-gray-200 p-4 mb-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <div>
-                            <h2 class="text-lg font-semibold text-gray-900">Pesanan #{{ order.order_number }}</h2>
-                            <p class="text-sm text-gray-500">{{ new Date(order.created_at).toLocaleDateString('id-ID', { 
-                                year: 'numeric', 
-                                month: 'long', 
-                                day: 'numeric'
-                            }) }}</p>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-sm text-gray-500">Total</p>
-                            <p class="text-xl font-bold text-green-600">{{ formatPrice(order.total) }}</p>
-                        </div>
-                    </div>
-                    
-                    <!-- Order Items -->
-                    <div class="space-y-3">
-                        <h3 class="font-medium text-gray-900">Item Pesanan:</h3>
-                        <div 
-                            v-for="item in order.items" 
-                            :key="item.id"
-                            class="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg"
-                        >
-                            <img 
-                                :src="item.product_image" 
-                                :alt="item.product_name"
-                                class="w-12 h-12 object-cover rounded-lg"
+            <div class="max-w-xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5">
+                <!-- Ringkasan pesanan (ringkas supaya formulir langsung terlihat) -->
+                <section aria-label="Pesanan yang dinilai" class="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5">
+                    <div class="flex items-center gap-2">
+                        <div class="flex -space-x-3 flex-shrink-0">
+                            <img
+                                v-for="item in previewItems"
+                                :key="item.id"
+                                :src="item.product_image"
+                                alt=""
+                                class="w-12 h-12 rounded-xl object-cover border-2 border-white bg-gray-50"
+                                @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
                             />
-                            <div class="flex-1">
-                                <h4 class="font-medium text-gray-900">{{ item.product_name }}</h4>
-                                <p class="text-sm text-gray-500">Qty: {{ item.quantity }}</p>
-                            </div>
-                            <div class="text-right">
-                                <p class="font-semibold text-green-600">{{ formatPrice(item.subtotal) }}</p>
-                            </div>
+                            <span
+                                v-if="moreItems"
+                                class="w-12 h-12 rounded-xl border-2 border-white bg-gray-100 text-sm font-bold text-gray-600 flex items-center justify-center"
+                            >+{{ moreItems }}</span>
+                        </div>
+                        <div class="min-w-0 ml-2">
+                            <p class="text-sm font-semibold text-gray-900 line-clamp-2">{{ itemsSummary }}</p>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                {{ totalQuantity }} barang · {{ formatPrice(order.total) }}
+                            </p>
+                            <p class="text-xs text-gray-500">
+                                {{ order.delivered_at_label ? `Diterima ${order.delivered_at_label}` : `Dipesan ${order.created_at_label}` }}
+                            </p>
                         </div>
                     </div>
-                </div>
+                </section>
 
-                <!-- Rating Form -->
-                <div class="bg-white rounded-lg border border-gray-200 p-6">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-6">Berikan Penilaian Anda</h3>
-                    
-                    <!-- Rating Stars -->
-                    <div class="mb-6">
-                        <label class="block text-sm font-medium text-gray-700 mb-3">Rating (1-5 bintang):</label>
-                        <div class="flex items-center space-x-2">
+                <!-- Formulir penilaian -->
+                <form class="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 space-y-6" novalidate @submit.prevent="submitRating()">
+                    <fieldset>
+                        <legend class="text-base font-bold text-gray-900">Bagaimana pesanan Anda?</legend>
+                        <p class="text-sm text-gray-500 mt-1">Penilaian Anda membantu pembeli lain dan membantu kami menjadi lebih baik.</p>
+
+                        <div
+                            role="radiogroup"
+                            aria-label="Jumlah bintang"
+                            :aria-describedby="errorField === 'rating' ? 'rating-text rating-error' : 'rating-text'"
+                            class="flex items-center gap-1 mt-4"
+                            @mouseleave="hoverRating = 0"
+                        >
                             <button
                                 v-for="star in 5"
                                 :key="star"
+                                ref="starButtons"
+                                type="button"
+                                role="radio"
+                                :aria-checked="rating === star"
+                                :aria-label="`${star} bintang, ${ratingLabels[star - 1]}`"
+                                :tabindex="rating === star || (rating === 0 && star === 1) ? 0 : -1"
+                                class="p-1 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                                 @click="setRating(star)"
-                                class="focus:outline-none"
-                                :class="star <= rating ? 'text-yellow-400' : 'text-gray-300'"
+                                @mouseenter="hoverRating = star"
+                                @keydown="onStarKeydown($event, star)"
                             >
-                                <Star class="w-8 h-8" :class="star <= rating ? 'fill-current' : ''" />
+                                <Star
+                                    class="w-10 h-10 transition-colors"
+                                    :class="star <= shownRating ? 'text-yellow-400 fill-current' : 'text-gray-300'"
+                                    aria-hidden="true"
+                                />
                             </button>
-                            <span class="ml-3 text-sm text-gray-600">{{ rating }}/5</span>
                         </div>
-                    </div>
+                        <p id="rating-text" class="text-sm font-semibold mt-2" :class="shownRating ? 'text-gray-900' : 'text-gray-500'" aria-live="polite">
+                            {{ ratingText }}
+                        </p>
+                    </fieldset>
 
-                    <!-- Comment -->
-                    <div class="mb-6">
-                        <label for="comment" class="block text-sm font-medium text-gray-700 mb-2">
-                            Komentar (opsional):
+                    <div>
+                        <label for="rating-comment" class="block text-sm font-semibold text-gray-700 mb-1">
+                            Ceritakan pengalaman Anda <span class="font-normal text-gray-500">(opsional)</span>
                         </label>
                         <textarea
-                            id="comment"
+                            id="rating-comment"
                             v-model="comment"
                             rows="4"
-                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            placeholder="Bagikan pengalaman Anda dengan pesanan ini..."
+                            :maxlength="commentMaxLength"
+                            :aria-invalid="errorField === 'comment' ? 'true' : undefined"
+                            :aria-describedby="errorField === 'comment' ? 'rating-comment-count rating-error' : 'rating-comment-count'"
+                            class="w-full px-4 py-3 border rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                            :class="errorField === 'comment' ? 'border-red-400 bg-red-50/40' : 'border-gray-200'"
+                            placeholder="Misalnya kualitas cetak, kecepatan, atau pelayanan"
                         ></textarea>
+                        <p id="rating-comment-count" class="text-xs text-gray-500 mt-1 text-right">
+                            {{ commentLength }}/{{ commentMaxLength }} karakter
+                        </p>
                     </div>
 
-                    <!-- Anonymous Option -->
-                    <div class="mb-6">
-                        <label class="flex items-center">
-                            <input
-                                type="checkbox"
-                                v-model="isAnonymous"
-                                class="rounded border-gray-300 text-blue-600 shadow-sm focus:border-blue-300 focus:ring focus:ring-blue-200 focus:ring-opacity-50"
-                            />
-                            <span class="ml-2 text-sm text-gray-700">Sembunyikan nama saya (review anonymous)</span>
-                        </label>
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input
+                            v-model="isAnonymous"
+                            type="checkbox"
+                            class="mt-0.5 w-5 h-5 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                        />
+                        <span class="text-sm text-gray-700">
+                            Sembunyikan nama saya
+                            <span class="block text-gray-500">Ulasan tampil sebagai "Anonim". Tanpa ini, nama Anda tampil disingkat.</span>
+                        </span>
+                    </label>
+
+                    <div v-if="error" id="rating-error" role="alert" class="p-3 rounded-xl bg-red-50 border border-red-100 text-sm text-red-700">
+                        {{ error }}
                     </div>
 
-                    <!-- Submit Button -->
                     <button
-                        @click="submitRating()"
-                        :disabled="isSubmitting || rating === 0"
-                        class="w-full flex items-center justify-center space-x-2 px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        type="submit"
+                        :disabled="isSubmitting"
+                        class="w-full h-12 bg-red-700 text-white rounded-xl font-bold text-sm hover:bg-red-800 disabled:opacity-60 transition-colors flex items-center justify-center gap-2"
                     >
-                        <Star v-if="!isSubmitting" class="w-5 h-5" />
-                        <svg v-if="isSubmitting" class="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        <span>{{ isSubmitting ? 'Menyimpan...' : 'Kirim Penilaian' }}</span>
+                        <span v-if="isSubmitting" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
+                        <Send v-else class="w-4 h-4" aria-hidden="true" />
+                        <span>{{ isSubmitting ? 'Mengirim...' : 'Kirim Penilaian' }}</span>
                     </button>
-                </div>
+                </form>
             </div>
         </div>
     </StoreLayout>
-</template> 
+</template>

@@ -2,21 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Inertia\Inertia;
+use App\Http\Controllers\Concerns\FormatsOrderDetails;
 use App\Models\Order;
 use App\Models\Rating;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Inertia\Inertia;
 
 class RatingController extends Controller
 {
+    use FormatsOrderDetails;
+
     public function show($orderId)
     {
-        $user = Auth::user();
-        
         $order = Order::with(['items.product', 'rating'])
             ->where('id', $orderId)
-            ->where('user_id', $user->id)
+            ->where('user_id', Auth::id())
             ->whereIn('status', ['delivered', 'completed'])
             ->first();
 
@@ -24,7 +27,7 @@ class RatingController extends Controller
             abort(404, 'Pesanan tidak ditemukan atau belum selesai');
         }
 
-        // Jika sudah ada rating, redirect ke halaman order
+        // Sudah dinilai: penilaiannya tampil di halaman detail pesanan
         if ($order->rating) {
             return redirect()->route('orders.show', $order->id);
         }
@@ -32,73 +35,96 @@ class RatingController extends Controller
         $orderDetails = [
             'id' => $order->id,
             'order_number' => $order->order_number,
-            'total' => $order->total,
-            'created_at' => $order->created_at->format('Y-m-d H:i:s'),
-            'items' => $order->items->map(function ($item) {
-                return [
-                    'id' => $item->id,
-                    'product_name' => $item->product->name,
-                    'product_image' => $item->product->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg',
-                    'quantity' => $item->quantity,
-                    'price' => $item->price,
-                    'subtotal' => $item->quantity * $item->price,
-                ];
-            }),
+            'total' => (int) $order->total,
+            // Tanggal sudah jadi (WITA): new Date('Y-m-d H:i:s') gagal di Safari
+            'created_at_label' => $this->localDateLabel($order->created_at),
+            'delivered_at_label' => $this->localDateLabel($order->delivered_at),
+            'items' => $order->items->map(fn ($item) => [
+                'id' => $item->id,
+                'product_name' => $item->product?->name ?? 'Produk tidak tersedia',
+                'product_image' => $item->product?->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg',
+                'quantity' => (int) $item->quantity,
+            ])->values(),
         ];
 
         return Inertia::render('Rating/Show', [
-            'order' => $orderDetails
+            'order' => $orderDetails,
+            'commentMaxLength' => Rating::COMMENT_MAX_LENGTH,
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Beri Penilaian Pesanan ' . $order->order_number . ' - ' . config('app.name'),
+                'description' => 'Bagikan pengalaman Anda berbelanja di ' . config('app.name') . '.',
+                'url' => route('rating.show', $order->id),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
     }
 
     public function store(Request $request, $orderId)
     {
-        $user = Auth::user();
-        
-        $request->validate([
+        $validated = $request->validate([
             'rating' => 'required|integer|min:1|max:5',
-            'comment' => 'nullable|string|max:1000',
-            'is_anonymous' => 'boolean'
+            'comment' => 'nullable|string|max:' . Rating::COMMENT_MAX_LENGTH,
+            'is_anonymous' => 'boolean',
+        ], [
+            'rating.required' => 'Pilih jumlah bintang terlebih dahulu.',
+            'rating.min' => 'Pilih 1 sampai 5 bintang.',
+            'rating.max' => 'Pilih 1 sampai 5 bintang.',
+            'comment.max' => 'Komentar maksimal ' . Rating::COMMENT_MAX_LENGTH . ' karakter.',
         ]);
 
         $order = Order::where('id', $orderId)
-            ->where('user_id', $user->id)
+            ->where('user_id', Auth::id())
             ->whereIn('status', ['delivered', 'completed'])
             ->first();
 
         if (!$order) {
             return response()->json([
                 'success' => false,
-                'message' => 'Pesanan tidak ditemukan atau belum selesai'
+                'message' => 'Pesanan tidak ditemukan atau belum selesai.',
             ], 404);
         }
 
-        // Cek apakah sudah ada rating
-        if ($order->rating) {
+        if ($order->rating()->exists()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Pesanan ini sudah dinilai'
-            ], 400);
+                'message' => 'Pesanan ini sudah dinilai.',
+                'redirect' => route('orders.show', $order->id, false),
+            ], 409);
         }
+
+        $comment = trim((string) ($validated['comment'] ?? ''));
 
         try {
             Rating::create([
-                'user_id' => $user->id,
+                'user_id' => Auth::id(),
                 'order_id' => $order->id,
-                'rating' => $request->rating,
-                'comment' => $request->comment,
-                'is_anonymous' => $request->is_anonymous ?? false,
+                'rating' => $validated['rating'],
+                'comment' => $comment !== '' ? $comment : null,
+                'is_anonymous' => (bool) ($validated['is_anonymous'] ?? false),
             ]);
+        } catch (QueryException $e) {
+            // Kiriman ganda (klik dua kali): unik per user + pesanan
+            if ($order->rating()->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pesanan ini sudah dinilai.',
+                    'redirect' => route('orders.show', $order->id, false),
+                ], 409);
+            }
+
+            Log::error('Rating store failed: ' . $e->getMessage(), ['order_id' => $order->id]);
 
             return response()->json([
-                'success' => true,
-                'message' => 'Penilaian berhasil disimpan'
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
                 'success' => false,
-                'message' => 'Terjadi kesalahan saat menyimpan penilaian'
+                'message' => 'Terjadi kesalahan saat menyimpan penilaian. Silakan coba lagi.',
             ], 500);
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Terima kasih atas penilaian Anda.',
+            'redirect' => route('orders.show', $order->id, false),
+        ]);
     }
 }

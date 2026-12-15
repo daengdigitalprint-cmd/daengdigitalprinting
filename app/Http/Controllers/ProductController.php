@@ -109,7 +109,8 @@ class ProductController extends Controller
             'reviews' => $ratings->map(function ($rating) {
                 return [
                     'id' => $rating->id,
-                    'user' => $rating->is_anonymous ? 'Anonymous' : ($rating->user->name ?? 'User'),
+                    // Nama disingkat, bukan nama lengkap pembeli
+                    'user' => $rating->displayName(),
                     'rating' => $rating->rating,
                     'comment' => $rating->comment,
                     'date' => $rating->created_at->format('d M Y'),
