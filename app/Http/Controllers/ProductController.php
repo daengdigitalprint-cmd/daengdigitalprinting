@@ -12,6 +12,8 @@ use App\Models\User;
 
 class ProductController extends Controller
 {
+    use \App\Http\Controllers\Concerns\FormatsOrderDetails;
+
     public function index(Request $request)
     {
         $query = Product::with('category')->active();
@@ -65,6 +67,11 @@ class ProductController extends Controller
         // Produk nonaktif tidak boleh tampil (dan tidak diindeks) -> 404
         abort_unless($product->is_active, 404);
 
+        // Produk digital punya halaman sendiri (tanpa stok/jumlah)
+        if ($product->is_digital) {
+            return redirect()->route('digital-products.show', $product->slug, 301);
+        }
+
         // Load product with category and format data
         $product->load('category');
         
@@ -86,10 +93,10 @@ class ProductController extends Controller
             'name' => $product->name,
             'slug' => $product->slug,
             'description' => $product->description,
-            'price' => $product->price,
-            'original_price' => $product->original_price,
-            'discount' => $product->original_price && $product->price < $product->original_price 
-                ? round((($product->original_price - $product->price) / $product->original_price) * 100)
+            'price' => (int) $product->price,
+            'original_price' => $product->original_price > $product->price ? (int) $product->original_price : null,
+            'discount' => $product->original_price && $product->price < $product->original_price
+                ? (int) round((($product->original_price - $product->price) / $product->original_price) * 100)
                 : 0,
             'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
             'images' => $product->images ? collect($product->images)->map(function ($image) {
@@ -124,6 +131,7 @@ class ProductController extends Controller
         // lain supaya bagian "Produk Terkait" tidak kosong.
         $relatedProducts = Product::with('category')
             ->active()
+            ->where('is_digital', false)
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->take(4)
@@ -133,6 +141,7 @@ class ProductController extends Controller
             $relatedProducts = $relatedProducts->concat(
                 Product::with('category')
                     ->active()
+                    ->where('is_digital', false)
                     ->whereNotIn('id', $relatedProducts->pluck('id')->push($product->id))
                     ->latest()
                     ->take(4 - $relatedProducts->count())
@@ -156,8 +165,11 @@ class ProductController extends Controller
                     'name' => $relatedProduct->name,
                     'slug' => $relatedProduct->slug,
                     'description' => $relatedProduct->excerpt(),
-                    'price' => $relatedProduct->price,
-                    'original_price' => $relatedProduct->original_price,
+                    'price' => (int) $relatedProduct->price,
+                    'original_price' => $relatedProduct->original_price > $relatedProduct->price ? (int) $relatedProduct->original_price : null,
+                    'discount' => $relatedProduct->original_price > $relatedProduct->price && $relatedProduct->original_price > 0
+                        ? (int) round((($relatedProduct->original_price - $relatedProduct->price) / $relatedProduct->original_price) * 100)
+                        : 0,
                     'image' => $relatedProduct->image ? asset('storage/' . $relatedProduct->image) : '/images/placeholder-product.svg',
                     'stock' => $relatedProduct->stock,
                     'isLiked' => $isLiked,
@@ -173,11 +185,8 @@ class ProductController extends Controller
             'product' => $formattedProduct,
             'relatedProducts' => $relatedProducts,
             'isLiked' => $user ? $user->likedProducts()->where('products.id', $product->id)->exists() : false,
-            'whatsapp' => [
-                'number' => \App\Helpers\WhatsAppHelper::getWhatsAppNumber(),
-                'business_name' => \App\Helpers\WhatsAppHelper::getBusinessName(),
-                'product_inquiry_url' => \App\Helpers\WhatsAppHelper::generateProductInquiryUrl($product, 1)
-            ]
+            // Null selama nomor toko belum diisi / masih nomor contoh -> tombol disembunyikan
+            'whatsappNumber' => $this->storeWhatsappNumber(),
         ])->withViewData([
             'meta' => [
                 'title' => $product->name . ' - ' . config('app.name'),

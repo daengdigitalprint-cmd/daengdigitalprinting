@@ -22,7 +22,7 @@ interface Product {
     slug?: string;
     description: string;
     price: number;
-    original_price?: number;
+    original_price?: number | null;
     discount?: number;
     image: string;
     images: string[];
@@ -59,14 +59,22 @@ interface Props {
     product: Product;
     relatedProducts?: Product[];
     isLiked?: boolean;
-    whatsapp?: {
-        number: string;
-        business_name: string;
-        product_inquiry_url: string;
-    };
+    whatsappNumber?: string | null;
 }
 
 const props = defineProps<Props>();
+
+const isOutOfStock = computed(() => props.product.stock <= 0);
+const reviewSummary = computed(() =>
+    props.product.reviewCount > 0
+        ? `${averageRating.value.toFixed(1).replace('.', ',')} (${props.product.reviewCount} ulasan)`
+        : 'Belum ada ulasan'
+);
+// Bintang dibulatkan ke 0,5 terdekat: 'full' | 'half' | 'empty'
+const starState = (i: number) => {
+    const r = Math.round(averageRating.value * 2) / 2;
+    return i <= r ? 'full' : i - 0.5 === r ? 'half' : 'empty';
+};
 
 const { addToCart } = useCart();
 const quantity = ref(1);
@@ -173,6 +181,7 @@ const justAdded = ref(false);
 let justAddedTimer: ReturnType<typeof setTimeout> | undefined;
 
 const addToCartHandler = async () => {
+    if (isOutOfStock.value) return;
     try {
         const result = await addToCart(props.product.id, quantity.value);
 
@@ -189,6 +198,7 @@ const addToCartHandler = async () => {
 };
 
 const buyNow = async () => {
+    if (isOutOfStock.value) return;
     try {
         const result = await addToCart(props.product.id, quantity.value);
         
@@ -203,12 +213,10 @@ const buyNow = async () => {
     }
 };
 
+// Hanya dipanggil bila nomor toko sudah diisi (tombol disembunyikan bila belum)
 const checkoutViaWhatsApp = () => {
-    if (props.whatsapp?.product_inquiry_url) {
-        // Gunakan URL dari backend yang sudah diformat
-        window.open(props.whatsapp.product_inquiry_url, '_blank');
-    } else {
-        // Fallback jika data WhatsApp tidak tersedia
+    if (!props.whatsappNumber) return;
+    {
         const message = `Halo! Saya ingin membeli produk ini:
 
 *${props.product.name}*
@@ -220,16 +228,14 @@ Link produk: ${window.location.href}
 
 Mohon informasi lebih lanjut untuk proses pembayaran. Terima kasih!`;
 
-        const encodedMessage = encodeURIComponent(message);
-        const whatsappNumber = props.whatsapp?.number || '6281234567890';
-        const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodedMessage}`;
-        window.open(whatsappUrl, '_blank');
+        const whatsappUrl = `https://wa.me/${props.whatsappNumber}?text=${encodeURIComponent(message)}`;
+        window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
     }
 };
 
 const openShopeeLink = () => {
     if (props.product.shopee_link) {
-        window.open(props.product.shopee_link, '_blank');
+        window.open(props.product.shopee_link, '_blank', 'noopener,noreferrer');
     }
 };
 
@@ -256,8 +262,9 @@ const shareProduct = async () => {
             await navigator.clipboard.writeText(window.location.href);
             showSuccessMessage('Berhasil', 'Link produk berhasil disalin!');
         }
-    } catch (error) {
-        console.error('Error sharing product:', error);
+    } catch (error: any) {
+        // Pengguna menutup menu bagikan: tidak ada yang disalin, jangan beri pesan
+        if (error?.name === 'AbortError') return;
         try {
             const textArea = document.createElement('textarea');
             textArea.value = window.location.href;
@@ -273,8 +280,42 @@ const shareProduct = async () => {
     }
 };
 
+// Kembali ke halaman sebelumnya di toko ini; bila dibuka langsung, ke daftar produk
 const goBack = () => {
-    router.visit('/');
+    let sameOrigin = false;
+    try {
+        sameOrigin = !!document.referrer && new URL(document.referrer).origin === window.location.origin;
+    } catch {
+        sameOrigin = false;
+    }
+    if (sameOrigin && window.history.length > 1) {
+        window.history.back();
+    } else {
+        router.visit('/products');
+    }
+};
+
+// Tombol "Tambah" di produk terkait: umpan balik singkat per produk
+const addedRelatedId = ref<number | null>(null);
+const addingRelatedId = ref<number | null>(null);
+let addedRelatedTimer: ReturnType<typeof setTimeout> | undefined;
+const addRelatedToCart = async (productId: number) => {
+    if (addingRelatedId.value) return;
+    addingRelatedId.value = productId;
+    try {
+        const result = await addToCart(productId, 1);
+        if (result.success) {
+            addedRelatedId.value = productId;
+            clearTimeout(addedRelatedTimer);
+            addedRelatedTimer = setTimeout(() => { addedRelatedId.value = null; }, 2000);
+        } else {
+            showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
+        }
+    } catch {
+        showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
+    } finally {
+        addingRelatedId.value = null;
+    }
 };
 
 const displayedReviews = computed(() => {
@@ -401,7 +442,9 @@ const jsonLd = computed(() => {
             <div class="sticky top-0 z-40 bg-white border-b border-gray-200">
                 <div class="flex items-center justify-between px-3 py-2">
                     <button
+                        type="button"
                         @click="goBack"
+                        aria-label="Kembali"
                         class="w-10 h-10 bg-white rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-gray-600">
@@ -422,7 +465,9 @@ const jsonLd = computed(() => {
                             </svg>
                         </button>
                         <button
+                            type="button"
                             @click="shareProduct"
+                            aria-label="Bagikan produk"
                             class="w-10 h-10 bg-white rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center"
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-gray-600">
@@ -445,7 +490,6 @@ const jsonLd = computed(() => {
                         :src="allImages[activeImageIndex]"
                         :alt="product.name"
                         class="w-full h-full object-cover"
-                        loading="lazy"
                         @touchstart="handleTouchStart"
                         @touchmove="handleTouchMove"
                         @touchend="handleTouchEnd"
@@ -454,20 +498,23 @@ const jsonLd = computed(() => {
                 
                 <!-- Thumbnail Images -->
                 <div v-if="allImages.length > 1" class="px-3 py-2 bg-white border-t border-gray-200">
-                    <div class="flex space-x-2 overflow-x-auto no-scrollbar">
-                        <div
+                    <div class="flex space-x-2 overflow-x-auto no-scrollbar" role="group" aria-label="Pilih gambar">
+                        <button
                             v-for="(image, index) in allImages"
                             :key="index"
+                            type="button"
                             @click="setActiveImage(index)"
-                            class="flex-shrink-0 w-16 h-16 border-2 rounded-lg overflow-hidden cursor-pointer transition-all duration-200"
-                            :class="index === activeImageIndex ? 'border-green-500' : 'border-gray-200'"
+                            :aria-label="`Gambar ${index + 1} dari ${allImages.length}`"
+                            :aria-pressed="index === activeImageIndex"
+                            class="flex-shrink-0 w-16 h-16 border-2 rounded-lg overflow-hidden transition-all duration-200"
+                            :class="index === activeImageIndex ? 'border-red-600' : 'border-gray-200'"
                         >
                             <img loading="lazy" decoding="async"
                                 :src="image"
-                                :alt="`${product.name} - Gambar ${index + 1}`"
+                                alt=""
                                 class="w-full h-full object-cover"
                             />
-                        </div>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -482,8 +529,8 @@ const jsonLd = computed(() => {
                     <span v-if="discountPercentage > 0" class="text-lg text-gray-400 line-through">
                         {{ formatPrice(product.original_price!) }}
                     </span>
-                    <span v-if="discountPercentage > 0" class="bg-red-500 text-white text-xs px-2 py-1 rounded-full font-bold">
-                        {{ discountPercentage }}%
+                    <span v-if="discountPercentage > 0" class="bg-red-600 text-white text-xs px-2 py-1 rounded-full font-bold">
+                        -{{ discountPercentage }}%
                     </span>
                 </div>
 
@@ -492,23 +539,22 @@ const jsonLd = computed(() => {
 
                 <!-- Rating -->
                 <div class="flex items-center space-x-2">
-                    <div class="flex items-center space-x-1">
-                        <StarIcon
-                            v-for="i in 5"
-                            :key="i"
-                            class="w-4 h-4"
-                            :class="i <= averageRating ? 'text-yellow-400 fill-current' : 'text-gray-300'"
-                        />
+                    <div v-if="product.reviewCount > 0" class="flex items-center space-x-0.5" aria-hidden="true">
+                        <span v-for="i in 5" :key="i" class="relative w-4 h-4">
+                            <StarIcon class="absolute inset-0 w-4 h-4 text-gray-300" />
+                            <span v-if="starState(i) !== 'empty'" class="absolute inset-0 overflow-hidden" :class="starState(i) === 'half' ? 'w-1/2' : 'w-full'">
+                                <StarIcon class="w-4 h-4 text-yellow-400 fill-current" />
+                            </span>
+                        </span>
                     </div>
-                    <span class="text-sm text-gray-600">{{ averageRating.toFixed(1) }}</span>
-                    <span class="text-sm text-gray-400">({{ product.reviewCount }} ulasan)</span>
+                    <span class="text-sm text-gray-600">{{ reviewSummary }}</span>
                 </div>
 
                 <!-- Stock Status -->
                 <div class="flex items-center space-x-2">
                     <span class="text-sm text-gray-600">Stok:</span>
                     <span class="text-sm font-medium" :class="product.stock > 10 ? 'text-green-600' : 'text-red-600'">
-                        {{ product.stock > 10 ? `${product.stock} tersedia` : `Sisa ${product.stock}` }}
+                        {{ isOutOfStock ? 'Stok habis' : product.stock > 10 ? `${product.stock} tersedia` : `Sisa ${product.stock}` }}
                     </span>
                 </div>
 
@@ -517,17 +563,21 @@ const jsonLd = computed(() => {
                     <span class="text-sm font-medium text-gray-900">Jumlah:</span>
                     <div class="flex items-center space-x-2">
                         <button
+                            type="button"
                             @click="decrementQuantity"
-                            :disabled="quantity <= 1"
-                            class="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                            :disabled="quantity <= 1 || isOutOfStock"
+                            aria-label="Kurangi jumlah"
+                            class="w-10 h-10 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Minus class="w-4 h-4" />
                         </button>
-                        <span class="w-8 text-center font-medium">{{ quantity }}</span>
+                        <span class="w-8 text-center font-medium" aria-live="polite">{{ quantity }}</span>
                         <button
+                            type="button"
                             @click="incrementQuantity"
                             :disabled="quantity >= product.stock"
-                            class="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                            aria-label="Tambah jumlah"
+                            class="w-10 h-10 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Plus class="w-4 h-4" />
                         </button>
@@ -539,26 +589,33 @@ const jsonLd = computed(() => {
                     <!-- Main Action Buttons Row -->
                     <div class="grid grid-cols-2 gap-3">
                         <button
+                            type="button"
                             @click="addToCartHandler"
-                            class="bg-red-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-red-700 transition-colors flex items-center justify-center space-x-2"
+                            :disabled="isOutOfStock"
+                            class="border-2 border-red-600 text-red-700 bg-white py-3 px-4 rounded-lg font-semibold hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-2"
                         >
                             <ShoppingCart class="w-5 h-5" />
                             <span>{{ justAdded ? '✓ Ditambahkan' : 'Tambah' }}</span>
                         </button>
                         <button
+                            type="button"
                             @click="buyNow"
-                            class="bg-green-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-green-700 transition-colors"
+                            :disabled="isOutOfStock"
+                            class="bg-red-700 text-white py-3 px-4 rounded-lg font-semibold hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
-                            Beli Sekarang
+                            {{ isOutOfStock ? 'Stok Habis' : 'Beli Sekarang' }}
                         </button>
                     </div>
                     
                     <!-- Social Media Buttons Section -->
-                    <div class="space-y-2">
-                        <p class="text-sm text-gray-600 font-medium">Atau Beli Melalui :</p>
+                    <div v-if="whatsappNumber || product.shopee_link" class="space-y-2">
+                        <p class="text-sm text-gray-600 font-medium">Atau beli melalui:</p>
                         <div class="flex justify-start space-x-4">
                         <!-- Circular WhatsApp Button -->
                         <button
+                            v-if="whatsappNumber"
+                            type="button"
+                            aria-label="Beli via WhatsApp"
                             @click="checkoutViaWhatsApp"
                             class="w-12 h-12 bg-green-500 text-white rounded-full font-semibold hover:bg-green-600 transition-colors flex items-center justify-center"
                             title="Beli via WhatsApp"
@@ -570,13 +627,15 @@ const jsonLd = computed(() => {
                         <!-- Circular Shopee Button -->
                         <button
                             v-if="product.shopee_link"
+                            type="button"
+                            aria-label="Lihat di Shopee"
                             @click="openShopeeLink"
                             class="w-12 h-12 bg-orange-500 text-white rounded-full font-semibold hover:bg-orange-600 transition-colors flex items-center justify-center p-2"
                             title="Lihat di Shopee"
                         >
                             <img loading="lazy" decoding="async" 
                                 src="/shopee.png" 
-                                alt="Shopee" 
+                                alt="" 
                                 class="w-8 h-8 object-contain"
                             />
                         </button>
@@ -720,7 +779,7 @@ const jsonLd = computed(() => {
                                             loading="lazy"
                                         />
                                         <div v-if="relatedProduct.discount" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-1.5 py-0.5 rounded font-bold">
-                                            {{ relatedProduct.discount }}%
+                                            -{{ relatedProduct.discount }}%
                                         </div>
                                     </div>
                                 </Link>
@@ -731,7 +790,7 @@ const jsonLd = computed(() => {
                                         </h3>
                                     </Link>
                                     <div class="flex items-center space-x-1 mb-2">
-                                        <span v-if="relatedProduct.original_price" class="text-gray-400 line-through text-xs">
+                                        <span v-if="relatedProduct.original_price && relatedProduct.original_price > relatedProduct.price" class="text-gray-400 line-through text-xs">
                                             {{ formatPrice(relatedProduct.original_price) }}
                                         </span>
                                         <span class="text-red-600 font-bold text-xs">
@@ -739,21 +798,14 @@ const jsonLd = computed(() => {
                                         </span>
                                     </div>
                                                                          <button
-                                         @click="async () => {
-                                             try {
-                                                 const result = await addToCart(relatedProduct.id, 1);
-                                                 if (!result.success) {
-                                                     showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-                                                 }
-                                             } catch (error) {
-                                                 console.error('Error adding related product to cart:', error);
-                                                 showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
-                                             }
-                                         }"
-                                         class="w-full bg-red-600 text-white py-1.5 px-2 rounded text-xs font-medium hover:bg-red-700 transition-colors"
-                                     >
-                                         Tambah
-                                     </button>
+                                    type="button"
+                                    :disabled="relatedProduct.stock <= 0 || addingRelatedId === relatedProduct.id"
+                                    :aria-label="`Tambah ${relatedProduct.name} ke keranjang`"
+                                    class="w-full bg-red-600 text-white py-2 px-2 rounded text-sm font-medium hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    @click="addRelatedToCart(relatedProduct.id)"
+                                >
+                                    {{ relatedProduct.stock <= 0 ? 'Stok habis' : addedRelatedId === relatedProduct.id ? '✓ Ditambahkan' : 'Tambah' }}
+                                </button>
                                 </div>
                             </div>
                         </div>
@@ -767,12 +819,16 @@ const jsonLd = computed(() => {
             <div class="max-w-7xl mx-auto px-6 py-8">
                 <!-- Breadcrumb -->
                 <div class="mb-8">
-                    <nav class="flex items-center space-x-2 text-sm text-gray-600">
-                        <Link href="/" class="hover:text-red-600 transition-colors">Home</Link>
-                        <span>/</span>
-                        <Link href="/products" class="hover:text-red-600 transition-colors">Products</Link>
-                        <span>/</span>
-                        <span class="text-gray-900">{{ product.name }}</span>
+                    <nav aria-label="Breadcrumb" class="flex items-center space-x-2 text-sm text-gray-600">
+                        <Link href="/" class="hover:text-red-600 transition-colors">Beranda</Link>
+                        <span aria-hidden="true">/</span>
+                        <Link href="/products" class="hover:text-red-600 transition-colors">Produk</Link>
+                        <template v-if="product.category_slug">
+                            <span aria-hidden="true">/</span>
+                            <Link :href="`/categories/${product.category_slug}`" class="hover:text-red-600 transition-colors">{{ product.category }}</Link>
+                        </template>
+                        <span aria-hidden="true">/</span>
+                        <span class="text-gray-900 truncate" aria-current="page">{{ product.name }}</span>
                     </nav>
                 </div>
 
@@ -794,13 +850,16 @@ const jsonLd = computed(() => {
                             <button
                                 v-for="(image, index) in allImages"
                                 :key="index"
+                                type="button"
                                 @click="setActiveImage(index)"
+                                :aria-label="`Gambar ${index + 1} dari ${allImages.length}`"
+                                :aria-pressed="activeImageIndex === index"
                                 class="aspect-square bg-white rounded-lg overflow-hidden border-2 transition-all"
                                 :class="activeImageIndex === index ? 'border-red-500' : 'border-gray-200 hover:border-gray-300'"
                             >
                                 <img loading="lazy" decoding="async"
                                     :src="image"
-                                    :alt="`${product.name} - Image ${index + 1}`"
+                                    alt=""
                                     class="w-full h-full object-cover"
                                 />
                             </button>
@@ -827,11 +886,15 @@ const jsonLd = computed(() => {
                                 </button>
                             </div>
                             <div class="flex items-center space-x-4">
-                                <div class="flex items-center space-x-1">
-                                    <Star v-for="i in 5" :key="i" class="w-5 h-5" :class="i <= averageRating ? 'text-yellow-400 fill-current' : 'text-gray-300'" />
-                                    <span class="text-sm text-gray-600 ml-2">{{ averageRating }}/5</span>
+                                <div v-if="product.reviewCount > 0" class="flex items-center space-x-0.5" aria-hidden="true">
+                                    <span v-for="i in 5" :key="i" class="relative w-5 h-5">
+                                        <Star class="absolute inset-0 w-5 h-5 text-gray-300" />
+                                        <span v-if="starState(i) !== 'empty'" class="absolute inset-0 overflow-hidden" :class="starState(i) === 'half' ? 'w-1/2' : 'w-full'">
+                                            <Star class="w-5 h-5 text-yellow-400 fill-current" />
+                                        </span>
+                                    </span>
                                 </div>
-                                <span class="text-sm text-gray-500">({{ product.reviewCount }} ulasan)</span>
+                                <span class="text-sm text-gray-600">{{ reviewSummary }}</span>
                             </div>
                         </div>
 
@@ -839,8 +902,8 @@ const jsonLd = computed(() => {
                         <div class="space-y-2">
                             <div class="flex items-center space-x-3">
                                 <span class="text-3xl font-bold text-red-600">{{ formatPrice(product.price) }}</span>
-                                <span v-if="product.original_price" class="text-xl text-gray-400 line-through">{{ formatPrice(product.original_price) }}</span>
-                                <span v-if="discountPercentage > 0" class="bg-red-100 text-red-600 px-2 py-1 rounded text-sm font-semibold">{{ discountPercentage }}% OFF</span>
+                                <span v-if="discountPercentage > 0" class="text-xl text-gray-400 line-through">{{ formatPrice(product.original_price!) }}</span>
+                                <span v-if="discountPercentage > 0" class="bg-red-100 text-red-700 px-2 py-1 rounded text-sm font-semibold">-{{ discountPercentage }}%</span>
                             </div>
                         </div>
 
@@ -854,18 +917,22 @@ const jsonLd = computed(() => {
 
                         <!-- Quantity Selector -->
                         <div class="space-y-3">
-                            <label class="text-sm font-medium text-gray-700">Jumlah:</label>
+                            <p class="text-sm font-medium text-gray-700">Jumlah:</p>
                             <div class="flex items-center space-x-3">
                                 <button
+                                    type="button"
                                     @click="decrementQuantity"
-                                    :disabled="quantity <= 1"
+                                    :disabled="quantity <= 1 || isOutOfStock"
+                                    aria-label="Kurangi jumlah"
                                     class="w-10 h-10 border border-gray-300 rounded-lg flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <Minus class="w-4 h-4" />
                                 </button>
-                                <span class="w-16 text-center text-lg font-medium">{{ quantity }}</span>
+                                <span class="w-16 text-center text-lg font-medium" aria-live="polite">{{ quantity }}</span>
                                 <button
+                                    type="button"
                                     @click="incrementQuantity"
+                                    aria-label="Tambah jumlah"
                                     :disabled="quantity >= product.stock"
                                     class="w-10 h-10 border border-gray-300 rounded-lg flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
@@ -879,29 +946,34 @@ const jsonLd = computed(() => {
                             <!-- Main Action Buttons Row -->
                             <div class="grid grid-cols-2 gap-3">
                                 <button
+                                    type="button"
                                     @click="addToCartHandler"
-                                    :disabled="product.stock <= 0"
-                                    class="bg-red-600 text-white py-4 px-6 rounded-xl font-semibold hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    :disabled="isOutOfStock"
+                                    class="border-2 border-red-600 text-red-700 bg-white py-4 px-6 rounded-xl font-semibold hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 >
                                     <ShoppingCart class="w-5 h-5 inline mr-2" />
                                     {{ justAdded ? '✓ Ditambahkan' : 'Tambah ke Keranjang' }}
                                 </button>
                                 <button
+                                    type="button"
                                     @click="buyNow"
-                                    :disabled="product.stock <= 0"
-                                    class="bg-green-600 text-white py-4 px-6 rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    :disabled="isOutOfStock"
+                                    class="bg-red-700 text-white py-4 px-6 rounded-xl font-semibold hover:bg-red-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 >
-                                    Beli Sekarang
+                                    {{ isOutOfStock ? 'Stok Habis' : 'Beli Sekarang' }}
                                 </button>
                             </div>
                             
                             <!-- Social Media Buttons Section -->
-                            <div class="space-y-2">
-                                <p class="text-sm text-gray-600 font-medium">Atau Beli Melalui :</p>
+                            <div v-if="whatsappNumber || product.shopee_link" class="space-y-2">
+                                <p class="text-sm text-gray-600 font-medium">Atau beli melalui:</p>
                                 <div class="flex justify-start space-x-4">
                                 <!-- Circular WhatsApp Button -->
                                 <button
-                                    @click="checkoutViaWhatsApp"
+                                    v-if="whatsappNumber"
+                            type="button"
+                            aria-label="Beli via WhatsApp"
+                            @click="checkoutViaWhatsApp"
                                     class="w-16 h-16 bg-green-500 text-white rounded-full font-semibold hover:bg-green-600 transition-colors flex items-center justify-center"
                                     title="Beli via WhatsApp"
                                 >
@@ -912,13 +984,15 @@ const jsonLd = computed(() => {
                                 <!-- Circular Shopee Button -->
                                 <button
                                     v-if="product.shopee_link"
-                                    @click="openShopeeLink"
+                                    type="button"
+                            aria-label="Lihat di Shopee"
+                            @click="openShopeeLink"
                                     class="w-16 h-16 bg-orange-500 text-white rounded-full font-semibold hover:bg-orange-600 transition-colors flex items-center justify-center p-3"
                                     title="Lihat di Shopee"
                                 >
                                     <img loading="lazy" decoding="async" 
                                         src="/shopee.png" 
-                                        alt="Shopee" 
+                                        alt="" 
                                         class="w-10 h-10 object-contain"
                                     />
                                 </button>
@@ -959,7 +1033,7 @@ const jsonLd = computed(() => {
                                         class="w-full h-full object-cover"
                                     />
                                     <div v-if="relatedProduct.discount" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-2 py-1 rounded font-bold">
-                                        {{ relatedProduct.discount }}%
+                                        -{{ relatedProduct.discount }}%
                                     </div>
                                 </div>
                             </Link>
@@ -970,7 +1044,7 @@ const jsonLd = computed(() => {
                                     </h3>
                                 </Link>
                                 <div class="flex items-center space-x-2 mb-3">
-                                    <span v-if="relatedProduct.original_price" class="text-gray-400 line-through text-sm">
+                                    <span v-if="relatedProduct.original_price && relatedProduct.original_price > relatedProduct.price" class="text-gray-400 line-through text-sm">
                                         {{ formatPrice(relatedProduct.original_price) }}
                                     </span>
                                     <span class="text-red-600 font-bold text-lg">
@@ -978,21 +1052,14 @@ const jsonLd = computed(() => {
                                     </span>
                                 </div>
                                                                  <button
-                                     @click="async () => {
-                                         try {
-                                             const result = await addToCart(relatedProduct.id, 1);
-                                             if (!result.success) {
-                                                showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-                                            }
-                                         } catch (error) {
-                                             console.error('Error adding related product to cart:', error);
-                                             showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
-                                         }
-                                     }"
-                                     class="w-full bg-red-600 text-white py-2 px-4 rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
-                                 >
-                                     Tambah ke Keranjang
-                                 </button>
+                                    type="button"
+                                    :disabled="relatedProduct.stock <= 0 || addingRelatedId === relatedProduct.id"
+                                    :aria-label="`Tambah ${relatedProduct.name} ke keranjang`"
+                                    class="w-full bg-red-600 text-white py-2 px-4 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    @click="addRelatedToCart(relatedProduct.id)"
+                                >
+                                    {{ relatedProduct.stock <= 0 ? 'Stok habis' : addedRelatedId === relatedProduct.id ? '✓ Ditambahkan' : 'Tambah ke Keranjang' }}
+                                </button>
                             </div>
                         </div>
                     </div>
