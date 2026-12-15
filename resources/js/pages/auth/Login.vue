@@ -1,62 +1,106 @@
 <script setup lang="ts">
-import { ref, reactive } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
-import { Eye, EyeOff } from 'lucide-vue-next';
+import { nextTick, ref } from 'vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import { AlertCircle, Eye, EyeOff } from 'lucide-vue-next';
+
+defineProps<{
+    canResetPassword?: boolean;
+    status?: string;
+}>();
 
 const showPassword = ref(false);
-const isSubmitting = ref(false);
-const form = reactive({
+const passwordInput = ref<HTMLInputElement | null>(null);
+const form = useForm({
     email: '',
     password: '',
     remember: false,
 });
 
 const submit = () => {
-    isSubmitting.value = true;
-    router.post('/login', form, {
-        onFinish: () => {
-            isSubmitting.value = false;
-        }
+    form.post('/login', {
+        preserveScroll: true,
+        onError: async () => {
+            form.reset('password');
+            await nextTick();
+            passwordInput.value?.focus();
+        },
     });
 };
 </script>
 
 <template>
+    <Head title="Masuk" />
     <div class="min-h-screen flex items-center justify-center bg-white py-8 px-4">
         <div class="w-full max-w-md mx-auto">
             <!-- Logo & Judul -->
             <div class="flex flex-col items-center mb-6">
-                <img src="/logo.png" :alt="$page.props.name" class="h-16 mb-4" />
-                <h2 class="text-2xl font-bold text-gray-900 mb-1">Masuk Akun </h2>
+                <Link href="/"><img src="/logo.png" :alt="$page.props.name" class="h-16 mb-4" /></Link>
+                <h1 class="text-2xl font-bold text-gray-900 mb-1">Masuk Akun</h1>
                 <div class="text-sm text-gray-500 mb-4">
                     Belum punya akun?
                     <Link href="/register" class="text-red-600 font-medium hover:underline">Daftar</Link>
                 </div>
             </div>
 
-            <!-- Form Login -->
-            <form @submit.prevent="submit" class="space-y-4">
+            <div v-if="status" class="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700" role="status">
+                {{ status }}
+            </div>
+
+            <div
+                v-if="form.errors.email || form.errors.password"
+                class="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                role="alert"
+                aria-live="assertive"
+            >
+                <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <p>{{ form.errors.email || form.errors.password }}</p>
+                    <Link v-if="canResetPassword !== false" href="/forgot-password" class="mt-1 inline-block font-medium underline">
+                        Lupa password? Atur ulang di sini
+                    </Link>
+                </div>
+            </div>
+
+            <!-- Form Login -->
+            <form @submit.prevent="submit" class="space-y-4" novalidate>
+                <div>
+                    <label for="login-email" class="block text-sm font-medium text-gray-700 mb-1">Email</label>
                     <input
+                        id="login-email"
                         v-model="form.email"
                         type="email"
                         required
+                        autocomplete="email"
+                        autofocus
                         placeholder="Masukkan email"
-                        class="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-gray-50"
+                        :aria-invalid="!!form.errors.email"
+                        class="w-full px-4 py-3 text-base border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-gray-50"
+                        :class="form.errors.email ? 'border-red-400' : 'border-gray-200'"
+                        @input="form.clearErrors('email')"
                     >
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <label for="login-password" class="block text-sm font-medium text-gray-700 mb-1">Password</label>
                     <div class="relative">
                         <input
+                            id="login-password"
+                            ref="passwordInput"
                             v-model="form.password"
                             :type="showPassword ? 'text' : 'password'"
                             required
-                            placeholder="Masukkan Password"
-                            class="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-gray-50 pr-12"
+                            autocomplete="current-password"
+                            placeholder="Masukkan password"
+                            :aria-invalid="!!form.errors.password"
+                            class="w-full px-4 py-3 text-base border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-gray-50 pr-12"
+                            :class="form.errors.password ? 'border-red-400' : 'border-gray-200'"
+                            @input="form.clearErrors('password')"
                         >
-                        <button type="button" @click="showPassword = !showPassword" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
+                        <button
+                            type="button"
+                            @click="showPassword = !showPassword"
+                            class="absolute right-1 top-1/2 -translate-y-1/2 p-2 text-gray-400"
+                            :aria-label="showPassword ? 'Sembunyikan password' : 'Tampilkan password'"
+                        >
                             <Eye v-if="!showPassword" class="w-5 h-5" />
                             <EyeOff v-else class="w-5 h-5" />
                         </button>
@@ -71,36 +115,13 @@ const submit = () => {
                 </div>
                 <button
                     type="submit"
-                    :disabled="isSubmitting"
+                    :disabled="form.processing"
                     class="w-full bg-red-600 text-white font-bold py-3 rounded-lg mt-2 hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                    <span v-if="isSubmitting">Memproses...</span>
+                    <span v-if="form.processing">Memproses...</span>
                     <span v-else>Masuk</span>
                 </button>
             </form>
-
-            <!-- Divider -->
-            <div class="flex items-center my-6">
-                <div class="flex-1 h-px bg-gray-200"></div>
-                <span class="mx-4 text-gray-400 text-sm">Atau masuk dengan</span>
-                <div class="flex-1 h-px bg-gray-200"></div>
-            </div>
-
-            <!-- Social Login -->
-            <div class="space-y-3">
-                <button type="button" class="w-full flex items-center justify-center border border-gray-200 rounded-lg py-3 bg-white hover:bg-gray-50 transition">
-                    <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" class="w-5 h-5 mr-2" />
-                    <span class="font-medium text-gray-700">Google</span>
-                </button>
-            </div>
         </div>
     </div>
 </template>
-
-<style scoped>
-/* Logo placeholder jika tidak ada logo asli */
-img[alt="Logo"] {
-    object-fit: contain;
-    max-width: 120px;
-}
-</style>

@@ -160,15 +160,12 @@ const submit = () => {
         onSuccess: () => {
             isSubmitting.value = false;
         },
-        onError: (errors) => {
+        onError: (serverErrors) => {
             isSubmitting.value = false;
-            if (errors.email) {
-                errors.email = errors.email;
-            }
-            if (errors.password) {
-                errors.password = errors.password;
-            }
-            errorMessage.value = 'Email atau password salah';
+            errors.email = serverErrors.email ?? '';
+            errors.password = serverErrors.password ?? '';
+            errorMessage.value = serverErrors.email || serverErrors.password ? '' : 'Email atau password salah';
+            form.password = '';
         }
     });
 };
