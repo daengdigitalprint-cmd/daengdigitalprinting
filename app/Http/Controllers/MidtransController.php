@@ -348,7 +348,11 @@ class MidtransController extends Controller
             'bni' => 'bni_va',
             'bri' => 'bri_va',
             'permata' => 'permata_va',
-            'qris' => 'qris',
+            // "qris" di enabled_payments hanya muncul di desktop; di HP Snap
+            // menampilkan "No payment channels available". "other_qris" adalah
+            // QRIS umum yang tampil di desktop maupun HP (bisa diunduh/scan).
+            'qris' => 'other_qris',
+            'other_qris' => 'other_qris',
             'gopay' => 'gopay',
             'shopeepay' => 'shopeepay',
             'card' => 'credit_card',
