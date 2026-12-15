@@ -162,15 +162,19 @@ const decrementQuantity = () => {
     }
 };
 
+// Umpan balik singkat di tombol, pengganti popup "Berhasil!" yang memotong
+// alur belanja. Badge keranjang di header juga ikut bertambah.
+const justAdded = ref(false);
+let justAddedTimer: ReturnType<typeof setTimeout> | undefined;
+
 const addToCartHandler = async () => {
     try {
         const result = await addToCart(props.product.id, quantity.value);
-        
+
         if (result.success) {
-            showSuccessMessage(
-                'Berhasil!', 
-                `${props.product.name} telah masuk ke keranjang.`
-            );
+            justAdded.value = true;
+            clearTimeout(justAddedTimer);
+            justAddedTimer = setTimeout(() => { justAdded.value = false; }, 2000);
         } else {
             showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
         }
@@ -184,14 +188,8 @@ const buyNow = async () => {
         const result = await addToCart(props.product.id, quantity.value);
         
         if (result.success) {
-            showSuccessMessage(
-                'Berhasil!', 
-                'Pesanan diproses, mengalihkan ke keranjang...'
-            );
-            
-            setTimeout(() => {
-                router.visit('/cart');
-            }, 2000);
+            // Langsung ke keranjang, tanpa popup dan jeda 2 detik
+            router.visit('/cart');
         } else {
             showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
         }
@@ -530,7 +528,7 @@ const jsonLd = computed(() => {
                             class="bg-red-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-red-700 transition-colors flex items-center justify-center space-x-2"
                         >
                             <ShoppingCart class="w-5 h-5" />
-                            <span>Tambah</span>
+                            <span>{{ justAdded ? '✓ Ditambahkan' : 'Tambah' }}</span>
                         </button>
                         <button
                             @click="buyNow"
@@ -729,12 +727,7 @@ const jsonLd = computed(() => {
                                          @click="async () => {
                                              try {
                                                  const result = await addToCart(relatedProduct.id, 1);
-                                                 if (result.success) {
-                                                     showSuccessMessage(
-                                                         'Berhasil!', 
-                                                         `${relatedProduct.name} masuk ke keranjang.`
-                                                     );
-                                                 } else {
+                                                 if (!result.success) {
                                                      showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
                                                  }
                                              } catch (error) {
@@ -863,7 +856,7 @@ const jsonLd = computed(() => {
                                     class="bg-red-600 text-white py-4 px-6 rounded-xl font-semibold hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 >
                                     <ShoppingCart class="w-5 h-5 inline mr-2" />
-                                    Tambah ke Keranjang
+                                    {{ justAdded ? '✓ Ditambahkan' : 'Tambah ke Keranjang' }}
                                 </button>
                                 <button
                                     @click="buyNow"
@@ -960,12 +953,7 @@ const jsonLd = computed(() => {
                                      @click="async () => {
                                          try {
                                              const result = await addToCart(relatedProduct.id, 1);
-                                             if (result.success) {
-                                                 showSuccessMessage(
-                                                    'Berhasil!', 
-                                                    `${relatedProduct.name} masuk ke keranjang.`
-                                                );
-                                            } else {
+                                             if (!result.success) {
                                                 showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
                                             }
                                          } catch (error) {
