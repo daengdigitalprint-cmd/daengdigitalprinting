@@ -34,17 +34,28 @@ class AccountController extends Controller
             ->groupBy('status')
             ->pluck('count', 'status');
 
+        // "Selesai" mencakup delivered (pembeli menekan Pesanan Diterima)
+        // dan completed; total menghitung semua pesanan termasuk yang batal.
         $orderStatusCounts = [
             'pending' => (int) ($statusCounts['pending'] ?? 0),
             'processing' => (int) ($statusCounts['processing'] ?? 0),
             'shipped' => (int) ($statusCounts['shipped'] ?? 0),
-            'completed' => (int) ($statusCounts['completed'] ?? 0),
+            'completed' => (int) (($statusCounts['delivered'] ?? 0) + ($statusCounts['completed'] ?? 0)),
+            'cancelled' => (int) ($statusCounts['cancelled'] ?? 0),
         ];
 
         return Inertia::render('Account/Index', [
             'user' => $userData,
             'addresses' => $addresses,
-            'orderStatusCounts' => $orderStatusCounts
+            'orderStatusCounts' => $orderStatusCounts,
+            'totalOrders' => (int) $statusCounts->sum(),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Akun Saya - ' . config('app.name'),
+                'description' => 'Kelola akun, alamat, dan pesanan Anda di ' . config('app.name') . '.',
+                'url' => route('account.index'),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
     }
 

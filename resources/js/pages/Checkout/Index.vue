@@ -876,8 +876,16 @@ const selectAddress = async (address: Address) => {
     
     // Only load shipping methods if not all products are digital
     if (!isAllDigital.value) {
-        // If api_co_id is active, try to auto-search village
-        if (shippingProvider.value === 'api_co_id' && address.subdistrict_name) {
+        // Alamat yang dibuat lewat modal api.co.id menyimpan kode kelurahan
+        // (10 digit) di subdistrict_id: pakai langsung tanpa mencari ulang.
+        const savedVillageCode = address.subdistrict_id ? String(address.subdistrict_id) : '';
+        if (shippingProvider.value === 'api_co_id' && /^\d{10}$/.test(savedVillageCode)) {
+            selectedDestinationVillage.value = { code: savedVillageCode, name: address.subdistrict_name || '' };
+            villageSearchQuery.value = address.subdistrict_name || '';
+            villageSearchResults.value = [];
+            showVillageDropdown.value = false;
+        } else if (shippingProvider.value === 'api_co_id' && address.subdistrict_name) {
+            // Alamat lama: cari kelurahan berdasarkan nama
             villageSearchQuery.value = address.subdistrict_name;
             isSearchingVillages.value = true;
             try {
@@ -915,7 +923,7 @@ const selectAddress = async (address: Address) => {
     if (address.province_id && address.province_name) {
         try {
             // Find province object from loaded provinces
-            const provinceObj = provinces.value.find((p: any) => p.id === address.province_id);
+            const provinceObj = provinces.value.find((p: any) => String(p.id) === String(address.province_id));
             if (provinceObj) {
                 form.value.province = provinceObj;
                 
@@ -925,7 +933,7 @@ const selectAddress = async (address: Address) => {
                     
                     // Find city object from loaded cities
                     if (address.city_id && address.city_name) {
-                        const cityObj = cities.value.find((c: any) => c.id === address.city_id);
+                        const cityObj = cities.value.find((c: any) => String(c.id) === String(address.city_id));
                         if (cityObj) {
                             form.value.city = cityObj;
                             
@@ -935,7 +943,7 @@ const selectAddress = async (address: Address) => {
                                 
                                 // Find district object from loaded districts
                                 if (address.district_id && address.district_name) {
-                                    const districtObj = districts.value.find((d: any) => d.id === address.district_id);
+                                    const districtObj = districts.value.find((d: any) => String(d.id) === String(address.district_id));
                                     if (districtObj) {
                                         form.value.district = districtObj;
                                         
@@ -945,7 +953,7 @@ const selectAddress = async (address: Address) => {
                                             
                                             // Find subdistrict object from loaded subdistricts
                                             if (address.subdistrict_id && address.subdistrict_name) {
-                                                const subdistrictObj = subdistricts.value.find((s: any) => s.id === address.subdistrict_id);
+                                                const subdistrictObj = subdistricts.value.find((s: any) => String(s.id) === String(address.subdistrict_id));
                                                 if (subdistrictObj) {
                                                     form.value.subdistrict = subdistrictObj;
                                                 }
