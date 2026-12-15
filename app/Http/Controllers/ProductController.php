@@ -14,51 +14,83 @@ class ProductController extends Controller
 {
     use \App\Http\Controllers\Concerns\FormatsOrderDetails;
 
+    /** Pilihan urutan di halaman daftar produk */
+    private const SORTS = ['relevan', 'terbaru', 'termurah', 'termahal', 'terlaris'];
+
     public function index(Request $request)
     {
-        $query = Product::with('category')->active();
-        
-        // Search functionality
-        if ($request->has('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%');
-        }
-        
-        // Category filter
-        if ($request->has('category')) {
-            $query->where('category_id', $request->category);
-        }
-        
-        $products = $query->paginate(12);
-        
-        // Transform products to include slug
-        $products->getCollection()->transform(function ($product) {
-            return [
-                'id' => $product->id,
-                'name' => $product->name,
-                'slug' => $product->slug,
-                'description' => $product->excerpt(),
-                'price' => $product->price,
-                'image' => $product->image ? asset('storage/' . $product->image) : null,
-                'stock' => $product->stock,
-                'category' => [
-                    'id' => $product->category?->id,
-                    'name' => $product->category?->name,
-                ],
-            ];
-        });
-        
+        $search = trim(mb_substr((string) $request->query('search', ''), 0, 100));
+        $sort = in_array($request->query('sort'), self::SORTS, true) ? $request->query('sort') : 'relevan';
+
         $categories = Category::active()->orderBy('name')->get(['id', 'name', 'slug']);
-        
+
+        // Kategori lewat slug (?category=spanduk); angka ID lama tetap diterima
+        $categoryParam = (string) $request->query('category', '');
+        $category = $categoryParam === '' ? null : $categories->first(
+            fn ($c) => $c->slug === $categoryParam || (ctype_digit($categoryParam) && (int) $categoryParam === $c->id)
+        );
+
+        $query = Product::with('category')->active();
+
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $query->where('name', 'like', $like);
+        }
+
+        if ($category) {
+            $query->where('category_id', $category->id);
+        }
+
+        match ($sort) {
+            'terbaru' => $query->latest('id'),
+            'termurah' => $query->orderBy('price')->orderBy('id'),
+            'termahal' => $query->orderByDesc('price')->orderBy('id'),
+            'terlaris' => $query->withSum('orderItems as sold', 'quantity')->orderByDesc('sold')->latest('id'),
+            default => $query->orderByDesc('is_featured')->latest('id'),
+        };
+
+        $likedIds = Auth::check()
+            ? Auth::user()->likedProducts()->pluck('products.id')->all()
+            : [];
+
+        $products = $query->paginate(12)->withQueryString();
+
+        $products->getCollection()->transform(fn ($product) => [
+            'id' => $product->id,
+            'name' => $product->name,
+            'slug' => $product->slug,
+            'price' => (float) $product->price,
+            'original_price' => $product->original_price ? (float) $product->original_price : null,
+            'image' => $product->image ? asset('storage/' . $product->image) : null,
+            'stock' => $product->stock,
+            'is_digital' => (bool) $product->is_digital,
+            'isLiked' => in_array($product->id, $likedIds, true),
+            'category' => [
+                'id' => $product->category?->id,
+                'name' => $product->category?->name,
+            ],
+        ]);
+
+        $title = $search !== ''
+            ? 'Hasil pencarian "' . $search . '" - ' . config('app.name')
+            : ($category ? $category->name : 'Produk Percetakan') . ' - ' . config('app.name');
+
         return Inertia::render('Products/Index', [
             'products' => $products,
             'categories' => $categories,
-            'filters' => $request->only(['search', 'category'])
+            'filters' => [
+                'search' => $search,
+                'category' => $category?->slug ?? '',
+                'sort' => $sort,
+            ],
         ])->withViewData([
             'meta' => [
-                'title' => 'Produk Percetakan - ' . config('app.name'),
+                'title' => $title,
                 'description' => 'Jelajahi produk percetakan digital kami. Cetak spanduk, banner, brosur, kartu nama, dan berbagai produk cetak lainnya dengan kualitas terbaik.',
                 'url' => route('products.index'),
-            ]
+                // Hasil pencarian dan urutan khusus tidak perlu diindeks
+                'robots' => ($search !== '' || $sort !== 'relevan') ? 'noindex, follow' : null,
+            ],
         ]);
     }
 

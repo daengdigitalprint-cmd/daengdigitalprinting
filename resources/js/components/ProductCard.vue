@@ -11,7 +11,7 @@ interface Product {
     name: string;
     slug: string;
     price: number;
-    original_price?: number;
+    original_price?: number | null;
     image: string;
     image_url?: string;
     stock: number;
@@ -40,6 +40,18 @@ const discountPercentage = computed(() => {
         return Math.round(((props.product.original_price - props.product.price) / props.product.original_price) * 100);
     }
     return 0;
+});
+
+// Produk digital punya halaman sendiri
+const productUrl = computed(() => (props.product.is_digital ? '/digital-products/' : '/products/') + props.product.slug);
+
+// Stok hanya ditampilkan bila perlu diperhatikan pembeli
+const LOW_STOCK = 10;
+const stockNote = computed(() => {
+    if (props.product.is_digital) return null;
+    if (props.product.stock <= 0) return 'Habis';
+    if (props.product.stock <= LOW_STOCK) return `Sisa ${props.product.stock}`;
+    return null;
 });
 
 const handleLike = async () => {
@@ -100,7 +112,7 @@ const handleTouchEnd = () => {
             @touchstart="handleTouchStart"
             @touchend="handleTouchEnd"
         >
-            <Link :href="`/products/${product.slug}`" class="block">
+            <Link :href="productUrl" class="block">
                 <img loading="lazy" decoding="async"
                     :src="product.image_url || product.image"
                     :alt="product.name"
@@ -115,17 +127,18 @@ const handleTouchEnd = () => {
                 :disabled="isLiking"
                 :aria-label="isLiked ? `Hapus ${product.name} dari favorit` : `Tambahkan ${product.name} ke favorit`"
                 :aria-pressed="isLiked"
-                class="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 hover:bg-white z-10"
+                class="absolute top-1.5 right-1.5 w-9 h-9 flex items-center justify-center rounded-full bg-white/90 hover:bg-white shadow-sm z-10"
                 :class="{ 'text-red-500': isLiked, 'text-gray-400': !isLiked }"
             >
                 <Heart 
-                    class="w-4 h-4" 
+                    class="w-[18px] h-[18px]"
                     :class="{ 'fill-current': isLiked }"
+                    aria-hidden="true"
                 />
             </button>
             
             <!-- Discount Badge -->
-            <div v-if="discountPercentage > 0" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-1 py-0.5 rounded font-bold z-10">
+            <div v-if="discountPercentage > 0" class="absolute top-2 left-2 bg-red-600 text-white text-xs px-1.5 py-0.5 rounded-md font-bold z-10">
                 {{ discountPercentage }}%
             </div>
             
@@ -135,6 +148,7 @@ const handleTouchEnd = () => {
                     v-show="showCartIcon && product.stock > 0"
                     @click="handleAddToCart"
                     :disabled="isAddingToCart"
+                    :aria-label="`Tambahkan ${product.name} ke keranjang`"
                     class="absolute bottom-2 right-2 bg-red-600 text-white p-2 rounded-full hover:bg-red-700 transition-colors disabled:opacity-50 z-10"
                 >
                     <ShoppingCart class="w-4 h-4" />
@@ -142,34 +156,22 @@ const handleTouchEnd = () => {
             </Transition>
         </div>
         
-        <div class="p-3">
-            <Link :href="`/products/${product.slug}`" class="block">
-                <h4 class="font-medium text-gray-900 text-xs mb-1 line-clamp-2 hover:text-red-600">
+        <div class="p-2.5 sm:p-3">
+            <Link :href="productUrl" class="block">
+                <h3 class="text-[13px] sm:text-sm text-gray-900 leading-snug line-clamp-2 min-h-[2.5em] hover:text-red-600">
                     {{ product.name }}
-                </h4>
+                </h3>
             </Link>
-            
-            <div class="flex items-center justify-between">
-                <div class="flex flex-col">
-                    <span class="text-red-600 font-bold text-xs">
-                        {{ formatPrice(product.price) }}
-                    </span>
-                    <span v-if="discountPercentage > 0" class="text-xs text-gray-400 line-through">
-                        {{ formatPrice(product.original_price!) }}
-                    </span>
-                </div>
-                <div class="flex flex-col items-end">
-                    <span v-if="discountPercentage > 0" class="bg-red-500 text-white text-xs px-0.5 py-0.5 rounded font-bold">
-                        {{ discountPercentage }}%
-                    </span>
-                    <span v-if="product.is_digital" class="text-xs text-red-600 font-medium">
-                        Digital
-                    </span>
-                    <span v-else class="text-xs text-gray-500">
-                        Stok: {{ product.stock }}
-                    </span>
-                </div>
-            </div>
+
+            <p class="mt-1 text-[15px] sm:text-base font-bold text-red-600 leading-tight">{{ formatPrice(product.price) }}</p>
+            <p v-if="discountPercentage > 0" class="text-xs text-gray-500">
+                <span class="line-through">{{ formatPrice(product.original_price!) }}</span>
+            </p>
+
+            <p v-if="product.is_digital" class="mt-1 text-xs font-semibold text-red-700">Produk digital</p>
+            <p v-else-if="stockNote" :class="['mt-1 text-xs font-semibold', product.stock <= 0 ? 'text-gray-500' : 'text-amber-700']">
+                {{ stockNote }}
+            </p>
         </div>
     </div>
 </template>

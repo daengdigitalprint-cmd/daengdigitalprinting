@@ -1,29 +1,28 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { ref, computed, watch } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
 import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import ProductCard from '@/components/ProductCard.vue';
-import { Search, X, Grid, List } from 'lucide-vue-next';
-import { Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/vue';
+import { Search, X, ChevronRight, ArrowUpDown } from 'lucide-vue-next';
 
 interface Product {
     id: number;
     name: string;
     slug: string;
-    description: string;
     price: number;
+    original_price?: number | null;
     image: string;
     stock: number;
-    category: {
-        id: number;
-        name: string;
-    };
+    is_digital?: boolean;
+    isLiked?: boolean;
+    category: { id: number; name: string };
 }
 
 interface Category {
     id: number;
     name: string;
+    slug: string;
 }
 
 interface Props {
@@ -33,354 +32,200 @@ interface Props {
         last_page: number;
         per_page: number;
         total: number;
+        next_page_url: string | null;
     };
     categories: Category[];
-    filters: {
-        search?: string;
-        category?: string;
-    };
+    filters: { search: string; category: string; sort: string };
 }
 
 const props = defineProps<Props>();
 
-const selectedCategory = ref(props.filters.category || '');
-const viewMode = ref<'grid' | 'list'>('grid');
+const sortOptions = [
+    { value: 'relevan', label: 'Paling sesuai' },
+    { value: 'terbaru', label: 'Terbaru' },
+    { value: 'terlaris', label: 'Terlaris' },
+    { value: 'termurah', label: 'Harga terendah' },
+    { value: 'termahal', label: 'Harga tertinggi' },
+];
 
-const updateFilters = () => {
-    router.get('/products', {
-        category: selectedCategory.value,
-    }, {
+const activeCategory = computed(() => props.categories.find((c) => c.slug === props.filters.category) || null);
+
+const heading = computed(() => {
+    if (props.filters.search) return `Hasil untuk "${props.filters.search}"`;
+    return activeCategory.value ? activeCategory.value.name : 'Semua Produk';
+});
+
+// Produk yang tampil: halaman berikutnya ditambahkan di bawah ("Muat lebih banyak")
+const items = ref<Product[]>([...props.products.data]);
+const isLoadingMore = ref(false);
+let appending = false;
+
+watch(
+    () => props.products,
+    (products) => {
+        items.value = appending ? [...items.value, ...products.data] : [...products.data];
+        appending = false;
+    },
+);
+
+const hasMore = computed(() => !!props.products.next_page_url);
+
+// Filter baru selalu mulai dari halaman 1; nilai kosong tidak dikirim
+const visit = (changes: Partial<Props['filters']>) => {
+    const next = { ...props.filters, ...changes };
+    const query: Record<string, string> = {};
+    if (next.search) query.search = next.search;
+    if (next.category) query.category = next.category;
+    if (next.sort && next.sort !== 'relevan') query.sort = next.sort;
+    router.get('/products', query, { preserveState: true, preserveScroll: true, replace: true });
+};
+
+const setCategory = (slug: string) => visit({ category: slug });
+const setSort = (event: Event) => visit({ sort: (event.target as HTMLSelectElement).value });
+const clearSearch = () => visit({ search: '' });
+const clearAll = () => visit({ search: '', category: '', sort: 'relevan' });
+
+const loadMore = () => {
+    if (!props.products.next_page_url || isLoadingMore.value) return;
+    isLoadingMore.value = true;
+    appending = true;
+    router.get(props.products.next_page_url, {}, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
+        only: ['products'],
+        onCancel: () => {
+            isLoadingMore.value = false;
+            appending = false;
+        },
+        onFinish: () => {
+            isLoadingMore.value = false;
+            appending = false;
+        },
     });
 };
 
-const clearFilters = () => {
-    selectedCategory.value = '';
-    updateFilters();
-};
-
-const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        minimumFractionDigits: 0,
-    }).format(price);
-};
+const pageTitle = computed(() => (props.filters.search ? `Hasil pencarian "${props.filters.search}"` : activeCategory.value?.name || 'Produk'));
+const robots = computed(() => (props.filters.search || props.filters.sort !== 'relevan' ? 'noindex, follow' : undefined));
 </script>
 
 <template>
     <StoreLayout>
-        <SEO 
-            title="Produk" 
+        <SEO
+            :title="pageTitle"
             description="Jelajahi katalog produk cetak berkualitas di Daeng Digital Printing Makassar. Spanduk, banner, brosur, stiker, dan media promosi lainnya dengan harga terjangkau."
             keywords="produk cetak makassar, katalog printing, spanduk, banner, brosur, stiker"
+            :robots="robots"
         />
-        
-        <!-- Desktop Layout -->
-        <div class="hidden lg:block">
-            <!-- Desktop Header -->
-            <div class="bg-white border-b border-gray-200 py-6">
-                <div class="max-w-7xl mx-auto px-6">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h1 class="text-3xl font-bold text-gray-900">Produk</h1>
-                            <p class="text-gray-600 mt-1">Temukan produk berkualitas dengan harga terbaik</p>
-                        </div>
-                        <div class="flex items-center space-x-4">
-                            <!-- View Mode Toggle -->
-                            <div class="flex items-center bg-gray-100 rounded-lg p-1">
-                                <button
-                                    @click="viewMode = 'grid'"
-                                    :class="[
-                                        viewMode === 'grid' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500',
-                                        'p-2 rounded-md transition-colors'
-                                    ]"
-                                >
-                                    <Grid class="w-4 h-4" />
-                                </button>
-                                <button
-                                    @click="viewMode = 'list'"
-                                    :class="[
-                                        viewMode === 'list' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500',
-                                        'p-2 rounded-md transition-colors'
-                                    ]"
-                                >
-                                    <List class="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
+
+        <div class="bg-gray-50 min-h-screen pb-10">
+            <div class="max-w-7xl mx-auto px-4 lg:px-6 pt-4 lg:pt-6">
+                <nav aria-label="Breadcrumb" class="hidden lg:flex items-center text-sm text-gray-500 mb-3">
+                    <Link href="/" class="hover:text-red-600">Beranda</Link>
+                    <ChevronRight class="w-4 h-4 mx-2" aria-hidden="true" />
+                    <span class="text-gray-900 font-medium" aria-current="page">Produk</span>
+                </nav>
+
+                <!-- Judul + jumlah hasil -->
+                <div class="flex items-end justify-between gap-3">
+                    <div class="min-w-0">
+                        <h1 class="text-lg lg:text-2xl font-black text-gray-900 break-words">{{ heading }}</h1>
+                        <p class="text-sm text-gray-600" aria-live="polite">{{ products.total }} produk</p>
                     </div>
-                </div>
-            </div>
-
-            <!-- Desktop Content -->
-            <div class="max-w-7xl mx-auto px-6 py-8">
-                <div class="flex gap-8">
-                    <!-- Desktop Sidebar Filters -->
-                    <div class="w-64 flex-shrink-0">
-                        <div class="bg-white rounded-lg border border-gray-200 p-6 sticky top-24">
-                            <h3 class="text-lg font-semibold text-gray-900 mb-4">Filter</h3>
-                            
-                            <!-- Category Filter -->
-                            <div class="mb-6">
-                                <label class="block text-sm font-medium text-gray-700 mb-2">Kategori</label>
-                                <Listbox v-model="selectedCategory" @update:model-value="updateFilters">
-                                    <div class="relative">
-                                        <ListboxButton class="relative w-full text-left bg-white border border-gray-300 rounded-lg py-2 px-3 focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm">
-                                            <span class="block truncate">
-                                                {{ selectedCategory ? categories.find(c => c.id.toString() === selectedCategory)?.name : 'Semua Kategori' }}
-                                            </span>
-                                            <span class="absolute inset-y-0 right-0 flex items-center pr-2">
-                                                <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                                </svg>
-                                            </span>
-                                        </ListboxButton>
-                                        <ListboxOptions class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-auto">
-                                            <ListboxOption value="" class="cursor-pointer select-none relative py-2 px-3 hover:bg-gray-100 text-sm">
-                                                Semua Kategori
-                                            </ListboxOption>
-                                            <ListboxOption 
-                                                v-for="category in categories" 
-                                                :key="category.id" 
-                                                :value="category.id.toString()"
-                                                class="cursor-pointer select-none relative py-2 px-3 hover:bg-gray-100 text-sm"
-                                            >
-                                                {{ category.name }}
-                                            </ListboxOption>
-                                        </ListboxOptions>
-                                    </div>
-                                </Listbox>
-                            </div>
-
-                            <!-- Clear Filters -->
-                            <button 
-                                v-if="selectedCategory"
-                                @click="clearFilters"
-                                class="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors flex items-center justify-center text-sm"
-                            >
-                                <X class="w-4 h-4 mr-2" />
-                                Bersihkan Filter
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Desktop Main Content -->
-                    <div class="flex-1">
-                        <!-- Results Info -->
-                        <div class="mb-6 flex items-center justify-between">
-                            <p class="text-gray-600">
-                                Menampilkan {{ products.data.length }} dari {{ products.total }} produk
-                            </p>
-                            <div class="text-sm text-gray-500">
-                                Halaman {{ products.current_page }} dari {{ products.last_page }}
-                            </div>
-                        </div>
-
-                        <!-- Products Grid/List -->
-                        <div v-if="products.data.length > 0" class="mb-8">
-                            <!-- Grid View -->
-                            <div v-if="viewMode === 'grid'" class="grid grid-cols-4 gap-6">
-                                <ProductCard 
-                                    v-for="product in products.data" 
-                                    :key="product.id" 
-                                    :product="product" 
-                                />
-                            </div>
-                            
-                            <!-- List View -->
-                            <div v-else class="space-y-4">
-                                <div 
-                                    v-for="product in products.data" 
-                                    :key="product.id"
-                                    class="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow"
-                                >
-                                    <div class="flex items-center space-x-4">
-                                        <div class="w-20 h-20 flex-shrink-0">
-                                            <img loading="lazy" decoding="async" 
-                                                :src="product.image" 
-                                                :alt="product.name"
-                                                class="w-full h-full object-cover rounded-lg"
-                                            />
-                                        </div>
-                                        <div class="flex-1 min-w-0">
-                                            <h3 class="text-lg font-medium text-gray-900 truncate">{{ product.name }}</h3>
-                                            <p class="text-sm text-gray-500 mt-1">{{ product.category.name }}</p>
-                                            <p class="text-red-600 font-bold text-lg mt-2">{{ formatPrice(product.price) }}</p>
-                                        </div>
-                                        <div class="flex-shrink-0">
-                                            <Link 
-                                                :href="`/products/${product.slug}`"
-                                                class="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
-                                            >
-                                                Lihat Detail
-                                            </Link>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Empty State -->
-                        <div v-else class="text-center py-16">
-                            <div class="w-32 h-32 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                                <Search class="w-16 h-16 text-gray-400" />
-                            </div>
-                            <h3 class="text-2xl font-semibold text-gray-900 mb-3">Tidak ada produk ditemukan</h3>
-                            <p class="text-gray-600 mb-8 text-lg">Coba ubah filter kategori Anda</p>
-                            <button 
-                                @click="clearFilters"
-                                class="bg-red-600 text-white px-8 py-3 rounded-lg hover:bg-red-700 transition-colors font-medium"
-                            >
-                                Bersihkan Filter
-                            </button>
-                        </div>
-
-                        <!-- Pagination -->
-                        <div v-if="products.last_page > 1" class="flex items-center justify-center space-x-3">
-                            <Link 
-                                v-if="products.current_page > 1"
-                                :href="`/products?page=${products.current_page - 1}&category=${selectedCategory}`"
-                                class="px-6 py-3 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors font-medium"
-                            >
-                                Sebelumnya
-                            </Link>
-                            
-                            <span class="px-6 py-3 text-gray-600 font-medium">
-                                {{ products.current_page }} dari {{ products.last_page }}
-                            </span>
-                            
-                            <Link 
-                                v-if="products.current_page < products.last_page"
-                                :href="`/products?page=${products.current_page + 1}&category=${selectedCategory}`"
-                                class="px-6 py-3 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors font-medium"
-                            >
-                                Selanjutnya
-                            </Link>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Mobile Layout (Existing) -->
-        <div class="lg:hidden">
-            <!-- Header -->
-                            <div class="bg-red-700 px-4 py-3">
-                <div class="flex items-center justify-between">
-                    <div class="flex-1">
-                        <h1 class="text-white font-bold text-lg">Produk</h1>
-                        <p class="text-white text-sm opacity-90">Temukan produk berkualitas dengan harga terbaik</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="px-4 py-6">
-                <!-- Filter -->
-                <div class="mb-6">
-                    <div class="flex flex-col space-y-4">
-                        <!-- Category Filter -->
-                        <div>
-                            <Listbox v-model="selectedCategory" @update:model-value="updateFilters">
-                                <div class="relative">
-                                    <ListboxButton class="relative w-full text-left bg-white border border-gray-300 rounded-lg py-3 px-4 focus:ring-2 focus:ring-green-500 focus:border-transparent">
-                                        <span class="block truncate">
-                                            {{ selectedCategory ? categories.find(c => c.id.toString() === selectedCategory)?.name : 'Semua Kategori' }}
-                                        </span>
-                                        <span class="absolute inset-y-0 right-0 flex items-center pr-2">
-                                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                            </svg>
-                                        </span>
-                                    </ListboxButton>
-                                    <ListboxOptions class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-auto">
-                                        <ListboxOption value="" class="cursor-pointer select-none relative py-2 px-4 hover:bg-gray-100">
-                                            Semua Kategori
-                                        </ListboxOption>
-                                        <ListboxOption 
-                                            v-for="category in categories" 
-                                            :key="category.id" 
-                                            :value="category.id.toString()"
-                                            class="cursor-pointer select-none relative py-2 px-4 hover:bg-gray-100"
-                                        >
-                                            {{ category.name }}
-                                        </ListboxOption>
-                                    </ListboxOptions>
-                                </div>
-                            </Listbox>
-                        </div>
-
-                        <!-- Clear Filters -->
-                        <button 
-                            v-if="selectedCategory"
-                            @click="clearFilters"
-                            class="px-4 py-3 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors flex items-center justify-center"
+                    <label class="relative flex-shrink-0">
+                        <span class="sr-only">Urutkan</span>
+                        <ArrowUpDown class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" aria-hidden="true" />
+                        <select
+                            :value="filters.sort"
+                            @change="setSort"
+                            class="h-10 pl-8 pr-8 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500"
                         >
-                            <X class="w-4 h-4 mr-2" />
-                            Bersihkan Filter
-                        </button>
-                    </div>
+                            <option v-for="option in sortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
                 </div>
 
-                <!-- Results Info -->
-                <div class="mb-4 flex items-center justify-between">
-                    <p class="text-gray-600">
-                        Menampilkan {{ products.data.length }} dari {{ products.total }} produk
-                    </p>
-                    <div class="text-sm text-gray-500">
-                        Halaman {{ products.current_page }} dari {{ products.last_page }}
-                    </div>
-                </div>
-
-                <!-- Products Grid -->
-                <div v-if="products.data.length > 0" class="grid grid-cols-2 gap-4 mb-6">
-                    <ProductCard 
-                        v-for="product in products.data" 
-                        :key="product.id" 
-                        :product="product" 
-                    />
-                </div>
-
-                <!-- Empty State -->
-                <div v-else class="text-center py-12">
-                    <div class="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <Search class="w-12 h-12 text-gray-400" />
-                    </div>
-                    <h3 class="text-lg font-semibold text-gray-900 mb-2">Tidak ada produk ditemukan</h3>
-                    <p class="text-gray-600 mb-6">Coba ubah filter kategori Anda</p>
-                    <button 
-                        @click="clearFilters"
-                                                    class="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 transition-colors"
+                <!-- Kata pencarian aktif -->
+                <div v-if="filters.search" class="mt-3">
+                    <button
+                        type="button"
+                        @click="clearSearch"
+                        class="inline-flex items-center gap-1.5 h-9 pl-3 pr-2 rounded-full bg-red-50 border border-red-100 text-sm text-red-800"
+                        :aria-label="`Hapus pencarian ${filters.search}`"
                     >
-                        Bersihkan Filter
+                        <Search class="w-3.5 h-3.5" aria-hidden="true" />
+                        <span class="max-w-[200px] truncate">{{ filters.search }}</span>
+                        <X class="w-4 h-4" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Pagination -->
-                <div v-if="products.last_page > 1" class="flex items-center justify-center space-x-2">
-                    <Link 
-                        v-if="products.current_page > 1"
-                        :href="`/products?page=${products.current_page - 1}&category=${selectedCategory}`"
-                        class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
+                <!-- Kategori: digeser di HP, berbaris di desktop -->
+                <div
+                    role="group"
+                    aria-label="Kategori"
+                    class="mt-3 -mx-4 px-4 lg:mx-0 lg:px-0 flex gap-2 overflow-x-auto lg:flex-wrap lg:overflow-visible pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                    <button
+                        type="button"
+                        @click="setCategory('')"
+                        :aria-pressed="!filters.category"
+                        :class="[
+                            'flex-shrink-0 h-10 px-4 rounded-full border text-sm font-medium transition-colors',
+                            !filters.category ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-red-300',
+                        ]"
                     >
-                        Sebelumnya
-                    </Link>
-                    
-                    <span class="px-4 py-2 text-gray-600">
-                        {{ products.current_page }} dari {{ products.last_page }}
-                    </span>
-                    
-                    <Link 
-                        v-if="products.current_page < products.last_page"
-                        :href="`/products?page=${products.current_page + 1}&category=${selectedCategory}`"
-                        class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
+                        Semua
+                    </button>
+                    <button
+                        v-for="category in categories"
+                        :key="category.id"
+                        type="button"
+                        @click="setCategory(category.slug)"
+                        :aria-pressed="filters.category === category.slug"
+                        :class="[
+                            'flex-shrink-0 h-10 px-4 rounded-full border text-sm font-medium transition-colors whitespace-nowrap',
+                            filters.category === category.slug ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-red-300',
+                        ]"
                     >
-                        Selanjutnya
-                    </Link>
+                        {{ category.name }}
+                    </button>
+                </div>
+
+                <!-- Produk -->
+                <div v-if="items.length" class="mt-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 lg:gap-5">
+                    <ProductCard v-for="product in items" :key="product.id" :product="product" />
+                </div>
+
+                <!-- Kosong -->
+                <div v-else class="mt-6 text-center py-12 px-4 bg-white rounded-2xl border border-gray-100">
+                    <div class="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Search class="w-10 h-10 text-gray-400" aria-hidden="true" />
+                    </div>
+                    <h2 class="text-lg font-bold text-gray-900 mb-1">
+                        {{ filters.search ? `Tidak ada produk untuk "${filters.search}"` : 'Belum ada produk di kategori ini' }}
+                    </h2>
+                    <p class="text-sm text-gray-600 mb-6">
+                        {{ filters.search ? 'Coba kata lain yang lebih umum, misalnya "spanduk" atau "stiker".' : 'Lihat kategori lain atau semua produk.' }}
+                    </p>
+                    <button type="button" @click="clearAll" class="h-11 px-6 bg-red-600 text-white rounded-xl font-semibold hover:bg-red-700">
+                        Lihat Semua Produk
+                    </button>
+                </div>
+
+                <!-- Muat lebih banyak: tautan biasa agar halaman berikutnya tetap bisa dirayapi -->
+                <div v-if="items.length" class="mt-6 flex flex-col items-center gap-3">
+                    <p class="text-sm text-gray-600">Menampilkan {{ items.length }} dari {{ products.total }} produk</p>
+                    <a
+                        v-if="hasMore"
+                        :href="products.next_page_url!"
+                        @click.prevent="loadMore"
+                        :aria-disabled="isLoadingMore"
+                        class="inline-flex items-center justify-center h-11 px-8 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-800 hover:border-red-300 hover:text-red-700"
+                    >
+                        {{ isLoadingMore ? 'Memuat...' : 'Muat lebih banyak' }}
+                    </a>
                 </div>
             </div>
         </div>
     </StoreLayout>
-</template> 
+</template>
