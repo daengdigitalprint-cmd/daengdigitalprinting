@@ -116,6 +116,9 @@ watch(
 );
 
 // Header HP menempel, kecuali di halaman yang punya header menempel sendiri
+// Halaman yang punya header HP sendiri (mis. keranjang) bisa menyembunyikan header toko
+const props = withDefaults(defineProps<{ hideMobileHeader?: boolean }>(), { hideMobileHeader: false });
+
 const stickyMobileHeader = computed(() => page.component !== 'Products/Show');
 const isSearchOpen = ref(false);
 
@@ -460,6 +463,7 @@ onUnmounted(() => {
     <!-- Header HP berwarna brand: menempel di atas agar kolom cari selalu terjangkau.
          Halaman detail produk punya header menempel sendiri, jadi di sana tidak. -->
     <div
+        v-if="!props.hideMobileHeader"
         :class="[
             'lg:hidden max-w-md mx-auto bg-red-600 sm:border-x sm:border-red-700',
             stickyMobileHeader ? 'sticky top-0 z-40' : 'relative z-40',

@@ -110,6 +110,27 @@ class CartController extends Controller
         ];
     }
 
+    /** Produk unggulan/terbaru yang tersedia, untuk keranjang kosong */
+    private function recommendations(): array
+    {
+        return Product::active()
+            ->where(fn ($q) => $q->where('is_digital', true)->orWhere('stock', '>', 0))
+            ->orderByDesc('is_featured')->latest('id')
+            ->take(6)
+            ->get()
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'slug' => $p->slug,
+                'price' => (float) $p->price,
+                'original_price' => $p->original_price ? (float) $p->original_price : null,
+                'image' => $p->image_url,
+                'stock' => (int) $p->stock,
+                'is_digital' => (bool) $p->is_digital,
+            ])
+            ->all();
+    }
+
     /**
      * Jumlah maksimum yang boleh ada di keranjang untuk produk ini.
      * Produk digital tidak dibatasi stok fisik.
@@ -165,6 +186,8 @@ class CartController extends Controller
             'cartItems' => $cartItems,
             'total' => $total,
             'authenticated' => Auth::check(),
+            // Saran produk saat keranjang kosong (juga bila dikosongkan di halaman ini)
+            'recommendations' => fn () => $this->recommendations(),
         ])->withViewData([
             'meta' => [
                 'title' => 'Keranjang Belanja - ' . config('app.name'),

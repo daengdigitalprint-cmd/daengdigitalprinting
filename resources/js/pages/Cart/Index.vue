@@ -1,17 +1,31 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
+import ProductCard from '@/components/ProductCard.vue';
 import { ArrowLeft, Plus, Minus, Trash2, ShoppingBag, AlertTriangle, ShieldCheck, Download } from 'lucide-vue-next';
 import { useCart, type CartItem } from '@/composables/useCart';
 import { alertError, alertConfirm } from '@/lib/sweetalert';
 
+interface Recommendation {
+    id: number;
+    name: string;
+    slug: string;
+    price: number;
+    original_price?: number | null;
+    image: string;
+    stock: number;
+    is_digital?: boolean;
+}
+
 const props = withDefaults(defineProps<{
     cartItems?: CartItem[];
     authenticated?: boolean;
+    recommendations?: Recommendation[];
 }>(), {
     cartItems: () => [],
     authenticated: false,
+    recommendations: () => [],
 });
 
 const { items: storeItems, updateQuantity, removeFromCart, formatPrice, hydrateCart } = useCart();
@@ -56,10 +70,22 @@ watch(cartItems, (items) => {
     selectedItems.value = next;
 });
 
+// Jumlah yang sedang diubah pembeli (belum tersimpan). Tampilan dan total
+// langsung memakai angka ini; server diberi tahu sekali setelah berhenti mengetuk.
+const draftQty = ref<Record<number, number>>({});
+const qtyOf = (item: CartItem) => draftQty.value[item.id] ?? item.quantity;
+const timers = new Map<number, ReturnType<typeof setTimeout>>();
+
 const selectedCartItems = computed(() => availableItems.value.filter(item => selectedItems.value.has(item.id)));
-const selectedQuantity = computed(() => selectedCartItems.value.reduce((sum, item) => sum + item.quantity, 0));
-const cartSubtotal = computed(() => selectedCartItems.value.reduce((total, item) => total + item.product.price * item.quantity, 0));
-const totalItems = computed(() => cartItems.value.reduce((sum, item) => sum + item.quantity, 0));
+const selectedQuantity = computed(() => selectedCartItems.value.reduce((sum, item) => sum + qtyOf(item), 0));
+const cartSubtotal = computed(() => selectedCartItems.value.reduce((total, item) => total + item.product.price * qtyOf(item), 0));
+const cartSavings = computed(() => selectedCartItems.value.reduce(
+    (total, item) => total + (hasDiscount(item) ? (item.product.original_price! - item.product.price) * qtyOf(item) : 0),
+    0,
+));
+// Hanya barang yang bisa dibeli yang dihitung di judul
+const totalItems = computed(() => availableItems.value.reduce((sum, item) => sum + qtyOf(item), 0));
+const isSyncing = computed(() => Object.keys(draftQty.value).length > 0 || busyIds.value.size > 0);
 const allSelected = computed(() => availableItems.value.length > 0 && selectedCartItems.value.length === availableItems.value.length);
 
 const page = usePage();
@@ -83,21 +109,105 @@ const statusText = (item: CartItem) => {
 };
 
 const updateQuantityHandler = async (item: CartItem, newQuantity: number) => {
-    if (newQuantity < 1 || newQuantity > maxQuantity(item) || isBusy(item.id)) return;
+    if (newQuantity < 1 || newQuantity > maxQuantity(item)) return false;
 
     setBusy(item.id, true);
     try {
         const result = await updateQuantity(item.id, newQuantity);
         if (result && !result.success) {
             alertError('Gagal Mengubah Jumlah', result.message || 'Gagal mengubah jumlah produk');
+            return false;
         }
+        return true;
     } catch (error) {
         console.error('Error updating quantity:', error);
         alertError('Gagal Mengubah Jumlah', 'Terjadi kesalahan saat mengubah jumlah produk');
+        return false;
     } finally {
         setBusy(item.id, false);
     }
 };
+
+const clearDraft = (id: number) => {
+    const next = { ...draftQty.value };
+    delete next[id];
+    draftQty.value = next;
+};
+
+// Kirim jumlah terakhir ke server; bila masih ada kiriman berjalan, coba lagi sebentar lagi
+const commitQuantity = async (target: CartItem) => {
+    timers.delete(target.id);
+    // Data keranjang bisa sudah dimuat ulang: pakai versi terbaru item ini
+    const item = cartItems.value.find(i => i.id === target.id);
+    const wanted = draftQty.value[target.id];
+    if (wanted === undefined) return;
+    if (!item) {
+        clearDraft(target.id);
+        return;
+    }
+    if (isBusy(item.id)) {
+        scheduleCommit(item, 300);
+        return;
+    }
+    if (wanted === item.quantity) {
+        clearDraft(item.id);
+        return;
+    }
+    await updateQuantityHandler(item, wanted);
+    // Berhasil: data keranjang sudah dimuat ulang. Gagal: kembali ke angka tersimpan.
+    // Bila pembeli sudah mengubah lagi selama menunggu, angka barunya dipertahankan.
+    if (draftQty.value[item.id] === wanted) clearDraft(item.id);
+};
+
+const scheduleCommit = (item: CartItem, delay = 600) => {
+    const existing = timers.get(item.id);
+    if (existing) clearTimeout(existing);
+    timers.set(item.id, setTimeout(() => commitQuantity(item), delay));
+};
+
+const clampQty = (item: CartItem, value: number) => Math.min(Math.max(1, Math.floor(value)), Math.max(1, maxQuantity(item)));
+
+const stepQuantity = (item: CartItem, delta: number) => {
+    const next = clampQty(item, qtyOf(item) + delta);
+    if (next === qtyOf(item)) return;
+    draftQty.value = { ...draftQty.value, [item.id]: next };
+    scheduleCommit(item);
+};
+
+// Jumlah diketik langsung (mis. 500 lembar brosur)
+const qtyNotice = ref<Record<number, string>>({});
+const onQtyInput = (item: CartItem, event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const digits = input.value.replace(/\D/g, '').slice(0, 4);
+    if (input.value !== digits) input.value = digits;
+};
+const onQtyCommit = (item: CartItem, event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const raw = parseInt(input.value, 10);
+    const notices = { ...qtyNotice.value };
+    delete notices[item.id];
+    if (Number.isNaN(raw) || raw < 1) {
+        input.value = String(qtyOf(item));
+        qtyNotice.value = notices;
+        return;
+    }
+    const next = clampQty(item, raw);
+    if (next < raw) notices[item.id] = `Maksimal ${next} sesuai stok`;
+    qtyNotice.value = notices;
+    input.value = String(next);
+    draftQty.value = { ...draftQty.value, [item.id]: next };
+    scheduleCommit(item, 0);
+};
+
+// Kurangi jumlah ke stok yang ada, lalu ikutkan lagi di checkout
+const fixToMax = async (item: CartItem) => {
+    if (isBusy(item.id)) return;
+    if (await updateQuantityHandler(item, maxQuantity(item))) {
+        selectedItems.value = new Set([...selectedItems.value, item.id]);
+    }
+};
+
+onBeforeUnmount(() => timers.forEach(clearTimeout));
 
 // Hapus satu produk: konfirmasi dulu agar tidak terhapus karena salah ketuk
 const confirmRemoveItem = async (item: CartItem) => {
@@ -153,7 +263,7 @@ const toggleSelectItem = (item: CartItem) => {
 };
 
 const proceedToCheckout = () => {
-    if (selectedCartItems.value.length === 0) return;
+    if (selectedCartItems.value.length === 0 || isSyncing.value) return;
 
     try {
         localStorage.setItem('checkoutItems', JSON.stringify(selectedCartItems.value));
@@ -173,15 +283,15 @@ onMounted(() => {
 </script>
 
 <template>
-    <StoreLayout>
+    <StoreLayout hide-mobile-header>
         <Head :title="`Keranjang Belanja - ${storeName}`">
             <meta name="robots" content="noindex, nofollow" />
         </Head>
 
-        <div class="min-h-screen bg-gray-50" :class="isEmpty ? 'pb-8' : 'pb-40 lg:pb-12'">
-            <!-- Judul -->
-            <div class="bg-white border-b border-gray-200">
-                <div class="max-w-6xl mx-auto px-4 lg:px-6 py-3 lg:py-5 flex items-center gap-3">
+        <div class="min-h-screen bg-gray-50" :class="isEmpty ? 'pb-8' : 'pb-24 lg:pb-12'">
+            <!-- Judul: di HP menjadi header halaman yang menempel -->
+            <div class="sticky top-0 z-30 lg:static bg-white border-b border-gray-200">
+                <div class="max-w-6xl mx-auto px-4 lg:px-6 h-14 lg:h-auto lg:py-5 flex items-center gap-3">
                     <Link
                         href="/products"
                         aria-label="Kembali ke Produk"
@@ -189,8 +299,10 @@ onMounted(() => {
                     >
                         <ArrowLeft class="w-5 h-5" />
                     </Link>
-                    <h1 class="text-lg lg:text-2xl font-bold text-gray-900 flex-1">Keranjang Belanja</h1>
-                    <span v-if="!isEmpty" class="text-sm text-gray-600">{{ totalItems }} barang</span>
+                    <h1 class="text-lg lg:text-2xl font-bold text-gray-900 flex-1">
+                        Keranjang<span class="hidden lg:inline"> Belanja</span>
+                        <span v-if="totalItems > 0" class="ml-1 text-base lg:text-lg font-semibold text-gray-500">({{ totalItems }})</span>
+                    </h1>
                 </div>
             </div>
 
@@ -207,6 +319,14 @@ onMounted(() => {
                     </Link>
                 </div>
 
+                <!-- Saran produk saat keranjang kosong -->
+                <section v-if="isEmpty && recommendations.length" class="mt-6" aria-labelledby="cart-reco-title">
+                    <h2 id="cart-reco-title" class="text-base lg:text-lg font-bold text-gray-900 mb-3">Mungkin Anda suka</h2>
+                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                        <ProductCard v-for="product in recommendations" :key="product.id" :product="product" />
+                    </div>
+                </section>
+
                 <div v-else class="lg:flex lg:items-start lg:gap-6">
                     <div class="flex-1 min-w-0 space-y-3">
                         <!-- Peringatan item tidak tersedia -->
@@ -216,7 +336,7 @@ onMounted(() => {
                                 <p>{{ unavailableCount }} produk tidak bisa dibeli saat ini dan tidak ikut checkout.</p>
                                 <button
                                     type="button"
-                                    class="mt-1 font-semibold underline underline-offset-2 disabled:opacity-50"
+                                    class="mt-2 h-10 px-3 rounded-lg border border-amber-300 bg-white font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
                                     :disabled="isRemovingMany"
                                     @click="removeUnavailable"
                                 >
@@ -250,7 +370,7 @@ onMounted(() => {
                             </div>
 
                             <ul class="divide-y divide-gray-100">
-                                <li v-for="item in cartItems" :key="item.id" class="p-4" :class="{ 'bg-gray-50/60': !isAvailable(item) }">
+                                <li v-for="item in cartItems" :key="item.id" class="px-3 py-4 sm:px-4" :class="{ 'bg-gray-50/60': !isAvailable(item) }">
                                     <div class="flex items-start gap-3">
                                         <input
                                             type="checkbox"
@@ -265,7 +385,7 @@ onMounted(() => {
                                             <img
                                                 :src="item.product.image_url || item.product.image"
                                                 alt=""
-                                                class="w-20 h-20 lg:w-24 lg:h-24 object-cover rounded-xl border border-gray-100 bg-gray-50"
+                                                class="w-[72px] h-[72px] sm:w-20 sm:h-20 lg:w-24 lg:h-24 object-cover rounded-xl border border-gray-100 bg-gray-50"
                                                 :class="{ 'opacity-50 grayscale': !isAvailable(item) }"
                                                 @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
                                             />
@@ -309,7 +429,7 @@ onMounted(() => {
                                                     type="button"
                                                     :disabled="isBusy(item.id)"
                                                     class="h-9 px-3 rounded-lg border border-amber-300 bg-white text-sm font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
-                                                    @click="updateQuantityHandler(item, maxQuantity(item))"
+                                                    @click="fixToMax(item)"
                                                 >
                                                     Ubah jumlah jadi {{ maxQuantity(item) }}
                                                 </button>
@@ -323,26 +443,40 @@ onMounted(() => {
                                                     <button
                                                         type="button"
                                                         aria-label="Kurangi jumlah"
-                                                        :disabled="isBusy(item.id) || item.quantity <= 1"
+                                                        :disabled="qtyOf(item) <= 1"
                                                         class="w-10 h-10 flex items-center justify-center text-gray-700 hover:bg-gray-100 rounded-l-lg disabled:opacity-40 disabled:cursor-not-allowed"
-                                                        @click="updateQuantityHandler(item, item.quantity - 1)"
+                                                        @click="stepQuantity(item, -1)"
                                                     >
                                                         <Minus class="w-4 h-4" />
                                                     </button>
-                                                    <span class="w-10 text-center text-sm font-semibold text-gray-900" aria-live="polite">{{ item.quantity }}</span>
+                                                    <input
+                                                        type="text"
+                                                        inputmode="numeric"
+                                                        pattern="[0-9]*"
+                                                        enterkeyhint="done"
+                                                        autocomplete="off"
+                                                        :value="qtyOf(item)"
+                                                        :aria-label="`Jumlah ${item.product.name}, maksimal ${maxQuantity(item)}`"
+                                                        class="w-12 h-10 border-x border-gray-300 text-center text-base font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-red-500"
+                                                        @focus="($event.target as HTMLInputElement).select()"
+                                                        @input="onQtyInput(item, $event)"
+                                                        @change="onQtyCommit(item, $event)"
+                                                        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+                                                    />
                                                     <button
                                                         type="button"
                                                         aria-label="Tambah jumlah"
-                                                        :disabled="isBusy(item.id) || item.quantity >= maxQuantity(item)"
+                                                        :disabled="qtyOf(item) >= maxQuantity(item)"
                                                         class="w-10 h-10 flex items-center justify-center text-gray-700 hover:bg-gray-100 rounded-r-lg disabled:opacity-40 disabled:cursor-not-allowed"
-                                                        @click="updateQuantityHandler(item, item.quantity + 1)"
+                                                        @click="stepQuantity(item, 1)"
                                                     >
                                                         <Plus class="w-4 h-4" />
                                                     </button>
                                                 </div>
-                                                <span class="text-sm lg:text-base font-bold text-gray-900">{{ formatPrice(item.product.price * item.quantity) }}</span>
+                                                <span class="text-sm lg:text-base font-bold text-gray-900">{{ formatPrice(item.product.price * qtyOf(item)) }}</span>
                                             </div>
                                             <p v-else class="mt-2 text-xs text-gray-500">Tidak ikut checkout. Hapus dari keranjang atau tunggu produk tersedia lagi.</p>
+                                            <p v-if="qtyNotice[item.id]" class="mt-1 text-xs font-semibold text-amber-700" role="status">{{ qtyNotice[item.id] }}</p>
                                         </div>
                                     </div>
                                 </li>
@@ -359,6 +493,10 @@ onMounted(() => {
                                     <span class="text-gray-600">Subtotal ({{ selectedQuantity }} barang)</span>
                                     <span class="font-semibold text-gray-900">{{ formatPrice(cartSubtotal) }}</span>
                                 </div>
+                                <div v-if="cartSavings > 0" class="flex justify-between">
+                                    <span class="text-gray-600">Anda hemat (sudah dipotong)</span>
+                                    <span class="font-semibold text-green-700">{{ formatPrice(cartSavings) }}</span>
+                                </div>
                                 <div class="flex justify-between">
                                     <span class="text-gray-600">Ongkos kirim</span>
                                     <span class="text-gray-600">Dihitung saat checkout</span>
@@ -366,17 +504,17 @@ onMounted(() => {
                             </div>
                             <div class="flex justify-between items-baseline border-t border-gray-100 mt-4 pt-4">
                                 <span class="font-semibold text-gray-900">Total</span>
-                                <span class="text-xl font-bold text-red-600">{{ formatPrice(cartSubtotal) }}</span>
+                                <span class="text-xl font-bold text-red-600 transition-opacity" :class="{ 'opacity-50': isSyncing }">{{ formatPrice(cartSubtotal) }}</span>
                             </div>
                             <p class="text-xs text-gray-500 mt-1">Belum termasuk ongkos kirim.</p>
 
                             <button
                                 type="button"
-                                :disabled="selectedCartItems.length === 0"
+                                :disabled="selectedCartItems.length === 0 || isSyncing"
                                 class="mt-4 w-full h-12 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
                                 @click="proceedToCheckout"
                             >
-                                Checkout ({{ selectedQuantity }})
+                                {{ isSyncing ? 'Menyimpan jumlah...' : `Checkout (${selectedQuantity})` }}
                             </button>
                             <Link href="/products" class="mt-3 block text-center text-sm text-gray-600 hover:text-gray-900">Lanjutkan Belanja</Link>
 
@@ -388,23 +526,34 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- Bilah checkout (HP), menempel di atas menu bawah -->
+            <!-- Bilah checkout (HP): satu baris, menempel di atas menu bawah -->
             <div
                 v-if="!isEmpty"
-                class="lg:hidden fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 max-w-md mx-auto bg-white border-t border-gray-200 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
+                class="lg:hidden fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 max-w-md mx-auto bg-white border-t border-gray-200 pl-2 pr-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
             >
-                <div class="flex items-center gap-3">
-                    <div class="flex-1 min-w-0">
-                        <p class="text-xs text-gray-600">Total ({{ selectedQuantity }} barang) · belum termasuk ongkir</p>
-                        <p class="text-lg font-bold text-red-600">{{ formatPrice(cartSubtotal) }}</p>
+                <div class="flex items-center gap-2">
+                    <label class="flex items-center gap-2 min-h-11 px-2 cursor-pointer flex-shrink-0">
+                        <input
+                            type="checkbox"
+                            :checked="allSelected"
+                            :disabled="availableItems.length === 0"
+                            class="w-5 h-5 text-red-600 rounded border-gray-300 focus:ring-red-500"
+                            @change="toggleSelectAll"
+                        />
+                        <span class="text-sm text-gray-700">Semua</span>
+                    </label>
+                    <div class="flex-1 min-w-0 text-right" aria-live="polite">
+                        <p class="text-[11px] leading-tight text-gray-500">Total, belum ongkir</p>
+                        <p class="text-base font-bold leading-tight text-red-600 transition-opacity" :class="{ 'opacity-50': isSyncing }">{{ formatPrice(cartSubtotal) }}</p>
+                        <p v-if="cartSavings > 0" class="text-[11px] leading-tight font-semibold text-green-700">Hemat {{ formatPrice(cartSavings) }}</p>
                     </div>
                     <button
                         type="button"
-                        :disabled="selectedCartItems.length === 0"
-                        class="h-12 px-6 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
+                        :disabled="selectedCartItems.length === 0 || isSyncing"
+                        class="h-11 px-4 rounded-xl bg-red-600 text-white text-sm font-semibold whitespace-nowrap hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
                         @click="proceedToCheckout"
                     >
-                        Checkout
+                        Checkout ({{ selectedQuantity }})
                     </button>
                 </div>
             </div>
