@@ -6,6 +6,9 @@ return [
 
     'location' => 'Makassar',
 
+    // Zona waktu untuk menampilkan tanggal ke pembeli (aplikasi menyimpan UTC)
+    'timezone' => env('STORE_TIMEZONE', 'Asia/Makassar'),
+
     // Info penjual di halaman produk. Jangan isi rating/waktu respons tetap:
     // angka yang tidak berasal dari data nyata menyesatkan pembeli.
     'seller' => [

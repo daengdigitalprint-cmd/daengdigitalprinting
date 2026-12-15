@@ -438,6 +438,24 @@ class OrderController extends Controller
                 $orderNumber = 'TKK-' . date('Y') . '-' . strtoupper(Str::random(8));
             } while (Order::where('order_number', $orderNumber)->exists());
 
+            // Rekening tujuan transfer: hanya rekening toko yang aktif, dicari
+            // berdasarkan ID. Data rekening dari browser tidak dipercaya
+            // (sebelumnya bisa diisi rekening palsu dan tampil ke pembeli/admin).
+            $bankAccount = null;
+            if ($validated['payment_method'] === 'bank_transfer') {
+                $bankAccountId = data_get($request->input('bankAccount'), 'id') ?? data_get($request->input('bank_account'), 'id');
+                $account = $bankAccountId ? BankAccount::active()->find($bankAccountId) : null;
+                if (!$account) {
+                    return $this->orderError($request, 'Pilih rekening tujuan transfer.', 422);
+                }
+                $bankAccount = [
+                    'id' => $account->id,
+                    'bank_name' => $account->bank_name,
+                    'account_number' => $account->account_number,
+                    'account_name' => $account->account_name,
+                ];
+            }
+
             // Prepare order data with defaults
             $midtransPaymentType = $request->midtrans_payment_type ?? $request->input('midtrans_payment_type');
 
@@ -452,7 +470,7 @@ class OrderController extends Controller
                 'total' => $total,
                 'shipping_address' => $validated['shipping_address'],
                 'payment_method' => $validated['payment_method'],
-                'bank_account' => $request->bankAccount ?? $request->input('bank_account'),
+                'bank_account' => $bankAccount,
                 'voucher_data' => $voucherData,
                 'shipping_method' => $shippingMethod,
                 'midtrans_payment_type' => $midtransPaymentType,
@@ -547,41 +565,84 @@ class OrderController extends Controller
     public function confirmation($order)
     {
         // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
-        $query = Order::with(['items.product'])->where('id', $order)->accessibleBy(request());
-
-        $orderModel = $query->first();
+        $orderModel = Order::with(['items.product'])->where('id', $order)->accessibleBy(request())->first();
 
         if (!$orderModel) {
             abort(404, 'Pesanan tidak ditemukan');
+        }
+
+        $items = $orderModel->items->map(function ($item) {
+            $product = $item->product;
+            return [
+                'id' => $item->id,
+                'product' => [
+                    'name' => $product->name ?? 'Produk tidak tersedia',
+                    'slug' => $product->slug ?? null,
+                    'price' => (int) $item->price,
+                    'image' => $product?->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
+                ],
+                'quantity' => (int) $item->quantity,
+            ];
+        })->values();
+
+        $subtotal = $items->sum(fn ($item) => $item['product']['price'] * $item['quantity']);
+        $shippingCost = (int) data_get($orderModel->shipping_method, 'price', 0);
+        $discount = (int) data_get($orderModel->voucher_data, 'discount', 0);
+
+        // Sudah dibayar: dibayar via Midtrans (paid_at) atau sudah diproses admin
+        $isPaid = (bool) $orderModel->paid_at
+            || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
+
+        $timezone = config('store.timezone', 'Asia/Makassar');
+        $createdAt = $orderModel->created_at->copy()->setTimezone($timezone)->locale('id');
+
+        $whatsappNumber = preg_replace('/\D+/', '', (string) config('store.contact.whatsapp'));
+        if (str_starts_with($whatsappNumber, '0')) {
+            $whatsappNumber = '62' . substr($whatsappNumber, 1);
         }
 
         $orderDetails = [
             'id' => $orderModel->id,
             'order_number' => $orderModel->order_number,
             'status' => $orderModel->status,
-            'total' => $orderModel->total,
-            'created_at' => $orderModel->created_at->format('Y-m-d H:i:s'),
-            'items' => $orderModel->items->map(function ($item) {
-                return [
-                    'id' => $item->id,
-                    'product' => [
-                        'name' => $item->product->name,
-                        'price' => $item->price,
-                        'image' => $item->product->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg'
-                    ],
-                    'quantity' => $item->quantity
-                ];
-            }),
+            'is_paid' => $isPaid,
+            'subtotal' => $subtotal,
+            'shipping_cost' => $shippingCost,
+            'discount' => $discount,
+            'total' => (int) $orderModel->total,
+            'created_at' => $orderModel->created_at->toIso8601String(),
+            'created_at_label' => $createdAt->translatedFormat('j F Y, H.i') . ' ' . $this->timezoneLabel($timezone),
+            'items' => $items,
             'shipping_address' => $orderModel->shipping_address ?? [],
             'payment_method' => $orderModel->payment_method,
-            'bank_account' => $orderModel->bank_account,
+            'midtrans_payment_type' => $orderModel->midtrans_payment_type,
+            'bank_account' => $orderModel->payment_method === 'bank_transfer' ? $orderModel->bank_account : null,
             'shipping_method' => $orderModel->shipping_method,
-            'voucher_data' => $orderModel->voucher_data
+            'voucher_data' => $orderModel->voucher_data,
         ];
 
         return Inertia::render('Orders/Confirmation', [
-            'order' => $orderDetails
+            'order' => $orderDetails,
+            'isGuest' => !Auth::check(),
+            'whatsappNumber' => $whatsappNumber ?: null,
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Konfirmasi Pesanan - ' . config('app.name'),
+                'description' => 'Konfirmasi pesanan Anda di ' . config('app.name') . '.',
+                'url' => route('orders.confirmation', ['order' => $orderModel->id]),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
+    }
+
+    private function timezoneLabel(string $timezone): string
+    {
+        return match ($timezone) {
+            'Asia/Jakarta', 'Asia/Pontianak' => 'WIB',
+            'Asia/Makassar' => 'WITA',
+            'Asia/Jayapura' => 'WIT',
+            default => $timezone,
+        };
     }
 
     public function show($order)
