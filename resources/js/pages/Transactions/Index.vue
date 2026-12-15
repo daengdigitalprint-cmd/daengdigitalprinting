@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
-import { ArrowLeft, Receipt, CheckCircle2, Clock, XCircle, ChevronRight, ChevronLeft, CreditCard } from 'lucide-vue-next';
+import { ArrowLeft, Receipt, CheckCircle2, Clock, XCircle, AlertTriangle, ChevronRight, ChevronLeft, CreditCard } from 'lucide-vue-next';
 
 interface Transaction {
     id: number;
     order_number: string;
     total: number;
-    payment_status: 'lunas' | 'menunggu' | 'batal';
+    payment_status: 'lunas' | 'menunggu' | 'kedaluwarsa' | 'batal';
     order_cancelled: boolean;
     payment_name: string;
     payment_logo_key: string | null;
     created_at_label: string | null;
     paid_at_label: string | null;
     deadline_label: string | null;
-    deadline_passed: boolean;
     item_summary: string | null;
 }
 
@@ -54,6 +53,7 @@ const formatPrice = (price: number) =>
 const statusInfo = {
     lunas: { label: 'Lunas', icon: CheckCircle2, cls: 'bg-green-50 text-green-700 border-green-200' },
     menunggu: { label: 'Belum Dibayar', icon: Clock, cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+    kedaluwarsa: { label: 'Kedaluwarsa', icon: AlertTriangle, cls: 'bg-red-50 text-red-700 border-red-200' },
     batal: { label: 'Batal', icon: XCircle, cls: 'bg-gray-100 text-gray-600 border-gray-200' },
 } as const;
 
@@ -73,7 +73,7 @@ const emptyText = {
     semua: 'Belum ada transaksi.',
     lunas: 'Belum ada pembayaran yang lunas.',
     menunggu: 'Tidak ada tagihan yang menunggu pembayaran.',
-    batal: 'Tidak ada transaksi yang dibatalkan.',
+    batal: 'Tidak ada transaksi yang batal atau kedaluwarsa.',
 } as const;
 </script>
 
@@ -99,6 +99,7 @@ const emptyText = {
                     <div>
                         <p class="text-sm text-gray-500">Total yang sudah dibayar</p>
                         <p class="text-xl font-black text-gray-900">{{ formatPrice(props.totalPaid) }}</p>
+                        <p class="text-xs text-gray-500">Tidak termasuk pesanan yang dibatalkan</p>
                     </div>
                     <div class="text-right text-sm text-gray-600">
                         <p>{{ props.counts.lunas }} lunas</p>
@@ -157,15 +158,14 @@ const emptyText = {
 
                             <p v-if="trx.payment_status === 'lunas' && trx.paid_at_label" class="mt-2 text-sm text-green-700">Dibayar {{ trx.paid_at_label }}</p>
                             <p v-if="trx.order_cancelled" class="mt-1 text-sm text-red-700">Pesanan dibatalkan. Hubungi kami untuk pengembalian dana.</p>
+                            <p v-if="trx.payment_status === 'kedaluwarsa'" class="mt-2 text-sm text-red-700">
+                                Batas bayar berakhir {{ trx.deadline_label }}. Jangan dibayar; pesanan akan dibatalkan otomatis.
+                            </p>
                         </Link>
 
                         <div v-if="trx.payment_status === 'menunggu'" class="px-4 py-3 bg-amber-50 border-t border-amber-100 flex items-center justify-between gap-3">
-                            <p class="text-sm text-amber-900">
-                                <template v-if="trx.deadline_passed">Batas bayar sudah lewat, pesanan akan dibatalkan otomatis.</template>
-                                <template v-else>Bayar sebelum {{ trx.deadline_label }}</template>
-                            </p>
+                            <p class="text-sm text-amber-900">Bayar sebelum {{ trx.deadline_label }}</p>
                             <Link
-                                v-if="!trx.deadline_passed"
                                 :href="`/orders/${trx.id}`"
                                 class="flex-shrink-0 inline-flex items-center px-4 h-10 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700"
                             >
@@ -182,7 +182,7 @@ const emptyText = {
                         :href="props.transactions.prev_page_url"
                         class="inline-flex items-center gap-1 px-4 h-10 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50"
                     >
-                        <ChevronLeft class="w-4 h-4" /> Sebelumnya
+                        <ChevronLeft class="w-4 h-4" aria-hidden="true" /> Sebelumnya
                     </Link>
                     <span v-else></span>
                     <span class="text-sm text-gray-500">Halaman {{ props.transactions.current_page }} dari {{ props.transactions.last_page }}</span>
@@ -191,7 +191,7 @@ const emptyText = {
                         :href="props.transactions.next_page_url"
                         class="inline-flex items-center gap-1 px-4 h-10 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50"
                     >
-                        Berikutnya <ChevronRight class="w-4 h-4" />
+                        Berikutnya <ChevronRight class="w-4 h-4" aria-hidden="true" />
                     </Link>
                     <span v-else></span>
                 </nav>

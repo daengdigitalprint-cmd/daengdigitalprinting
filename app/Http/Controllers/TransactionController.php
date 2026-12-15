@@ -39,7 +39,8 @@ class TransactionController extends Controller
             'menunggu' => $this->applyFilter($base(), 'menunggu')->count(),
             'batal' => $this->applyFilter($base(), 'batal')->count(),
         ];
-        $totalPaid = (int) $this->applyFilter($base(), 'lunas')->sum('total');
+        // Pesanan yang dibatalkan setelah dibayar (refund) tidak dihitung
+        $totalPaid = (int) $this->applyFilter($base(), 'lunas')->where('status', '!=', 'cancelled')->sum('total');
 
         $transactions = $this->applyFilter($base(), $filter)
             ->with('items.product:id,name')
@@ -68,28 +69,41 @@ class TransactionController extends Controller
     {
         return match ($filter) {
             'lunas' => $query->where(fn ($q) => $q->whereNotNull('paid_at')->orWhereIn('status', self::PAID_STATUSES)),
-            'menunggu' => $query->where('status', 'pending')->whereNull('paid_at'),
-            'batal' => $query->where('status', 'cancelled')->whereNull('paid_at'),
+            // Hanya tagihan yang masih bisa dibayar (belum lewat batas bayar)
+            'menunggu' => $query->where('status', 'pending')->whereNull('paid_at')
+                ->whereNot(fn ($q) => $this->pastDeadline($q)),
+            // Dibatalkan, atau lewat batas bayar tetapi belum dibatalkan penjadwal
+            'batal' => $query->whereNull('paid_at')->where(fn ($q) => $q->where('status', 'cancelled')
+                ->orWhere(fn ($pending) => $this->pastDeadline($pending->where('status', 'pending')))),
             default => $query,
         };
+    }
+
+    /** Sama dengan Order::paymentDeadline() / orders:expire-unpaid, dalam SQL. */
+    private function pastDeadline($query)
+    {
+        $midtrans = now()->subHours((int) config('store.unpaid_order_hours.midtrans', 48));
+        $transfer = now()->subHours((int) config('store.unpaid_order_hours.bank_transfer', 24));
+
+        return $query->where(fn ($q) => $q
+            ->where(fn ($m) => $m->where('payment_method', 'midtrans')->where('created_at', '<', $midtrans))
+            ->orWhere(fn ($t) => $t->where('payment_method', '!=', 'midtrans')->where('created_at', '<', $transfer)));
     }
 
     private function formatTransaction(Order $order): array
     {
         $isPaid = (bool) $order->paid_at || in_array($order->status, self::PAID_STATUSES, true);
-        $paymentStatus = $isPaid ? 'lunas' : ($order->status === 'cancelled' ? 'batal' : 'menunggu');
 
         // Batas bayar mengikuti pembatalan otomatis (orders:expire-unpaid)
-        $deadline = null;
-        if ($paymentStatus === 'menunggu' && $order->created_at) {
-            $hours = (int) config('store.unpaid_order_hours.' . ($order->payment_method === 'midtrans' ? 'midtrans' : 'bank_transfer'), 24);
-            $deadline = $order->created_at->copy()->addHours($hours);
-        }
+        $deadline = $order->paymentDeadline();
+        $paymentStatus = match (true) {
+            $isPaid => 'lunas',
+            $order->status === 'cancelled' => 'batal',
+            $deadline && $deadline->isPast() => 'kedaluwarsa',
+            default => 'menunggu',
+        };
 
-        $midtransType = $order->midtrans_payment_type ?: data_get($order->midtrans_response, 'payment_type');
-        if ($midtransType === 'bank_transfer' && data_get($order->midtrans_response, 'va_numbers.0.bank')) {
-            $midtransType = data_get($order->midtrans_response, 'va_numbers.0.bank') . '_va';
-        }
+        $midtransType = $this->midtransDisplayType($order);
 
         $items = $order->items;
         $firstName = $items->first()?->product?->name ?? ($items->isNotEmpty() ? 'Produk tidak tersedia' : null);
@@ -108,7 +122,6 @@ class TransactionController extends Controller
             'created_at_label' => $this->localDateLabel($order->created_at),
             'paid_at_label' => $this->localDateLabel($order->paid_at),
             'deadline_label' => $this->localDateLabel($deadline),
-            'deadline_passed' => $deadline ? $deadline->isPast() : false,
             'item_summary' => $firstName
                 ? $firstName . ($items->count() > 1 ? ' +' . ($items->count() - 1) . ' produk lain' : '')
                 : null,
