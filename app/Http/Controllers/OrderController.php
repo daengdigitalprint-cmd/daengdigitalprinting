@@ -115,147 +115,165 @@ class OrderController extends Controller
 
     public function checkout(Request $request)
     {
-        // Get selected items from request (from query parameters for GET, from body for POST)
-        $selectedItemIds = $request->isMethod('post') ? $request->input('items', []) : $request->query('items', []);
-        
-        // Check for direct digital product purchase
+        // Beli langsung (produk digital) dari halaman produk
         $products = $request->input('products', []);
-        
-        // Handle direct digital product purchase
-        if (!empty($products)) {
-            $checkoutItems = [];
-            foreach ($products as $productData) {
-                $product = \App\Models\Product::find($productData['id']);
-                if ($product) {
-                    $checkoutItems[] = [
-                        'id' => 'direct_' . $product->id,
-                        'quantity' => $productData['quantity'] ?? 1,
-                        'is_digital' => $productData['is_digital'] ?? $product->is_digital,
-                        'product' => [
-                            'id' => $product->id,
-                            'name' => $product->name,
-                            'price' => $product->price,
-                            'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
-                            'stock' => $product->stock,
-                            'is_digital' => $product->is_digital,
-                            'digital_file_name' => $product->digital_file_name,
-                            'digital_file_size' => $product->digital_file_size,
-                        ]
-                    ];
-                }
-            }
-            
+        if (is_array($products) && !empty($products)) {
+            $requested = collect($products)
+                ->filter(fn ($p) => is_array($p) && isset($p['id']))
+                ->map(fn ($p) => ['id' => 'direct_' . (int) $p['id'], 'product_id' => (int) $p['id'], 'quantity' => (int) ($p['quantity'] ?? 1)])
+                ->values()->all();
+            ['items' => $checkoutItems, 'notices' => $notices] = $this->resolveCheckoutItems($request, $requested);
+
             if (!empty($checkoutItems)) {
                 return $this->renderCheckout('Checkout/Index', [
                     'checkoutItems' => $checkoutItems,
+                    'itemNotices' => $notices,
                     ...$this->getCheckoutSharedData(),
                 ]);
             }
+
+            return redirect()->back()->with('error', $notices[0] ?? 'Produk tidak tersedia');
         }
-        
-        // For GET requests without items (like returning from voucher page), 
-        // don't redirect to cart - let frontend handle it
-        if (empty($selectedItemIds) && $request->isMethod('get')) {
+
+        $selectedItemIds = (array) ($request->isMethod('post') ? $request->input('items', []) : $request->query('items', []));
+
+        // Tanpa ID (mis. kembali dari halaman voucher): halaman memuat pilihan
+        // dari browser lalu meminta data terbaru lewat checkout.items
+        if (empty($selectedItemIds)) {
+            if ($request->isMethod('post')) {
+                return redirect()->route('cart.index')->with('error', 'Pilih item untuk checkout');
+            }
+
             return $this->renderCheckout('Checkout/Index', [
                 'checkoutItems' => [],
                 ...$this->getCheckoutSharedData(),
             ]);
         }
-        
-        // If no items selected for POST request, redirect back to cart
-        if (empty($selectedItemIds) && $request->isMethod('post')) {
-            return redirect()->route('cart.index')->with('error', 'Pilih item untuk checkout');
-        }
-        
-        // Filter checkout items based on selected IDs
-        $checkoutItems = [];
-        
-        // Try to get cart data from request body first
-        $cartData = $request->input('cartData', []);
-        
-        if (!empty($cartData)) {
-            // Use actual cart data from frontend
-            foreach ($cartData as $item) {
-                if (in_array($item['id'], $selectedItemIds)) {
-                    $checkoutItems[] = [
-                        'id' => $item['id'],
-                        'quantity' => $item['quantity'],
-                        'product' => [
-                            'id' => $item['product']['id'],
-                            'name' => $item['product']['name'],
-                            'price' => $item['product']['price'],
-                            'image' => $item['product']['image'],
-                            'stock' => $item['product']['stock'],
-                            'is_digital' => $item['product']['is_digital'] ?? false,
-                            'digital_file_name' => $item['product']['digital_file_name'] ?? null,
-                            'digital_file_size' => $item['product']['digital_file_size'] ?? null,
-                        ]
-                    ];
-                }
-            }
-        } else {
-            // If no cart data in request, try to fetch from database for authenticated users
-            if (Auth::check()) {
-                $cartItems = \App\Models\Cart::with('product')
-                    ->where('user_id', Auth::id())
-                    ->whereIn('id', $selectedItemIds)
-                    ->get();
-                
-                foreach ($cartItems as $item) {
-                    $checkoutItems[] = [
-                        'id' => $item->id,
-                        'quantity' => $item->quantity,
-                        'product' => [
-                            'id' => $item->product->id,
-                            'name' => $item->product->name,
-                            'price' => $item->product->price,
-                            'image' => $item->product->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg',
-                            'stock' => $item->product->stock,
-                            'is_digital' => $item->product->is_digital,
-                            'digital_file_name' => $item->product->digital_file_name,
-                            'digital_file_size' => $item->product->digital_file_size,
-                        ]
-                    ];
-                }
-            } else {
-                $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
-                if ($sessionId) {
-                    $cartItems = \App\Models\Cart::with('product')
-                        ->forSession($sessionId)
-                        ->whereIn('id', $selectedItemIds)
-                        ->get();
 
-                    foreach ($cartItems as $item) {
-                        if ($item->product) {
-                            $checkoutItems[] = [
-                                'id' => $item->id,
-                                'quantity' => $item->quantity,
-                                'product' => [
-                                    'id' => $item->product->id,
-                                    'name' => $item->product->name,
-                                    'price' => $item->product->price,
-                                    'image' => $item->product->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg',
-                                    'stock' => $item->product->stock,
-                                    'is_digital' => $item->product->is_digital,
-                                    'digital_file_name' => $item->product->digital_file_name,
-                                    'digital_file_size' => $item->product->digital_file_size,
-                                ]
-                            ];
-                        }
-                    }
-                }
-            }
-        }
+        // Selalu dari database (harga, stok, berat terbaru). Data keranjang
+        // kiriman browser tidak lagi dipakai.
+        $requested = collect($selectedItemIds)->map(fn ($id) => ['id' => $id])->all();
+        ['items' => $checkoutItems, 'notices' => $notices] = $this->resolveCheckoutItems($request, $requested);
 
-        // If no valid items found, redirect back with error
         if (empty($checkoutItems)) {
-            return redirect()->route('cart.index')->with('error', 'Tidak ada item valid untuk checkout');
+            return redirect()->route('cart.index')->with('error', $notices[0] ?? 'Tidak ada item valid untuk checkout');
         }
 
         return $this->renderCheckout('Checkout/Index', [
             'checkoutItems' => $checkoutItems,
+            'itemNotices' => $notices,
             ...$this->getCheckoutSharedData(),
         ]);
+    }
+
+    /**
+     * Data terbaru untuk item yang dipilih pembeli (JSON). Halaman checkout
+     * memanggil ini saat item berasal dari penyimpanan browser, supaya harga,
+     * stok, dan berat yang tampil sama dengan yang dihitung saat pesanan dibuat.
+     */
+    public function checkoutItems(Request $request)
+    {
+        $request->validate([
+            'items' => 'required|array|min:1|max:100',
+            'items.*.id' => 'required',
+            'items.*.product_id' => 'nullable|integer',
+            'items.*.quantity' => 'nullable|integer|min:1|max:10000',
+        ]);
+
+        return response()->json($this->resolveCheckoutItems($request, $request->input('items')));
+    }
+
+    /**
+     * Ubah pilihan pembeli menjadi item checkout dari database.
+     * - ID angka: baris keranjang milik pembeli ini (akun atau sesi tamu).
+     * - "direct_{id}": beli langsung, jumlah dari permintaan.
+     * Produk nonaktif / stok habis dikeluarkan; jumlah di atas stok disesuaikan.
+     *
+     * @return array{items: array<int, array>, notices: array<int, string>}
+     */
+    private function resolveCheckoutItems(Request $request, array $requested): array
+    {
+        $cartIds = [];
+        $direct = [];
+        foreach ($requested as $entry) {
+            $id = is_array($entry) ? ($entry['id'] ?? null) : $entry;
+            if (is_numeric($id)) {
+                $cartIds[] = (int) $id;
+            } elseif (is_string($id) && preg_match('/^direct_(\d+)$/', $id, $m)) {
+                $direct[(int) $m[1]] = max(1, min(10000, (int) ($entry['quantity'] ?? 1)));
+            }
+        }
+
+        $rows = [];
+        if ($cartIds) {
+            $query = Cart::with('product')->whereIn('id', $cartIds);
+            if (Auth::check()) {
+                $query->where('user_id', Auth::id());
+            } else {
+                $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
+                $sessionId ? $query->forSession($sessionId) : $query->whereRaw('1 = 0');
+            }
+            foreach ($query->get() as $cart) {
+                $rows[] = ['id' => $cart->id, 'product' => $cart->product, 'quantity' => (int) $cart->quantity];
+            }
+        }
+        if ($direct) {
+            $products = Product::whereIn('id', array_keys($direct))->get()->keyBy('id');
+            foreach ($direct as $productId => $quantity) {
+                $rows[] = ['id' => 'direct_' . $productId, 'product' => $products->get($productId), 'quantity' => $quantity];
+            }
+        }
+
+        $items = [];
+        $notices = [];
+        foreach ($rows as $row) {
+            $product = $row['product'];
+            if (!$product) {
+                continue;
+            }
+            if (!$product->is_active) {
+                $notices[] = "{$product->name} sedang tidak tersedia dan dikeluarkan dari pesanan.";
+                continue;
+            }
+            $quantity = $row['quantity'];
+            if (!$product->is_digital) {
+                $stock = (int) $product->stock;
+                if ($stock < 1) {
+                    $notices[] = "Stok {$product->name} habis dan dikeluarkan dari pesanan.";
+                    continue;
+                }
+                if ($quantity > $stock) {
+                    $notices[] = "Jumlah {$product->name} disesuaikan dengan stok tersedia ({$stock}).";
+                    $quantity = $stock;
+                }
+            }
+
+            $items[] = [
+                'id' => $row['id'],
+                'quantity' => $quantity,
+                'product' => [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'slug' => $product->slug,
+                    'price' => (int) $product->price,
+                    'original_price' => $product->original_price && $product->original_price > $product->price ? (int) $product->original_price : null,
+                    'image' => $product->image_url,
+                    'image_url' => $product->image_url,
+                    'stock' => $product->is_digital ? null : (int) $product->stock,
+                    'weight' => $product->weight,
+                    'is_digital' => (bool) $product->is_digital,
+                    'digital_file_name' => $product->digital_file_name,
+                    'digital_file_size' => $product->digital_file_size,
+                ],
+            ];
+        }
+
+        // Tidak ada satu pun yang cocok (mis. sudah dipesan di tab lain)
+        if (empty($items) && empty($notices) && !empty($requested)) {
+            $notices[] = 'Produk yang dipilih sudah tidak ada di keranjang.';
+        }
+
+        return ['items' => $items, 'notices' => $notices];
     }
 
     public function vouchers(Request $request)
@@ -355,8 +373,20 @@ class OrderController extends Controller
             'checkoutItems' => 'required|array|min:1',
             'checkoutItems.*.product.id' => 'required|integer|exists:products,id',
             'checkoutItems.*.quantity' => 'required|integer|min:1|max:10000',
+            // Hanya kolom alamat yang dikenal; panjang dibatasi
             'shipping_address' => 'required|array',
-            'payment_method' => 'required|string',
+            'shipping_address.name' => 'required|string|max:100',
+            'shipping_address.phone' => ['required', 'string', 'regex:/^\+?[0-9][0-9 \-]{7,18}$/'],
+            'shipping_address.email' => 'nullable|email|max:255',
+            'shipping_address.address' => 'required|string|max:500',
+            'shipping_address.province' => 'nullable|string|max:100',
+            'shipping_address.city' => 'nullable|string|max:100',
+            'shipping_address.district' => 'nullable|string|max:100',
+            'shipping_address.subdistrict' => 'nullable|string|max:100',
+            'shipping_address.postal_code' => 'nullable|string|max:10',
+            'shipping_address.notes' => 'nullable|string|max:500',
+            'payment_method' => 'required|string|in:bank_transfer,midtrans',
+            'midtrans_payment_type' => 'nullable|string|in:qris,bca_va,bni_va,bri_va,echannel,permata_va,gopay,shopeepay',
             // Total dari klien hanya dipakai untuk logging; total final dihitung server.
             'total' => 'nullable|numeric',
             'shipping_method' => 'nullable|array',
@@ -369,10 +399,22 @@ class OrderController extends Controller
         if ($isGuest) {
             $validatorRules['guest_name'] = 'required|string|max:255';
             $validatorRules['guest_email'] = 'required|email|max:255';
-            $validatorRules['guest_phone'] = 'required|string|max:20';
+            $validatorRules['guest_phone'] = ['required', 'string', 'regex:/^\+?[0-9][0-9 \-]{7,18}$/'];
         }
 
-        $validator = \Validator::make($request->all(), $validatorRules);
+        $validator = \Validator::make($request->all(), $validatorRules, [
+            'shipping_address.phone.regex' => 'Nomor telepon tidak valid.',
+            'guest_phone.regex' => 'Nomor telepon tidak valid.',
+            'payment_method.in' => 'Metode pembayaran tidak dikenal.',
+        ], [
+            'shipping_address.name' => 'nama penerima',
+            'shipping_address.phone' => 'nomor telepon',
+            'shipping_address.email' => 'email',
+            'shipping_address.address' => 'alamat',
+            'guest_name' => 'nama',
+            'guest_email' => 'email',
+            'guest_phone' => 'nomor telepon',
+        ]);
 
         if ($validator->fails()) {
             \Log::warning('Order validation failed', ['errors' => $validator->errors()->toArray()]);
@@ -498,7 +540,7 @@ class OrderController extends Controller
             }
 
             // Prepare order data with defaults
-            $midtransPaymentType = $request->midtrans_payment_type ?? $request->input('midtrans_payment_type');
+            $midtransPaymentType = $validated['payment_method'] === 'midtrans' ? ($validated['midtrans_payment_type'] ?? null) : null;
 
             $orderData = [
                 'user_id' => Auth::check() ? Auth::id() : null,
@@ -509,13 +551,17 @@ class OrderController extends Controller
                 'order_number' => $orderNumber,
                 'status' => 'pending',
                 'total' => $total,
-                'shipping_address' => $validated['shipping_address'],
+                // Hanya kolom yang divalidasi (kolom tambahan dari browser dibuang)
+                'shipping_address' => collect($validated['shipping_address'])
+                    ->only(['name', 'phone', 'email', 'address', 'province', 'city', 'district', 'subdistrict', 'postal_code', 'notes'])
+                    ->filter(fn ($v) => $v !== null && $v !== '')
+                    ->all(),
                 'payment_method' => $validated['payment_method'],
                 'bank_account' => $bankAccount,
                 'voucher_data' => $voucherData,
                 'shipping_method' => $shippingMethod,
                 'midtrans_payment_type' => $midtransPaymentType,
-                'notes' => $request->shipping_address['notes'] ?? $request->input('notes') ?? null
+                'notes' => ($validated['shipping_address']['notes'] ?? null) ?: null,
             ];
 
             $order = DB::transaction(function () use ($orderData, $orderItems, $promo) {

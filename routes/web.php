@@ -118,6 +118,7 @@ Route::get('/cetak-brosur-murah-makassar', [StaticPageController::class, 'cetakB
 Route::get('/checkout', [OrderController::class, 'checkout'])->name('checkout.index');
 Route::post('/checkout', [OrderController::class, 'checkout'])->name('checkout.index.post');
 Route::post('/checkout/validate-voucher', [OrderController::class, 'validateVoucher'])->name('checkout.validate-voucher');
+Route::post('/checkout/items', [OrderController::class, 'checkoutItems'])->middleware('throttle:60,1')->name('checkout.items');
 
 // Voucher routes (public access)
 Route::get('/checkout/vouchers', [OrderController::class, 'vouchers'])->name('checkout.vouchers');

@@ -152,7 +152,7 @@ const whatsappUrl = computed(() => {
 
 const address = computed(() => props.order.shipping_address || {});
 const regionLine = computed(() =>
-    [[address.value.city, address.value.province].filter(Boolean).join(', '), address.value.postal_code].filter(Boolean).join(' ')
+    [[address.value.subdistrict, address.value.district, address.value.city, address.value.province].filter(Boolean).join(', '), address.value.postal_code].filter(Boolean).join(' ')
 );
 const isDigitalOnly = computed(() => address.value.province === 'Produk Digital');
 </script>

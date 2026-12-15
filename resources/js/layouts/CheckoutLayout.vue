@@ -170,12 +170,10 @@ onMounted(() => {
         <div class="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50">
             <div class="flex items-center justify-around py-1 max-w-md mx-auto">
                 <Link href="/" class="flex flex-col items-center space-y-0.5 py-1">
-                    <div class="w-5 h-5 bg-red-600 rounded-full flex items-center justify-center">
-                        <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
-                        </svg>
-                    </div>
-                    <span class="text-xs text-red-600 font-medium">Home</span>
+                    <svg class="w-5 h-5 text-gray-400" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                    </svg>
+                    <span class="text-xs text-gray-500">Home</span>
                 </Link>
 
                 <Link href="/promo" class="flex flex-col items-center space-y-0.5 py-1">
@@ -190,14 +188,15 @@ onMounted(() => {
                     <span class="text-xs text-gray-500">Favorit</span>
                 </Link>
 
-                <Link href="/cart" class="flex flex-col items-center space-y-0.5 py-1">
+                <!-- Checkout bagian dari alur keranjang: Keranjang yang disorot -->
+                <Link href="/cart" aria-current="page" class="flex flex-col items-center space-y-0.5 py-1">
                     <div class="relative">
-                        <ShoppingBag class="w-5 h-5 text-gray-400" />
+                        <ShoppingBag class="w-5 h-5 text-red-600" />
                         <span v-if="safeCartCount > 0" class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-3 h-3 flex items-center justify-center">
                             {{ safeCartCount }}
                         </span>
                     </div>
-                    <span class="text-xs text-gray-500">Keranjang</span>
+                    <span class="text-xs text-red-600 font-medium">Keranjang</span>
                 </Link>
 
                 <Link href="/account" class="flex flex-col items-center space-y-0.5 py-1">

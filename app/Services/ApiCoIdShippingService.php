@@ -221,7 +221,10 @@ class ApiCoIdShippingService
                             'cost' => (int) ($item['price'] ?? 0),
                             'price' => (int) ($item['price'] ?? 0),
                             'weight' => $item['weight'] ?? 1,
-                            'etd' => $item['estimation'] ?? 'N/A',
+                            // "1 - 2 days" -> "1 - 2 hari"
+                            'etd' => isset($item['estimation'])
+                                ? trim(preg_replace('/\bdays?\b/i', 'hari', (string) $item['estimation']))
+                                : '',
                             'estimation' => $item['estimation'] ?? null,
                             'note' => '',
                         ];

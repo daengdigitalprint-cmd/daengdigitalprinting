@@ -110,8 +110,11 @@
                                 <p v-if="parsedShippingAddress.address">{{ parsedShippingAddress.address }}</p>
                                 <p v-else-if="typeof order.shipping_address === 'string'">{{ order.shipping_address }}</p>
                                 <p v-else-if="order.shipping_address?.address">{{ order.shipping_address.address }}</p>
+                                <p v-if="parsedShippingAddress.subdistrict || parsedShippingAddress.district">
+                                    {{ [parsedShippingAddress.subdistrict && `Kel. ${parsedShippingAddress.subdistrict}`, parsedShippingAddress.district && `Kec. ${parsedShippingAddress.district}`].filter(Boolean).join(', ') }}
+                                </p>
                                 <p v-if="parsedShippingAddress.province || parsedShippingAddress.city">
-                                    {{ parsedShippingAddress.city }}, {{ parsedShippingAddress.province }}
+                                    {{ [parsedShippingAddress.city, parsedShippingAddress.province].filter(Boolean).join(', ') }}
                                 </p>
                                 <p v-if="parsedShippingAddress.postal_code">
                                     Kode Pos: {{ parsedShippingAddress.postal_code }}
