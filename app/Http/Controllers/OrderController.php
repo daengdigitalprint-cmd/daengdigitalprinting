@@ -246,6 +246,9 @@ class OrderController extends Controller
                     $notices[] = "Jumlah {$product->name} disesuaikan dengan stok tersedia ({$stock}).";
                     $quantity = $stock;
                 }
+            } elseif ($quantity > 1) {
+                // Produk digital cukup dibeli sekali
+                $quantity = 1;
             }
 
             $items[] = [
@@ -445,6 +448,9 @@ class OrderController extends Controller
                 $product = $products->get($productId);
                 if (!$product || !$product->is_active) {
                     return $this->orderError($request, 'Produk tidak tersedia: ' . ($product->name ?? "#{$productId}"), 422);
+                }
+                if ($product->is_digital) {
+                    $quantity = 1; // file yang sama cukup dibeli sekali
                 }
                 $price = (int) $product->price;
                 $subtotal += $price * $quantity;

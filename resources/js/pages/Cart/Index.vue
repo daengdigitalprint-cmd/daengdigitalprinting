@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { ArrowLeft, Plus, Minus, Trash2, ShoppingBag, AlertTriangle, ShieldCheck, Download } from 'lucide-vue-next';
 import { useCart, type CartItem } from '@/composables/useCart';
@@ -62,15 +62,22 @@ const cartSubtotal = computed(() => selectedCartItems.value.reduce((total, item)
 const totalItems = computed(() => cartItems.value.reduce((sum, item) => sum + item.quantity, 0));
 const allSelected = computed(() => availableItems.value.length > 0 && selectedCartItems.value.length === availableItems.value.length);
 
-const maxQuantity = (item: CartItem) => item.max_quantity ?? (item.product.is_digital ? 999 : (item.product.stock ?? 0));
-const productUrl = (item: CartItem) => (item.product.slug ? `/products/${item.product.slug}` : '/products');
+const page = usePage();
+const storeName = computed(() => ((page.props as any).name as string) || 'Toko');
+
+// Produk digital cukup dibeli 1
+const maxQuantity = (item: CartItem) => item.max_quantity ?? (item.product.is_digital ? 1 : (item.product.stock ?? 0));
+const productUrl = (item: CartItem) => {
+    if (!item.product.slug) return '/products';
+    return item.product.is_digital ? `/digital-products/${item.product.slug}` : `/products/${item.product.slug}`;
+};
 const hasDiscount = (item: CartItem) => !!item.product.original_price && item.product.original_price > item.product.price;
 
 const statusText = (item: CartItem) => {
     switch (item.status) {
         case 'inactive': return 'Produk tidak tersedia';
         case 'out_of_stock': return 'Stok habis';
-        case 'exceeds_stock': return `Stok tersisa ${maxQuantity(item)}`;
+        case 'exceeds_stock': return item.product.is_digital ? 'Produk digital cukup dibeli 1' : `Stok tersisa ${maxQuantity(item)}`;
         default: return null;
     }
 };
@@ -90,6 +97,13 @@ const updateQuantityHandler = async (item: CartItem, newQuantity: number) => {
     } finally {
         setBusy(item.id, false);
     }
+};
+
+// Hapus satu produk: konfirmasi dulu agar tidak terhapus karena salah ketuk
+const confirmRemoveItem = async (item: CartItem) => {
+    if (isBusy(item.id)) return;
+    const confirmed = await alertConfirm('Hapus produk?', `${item.product.name} akan dihapus dari keranjang.`, 'Ya, Hapus');
+    if (confirmed.isConfirmed) await removeItem(item.id);
 };
 
 const removeItem = async (itemId: number) => {
@@ -144,11 +158,12 @@ const proceedToCheckout = () => {
     try {
         localStorage.setItem('checkoutItems', JSON.stringify(selectedCartItems.value));
         localStorage.setItem('checkout_items', JSON.stringify(selectedCartItems.value));
-    } catch (error) {
-        console.error('Error saving cart data to localStorage:', error);
+    } catch {
+        // Penyimpanan browser diblokir/penuh: pilihan tetap dikirim lewat alamat di bawah
     }
 
-    router.visit('/checkout');
+    // ID item dikirim ke server, jadi checkout tidak bergantung pada localStorage
+    router.visit('/checkout', { data: { items: selectedCartItems.value.map(item => item.id) } });
 };
 
 onMounted(() => {
@@ -159,7 +174,7 @@ onMounted(() => {
 
 <template>
     <StoreLayout>
-        <Head title="Keranjang Belanja - Daeng Digital Printing">
+        <Head :title="`Keranjang Belanja - ${storeName}`">
             <meta name="robots" content="noindex, nofollow" />
         </Head>
 
@@ -266,7 +281,7 @@ onMounted(() => {
                                                     :aria-label="`Hapus ${item.product.name} dari keranjang`"
                                                     :disabled="isBusy(item.id)"
                                                     class="w-10 h-10 -mt-2 -mr-2 flex items-center justify-center rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
-                                                    @click="removeItem(item.id)"
+                                                    @click="confirmRemoveItem(item)"
                                                 >
                                                     <Trash2 class="w-5 h-5" />
                                                 </button>
@@ -298,6 +313,10 @@ onMounted(() => {
                                                 >
                                                     Ubah jumlah jadi {{ maxQuantity(item) }}
                                                 </button>
+                                            </div>
+                                            <div v-else-if="isAvailable(item) && item.product.is_digital" class="mt-2 flex items-center justify-between gap-2">
+                                                <span class="text-sm text-gray-600">1 file</span>
+                                                <span class="text-sm lg:text-base font-bold text-gray-900">{{ formatPrice(item.product.price) }}</span>
                                             </div>
                                             <div v-else-if="isAvailable(item)" class="mt-2 flex items-center justify-between gap-2">
                                                 <div class="flex items-center rounded-lg border border-gray-300" role="group" :aria-label="`Jumlah ${item.product.name}`">

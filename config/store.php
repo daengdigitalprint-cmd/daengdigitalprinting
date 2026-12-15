@@ -26,7 +26,9 @@ return [
     // Kontak toko untuk pembeli. Kosongkan (null) bila belum ada: kontak
     // kosong atau nomor contoh tidak ditampilkan di halaman mana pun.
     'contact' => [
-        'whatsapp' => env('WHATSAPP_NUMBER'),
+        // Nomor yang sebelumnya tertulis langsung di tombol chat melayang
+        // (StoreLayout.vue) dipakai bila WHATSAPP_NUMBER belum diisi.
+        'whatsapp' => env('WHATSAPP_NUMBER', '6285159205506'),
         'email' => env('STORE_EMAIL', 'support@daengdigitalprinting.com'),
         'phone' => env('STORE_PHONE'),
         'hours' => env('STORE_HOURS', 'Senin - Jumat: 08:00 - 17:00 WITA'),

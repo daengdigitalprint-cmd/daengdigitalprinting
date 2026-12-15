@@ -116,8 +116,18 @@ class CartController extends Controller
      */
     private function maxQuantity(Product $product): int
     {
-        return $product->is_digital ? 999 : max(0, (int) $product->stock);
+        // Produk digital cukup dibeli sekali (file yang sama)
+        return $product->is_digital ? 1 : max(0, (int) $product->stock);
     }
+
+    private const QUANTITY_MESSAGES = [
+        'product_id.required' => 'Produk belum dipilih.',
+        'product_id.exists' => 'Produk tidak ditemukan.',
+        'quantity.required' => 'Jumlah wajib diisi.',
+        'quantity.integer' => 'Jumlah harus berupa angka bulat.',
+        'quantity.min' => 'Jumlah minimal 1.',
+        'quantity.max' => 'Jumlah maksimal 9999.',
+    ];
 
     public function index(Request $request): Response|JsonResponse|RedirectResponse
     {
@@ -175,8 +185,8 @@ class CartController extends Controller
     {
         $request->validate([
             'product_id' => 'required|exists:products,id',
-            'quantity' => 'required|integer|min:1',
-        ]);
+            'quantity' => 'required|integer|min:1|max:9999',
+        ], self::QUANTITY_MESSAGES);
 
         $product = Product::findOrFail($request->product_id);
         if (!$product->is_active) {
@@ -223,14 +233,15 @@ class CartController extends Controller
         }
 
         $request->validate([
-            'quantity' => 'required|integer|min:1',
-        ]);
+            'quantity' => 'required|integer|min:1|max:9999',
+        ], self::QUANTITY_MESSAGES);
 
         $max = ($cart->product && $cart->product->is_active) ? $this->maxQuantity($cart->product) : 0;
         if ((int) $request->quantity > $max) {
             return response()->json([
                 'message' => match (true) {
                     !$cart->product || !$cart->product->is_active => 'Produk ini sedang tidak tersedia',
+                    $cart->product->is_digital => 'Produk digital cukup dibeli 1',
                     $max > 0 => "Stok tersedia hanya {$max}",
                     default => 'Stok produk ini sedang habis',
                 },
@@ -267,7 +278,7 @@ class CartController extends Controller
     public function count(Request $request): JsonResponse
     {
         if (Auth::check()) {
-            $count = Cart::where('user_id', Auth::id())->sum('quantity');
+            $count = (int) Cart::where('user_id', Auth::id())->has('product')->sum('quantity');
             return response()->json([
                 'count' => $count,
                 'authenticated' => true,
@@ -275,7 +286,8 @@ class CartController extends Controller
         }
 
         $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
-        $count = $sessionId ? Cart::forSession($sessionId)->sum('quantity') : 0;
+        // Item yang produknya sudah dihapus tidak tampil di keranjang, jadi tidak dihitung
+        $count = $sessionId ? (int) Cart::forSession($sessionId)->has('product')->sum('quantity') : 0;
 
         return response()->json([
             'count' => $count,
@@ -315,7 +327,7 @@ class CartController extends Controller
 
         return response()->json([
             'message' => 'Keranjang berhasil digabung',
-            'count' => Cart::where('user_id', Auth::id())->sum('quantity'),
+            'count' => (int) Cart::where('user_id', Auth::id())->has('product')->sum('quantity'),
         ])->withoutCookie('guest_session_id');
     }
 }

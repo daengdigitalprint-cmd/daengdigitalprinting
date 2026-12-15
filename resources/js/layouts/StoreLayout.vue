@@ -27,7 +27,8 @@ const safeCartCount = computed(() => {
 
 // WhatsApp Chat Toggle State
 const showWhatsAppChat = ref(false);
-const whatsappNumber = '6285159205506';
+// Dari pengaturan toko (config store.contact.whatsapp); null = tombol disembunyikan
+const whatsappNumber = computed(() => ((page.props as any).storeWhatsapp as string | null) || null);
 
 const toggleWhatsAppChat = () => {
     try {
@@ -42,11 +43,12 @@ const toggleWhatsAppChat = () => {
 const openWhatsApp = () => {
     try {
         const message = encodeURIComponent('Halo! Saya tertarik dengan produk di toko Anda. Bisa bantu saya?');
-        const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${message}`;
+        if (!whatsappNumber.value) return;
+        const whatsappUrl = `https://wa.me/${whatsappNumber.value}?text=${message}`;
         
         // Check if window.open is available
         if (typeof window !== 'undefined' && window.open) {
-            window.open(whatsappUrl, '_blank');
+            window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
         } else {
             // Fallback: redirect in same window
             window.location.href = whatsappUrl;
@@ -57,7 +59,7 @@ const openWhatsApp = () => {
         console.warn('Error opening WhatsApp:', error);
         // Fallback: try to redirect directly
         try {
-            window.location.href = `https://wa.me/${whatsappNumber}`;
+            if (whatsappNumber.value) window.location.href = `https://wa.me/${whatsappNumber.value}`;
         } catch (fallbackError) {
             console.error('Fallback WhatsApp redirect failed:', fallbackError);
         }
@@ -540,7 +542,7 @@ onUnmounted(() => {
     
     <!-- Floating WhatsApp Chat Button -->
     <!-- Di keranjang (HP) tombol dinaikkan agar tidak menutupi bilah checkout -->
-    <div :class="['fixed right-4 z-50', page.component === 'Cart/Index' ? 'bottom-36 lg:bottom-12' : 'bottom-12']">
+    <div v-if="whatsappNumber" :class="['fixed right-4 z-50', page.component === 'Cart/Index' ? 'bottom-36 lg:bottom-12' : 'bottom-12']">
         <!-- Chat Toggle Button -->
         <div class="relative">
             <!-- Chat Popup -->
@@ -562,7 +564,9 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <button 
+                        type="button"
                         @click="toggleWhatsAppChat"
+                        aria-label="Tutup chat"
                         class="text-white hover:bg-green-600 rounded-full p-1 transition-colors"
                     >
                         <X class="w-4 h-4" />
@@ -590,7 +594,10 @@ onUnmounted(() => {
             
             <!-- Main WhatsApp Button -->
             <button 
+                type="button"
                 @click="toggleWhatsAppChat"
+                :aria-label="showWhatsAppChat ? 'Tutup chat WhatsApp' : 'Chat dengan toko via WhatsApp'"
+                :aria-expanded="showWhatsAppChat"
                 class="w-12 h-12 bg-green-500 hover:bg-green-600 text-white rounded-full flex items-center justify-center transition-all duration-300 hover:scale-110 shadow-lg hover:shadow-xl"
                 :class="showWhatsAppChat ? 'rotate-45' : ''"
             >

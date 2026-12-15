@@ -11,6 +11,8 @@ use Tighten\Ziggy\Ziggy;
 
 class HandleInertiaRequests extends Middleware
 {
+    use \App\Http\Controllers\Concerns\FormatsOrderDetails;
+
     /**
      * The root template that's loaded on the first page visit.
      *
@@ -46,6 +48,8 @@ class HandleInertiaRequests extends Middleware
         $shared = [
             ...parent::share($request),
             'name' => $appName,
+            // Nomor WhatsApp toko untuk tombol chat (null bila belum diisi / nomor contoh)
+            'storeWhatsapp' => $this->storeWhatsappNumber(),
             'auth' => [
                 'user' => $request->user(),
                 'cartCount' => $this->getCartCount($request),
@@ -77,10 +81,10 @@ class HandleInertiaRequests extends Middleware
     private function getCartCount(Request $request): int
     {
         if (Auth::check()) {
-            return Cart::where('user_id', Auth::id())->sum('quantity');
+            return (int) Cart::where('user_id', Auth::id())->has('product')->sum('quantity');
         }
 
         $sessionId = $request->cookie('guest_session_id');
-        return $sessionId ? Cart::forSession($sessionId)->sum('quantity') : 0;
+        return $sessionId ? (int) Cart::forSession($sessionId)->has('product')->sum('quantity') : 0;
     }
 }
