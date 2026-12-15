@@ -79,7 +79,8 @@ class Order extends Model
 
     /**
      * Batasi ke order yang boleh dilihat oleh request saat ini:
-     * - user login: hanya order miliknya;
+     * - user login: order miliknya, plus order tamu yang sudah diverifikasi
+     *   lewat /orders/search di session ini (mis. dipesan sebelum login);
      * - tamu: order tamu dengan session_id yang sama (header X-Session-Id /
      *   cookie guest_session_id), atau yang sudah diverifikasi lewat
      *   /orders/search (disimpan di session "guest_order_access").
@@ -87,12 +88,22 @@ class Order extends Model
      */
     public function scopeAccessibleBy($query, \Illuminate\Http\Request $request)
     {
+        $verifiedIds = $request->hasSession()
+            ? array_map('intval', (array) $request->session()->get('guest_order_access', []))
+            : [];
+
         if ($request->user()) {
-            return $query->where('user_id', $request->user()->id);
+            $userId = $request->user()->id;
+
+            return $query->where(function ($q) use ($userId, $verifiedIds) {
+                $q->where('user_id', $userId);
+                if ($verifiedIds) {
+                    $q->orWhere(fn ($guest) => $guest->whereNull('user_id')->whereIn('id', $verifiedIds));
+                }
+            });
         }
 
         $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
-        $verifiedIds = array_map('intval', (array) $request->session()->get('guest_order_access', []));
 
         return $query->whereNull('user_id')->where(function ($q) use ($sessionId, $verifiedIds) {
             $q->whereRaw('1 = 0');

@@ -214,10 +214,27 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                                     </div>
                                     <div class="flex-1">
                                         <h2 class="text-xl sm:text-3xl font-black text-gray-900 mb-2 tracking-tight">{{ headline }}</h2>
-                                        <p class="text-gray-500 mb-1 text-sm sm:text-lg">
-                                            Nomor pesanan: <span class="font-black text-red-600">{{ order.order_number }}</span>
+                                        <div class="flex flex-wrap items-center justify-center lg:justify-start gap-2 mb-1">
+                                            <p class="text-gray-500 text-sm sm:text-lg">
+                                                Nomor pesanan: <span class="font-black text-red-600">{{ order.order_number }}</span>
+                                            </p>
+                                            <button
+                                                type="button"
+                                                @click="copyText('order', order.order_number)"
+                                                :aria-label="`Salin nomor pesanan ${order.order_number}`"
+                                                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                            >
+                                                <Check v-if="copied === 'order'" class="w-3.5 h-3.5 text-green-600" />
+                                                <Copy v-else class="w-3.5 h-3.5" />
+                                                {{ copied === 'order' ? 'Tersalin' : 'Salin' }}
+                                            </button>
+                                        </div>
+                                        <p class="text-gray-400 mb-3 text-xs sm:text-sm">{{ order.created_at_label }}</p>
+                                        <p v-if="isGuest" class="text-xs sm:text-sm text-gray-600 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 mb-4 sm:mb-6">
+                                            Simpan nomor pesanan ini. Anda bisa memantau pesanan kapan saja lewat
+                                            <Link href="/orders/tracking" class="font-semibold text-red-700 hover:underline">Lacak Pesanan</Link>
+                                            dengan nomor ini dan email atau nomor HP Anda.
                                         </p>
-                                        <p class="text-gray-400 mb-4 sm:mb-6 text-xs sm:text-sm">{{ order.created_at_label }}</p>
 
                                         <div class="inline-flex items-center px-4 sm:px-6 py-2 sm:py-2.5 rounded-full" :class="statusInfo.color">
                                             <Clock class="w-4 h-4 sm:w-5 sm:h-5 mr-2" />

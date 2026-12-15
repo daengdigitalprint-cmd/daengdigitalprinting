@@ -856,6 +856,9 @@ class OrderController extends Controller
     {
         // Dipanggil lewat fetch dari halaman Lacak Pesanan: selalu balas JSON.
         $fail = fn (string $message, int $status = 422) => response()->json(['success' => false, 'message' => $message], $status);
+        $found = fn (Order $order) => response()->json(['success' => true, 'redirect' => route('orders.show', $order->id)]);
+        // Pesan sama untuk "tidak ada" dan "data tidak cocok" agar nomor
+        // pesanan orang lain tidak bisa ditebak-tebak.
         $notFound = 'Pesanan tidak ditemukan. Periksa kembali nomor pesanan dan data yang Anda masukkan.';
 
         $orderNumber = trim((string) $request->input('order_number'));
@@ -863,53 +866,66 @@ class OrderController extends Controller
             return $fail('Masukkan nomor pesanan.');
         }
 
-        $order = Order::where('order_number', $orderNumber)->first();
+        $order = Order::with('user')->where('order_number', $orderNumber)->first();
 
-        if (Auth::check()) {
-            if (!$order || $order->user_id !== Auth::id()) {
-                return $fail($notFound, 404);
-            }
-            return response()->json(['success' => true, 'redirect' => route('orders.show', $order->id)]);
+        // Pesanan milik akun yang sedang login: langsung buka.
+        if ($order && Auth::check() && $order->user_id === Auth::id()) {
+            return $found($order);
         }
 
         $email = strtolower(trim((string) $request->input('email')));
-        $phone = preg_replace('/\D+/', '', (string) $request->input('phone'));
+        $phone = $this->normalizePhone($request->input('phone'));
 
         if ($email === '' && $phone === '') {
             return $fail('Masukkan email atau nomor HP yang dipakai saat memesan.');
         }
 
-        if ($order && !$order->isGuest()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Pesanan ini dibuat dengan akun. Silakan masuk untuk melihatnya.',
-                'login' => route('login'),
-            ], 403);
-        }
-
-        $normalizePhone = function (?string $value): string {
-            $digits = preg_replace('/\D+/', '', (string) $value);
-            return str_starts_with($digits, '62') ? '0' . substr($digits, 2) : $digits;
-        };
-
-        $match = $order && (
-            ($email !== '' && strtolower((string) $order->guest_email) === $email)
-            || ($phone !== '' && $order->guest_phone && $normalizePhone($order->guest_phone) === $normalizePhone($phone))
-        );
-
-        // Pesan sama untuk "tidak ada" dan "data tidak cocok" agar nomor
-        // pesanan orang lain tidak bisa ditebak-tebak.
-        if (!$match) {
+        if (!$order) {
             return $fail($notFound, 404);
         }
 
-        // Tamu sudah terverifikasi: izinkan melihat order ini di session ini
-        // (mis. dari perangkat lain yang tidak punya guest_session_id yang sama).
-        $access = (array) $request->session()->get('guest_order_access', []);
-        $access[] = $order->id;
-        $request->session()->put('guest_order_access', array_values(array_unique(array_slice($access, -20))));
+        if ($order->isGuest()) {
+            $match = ($email !== '' && strtolower((string) $order->guest_email) === $email)
+                || ($phone !== '' && $order->guest_phone && $this->normalizePhone($order->guest_phone) === $phone);
 
-        return response()->json(['success' => true, 'redirect' => route('orders.show', $order->id)]);
+            if (!$match) {
+                return $fail($notFound, 404);
+            }
+
+            // Terverifikasi: izinkan melihat pesanan tamu ini di session ini
+            // (perangkat lain, atau setelah login dengan akun).
+            $access = (array) $request->session()->get('guest_order_access', []);
+            $access[] = $order->id;
+            $request->session()->put('guest_order_access', array_values(array_unique(array_slice($access, -20))));
+
+            return $found($order);
+        }
+
+        // Pesanan milik akun lain/akun yang belum login: hanya beri tahu untuk
+        // masuk bila kontaknya cocok dengan pemilik akun.
+        $owner = $order->user;
+        $ownerMatch = $owner && (
+            ($email !== '' && strtolower((string) $owner->email) === $email)
+            || ($phone !== '' && $owner->phone && $this->normalizePhone($owner->phone) === $phone)
+        );
+
+        if (!$ownerMatch || Auth::check()) {
+            return $fail($notFound, 404);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Pesanan ini tersimpan di akun Anda. Silakan masuk untuk melihatnya.',
+            'login' => route('login'),
+        ], 403);
+    }
+
+    /** Nomor HP dalam bentuk 08xxx agar +62/62/08 dianggap sama. */
+    private function normalizePhone($value): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value);
+
+        return str_starts_with($digits, '62') ? '0' . substr($digits, 2) : $digits;
     }
 
     /**

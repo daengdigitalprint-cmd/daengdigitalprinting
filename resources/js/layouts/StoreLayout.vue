@@ -4,7 +4,7 @@ import { Head, Link, usePage, router } from '@inertiajs/vue3';
 import {
     ShoppingCart,
     Heart,
-    Bell,
+    Truck,
     Search,
     User,
     Download,
@@ -292,9 +292,14 @@ onUnmounted(() => {
 
                      <!-- Right Side Actions -->
                      <div class="flex items-center space-x-4">
-                         <button class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-                             <Bell class="w-5 h-5 text-gray-600" />
-                         </button>
+                         <Link
+                             href="/orders/tracking"
+                             aria-label="Lacak pesanan"
+                             title="Lacak pesanan"
+                             class="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                         >
+                             <Truck class="w-5 h-5 text-gray-600" />
+                         </Link>
                          <Link
                              href="/cart"
                              class="relative p-2 hover:bg-gray-100 rounded-lg transition-colors"
@@ -336,6 +341,18 @@ onUnmounted(() => {
                                       >
                                          <ShoppingBag class="w-4 h-4 mr-3" />
                                          Pesanan
+                                     </Link>
+                                 </HeadlessMenuItem>
+                                 <HeadlessMenuItem v-slot="slotProps">
+                                     <Link
+                                         href="/orders/tracking"
+                                         :class="[
+                                             (slotProps && slotProps.active) ? 'bg-gray-100' : '',
+                                             'flex items-center px-4 py-2 text-sm text-gray-700'
+                                         ]"
+                                     >
+                                         <Truck class="w-4 h-4 mr-3" />
+                                         Lacak Pesanan
                                      </Link>
                                  </HeadlessMenuItem>
                                                                    <HeadlessMenuItem v-slot="slotProps">
@@ -423,9 +440,13 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <div class="flex items-center">
-                                                 <button class="p-1.5 hover:bg-gray-100 rounded-full transition-colors">
-                            <Bell class="w-4 h-4 text-gray-600" />
-                        </button>
+                        <Link
+                            href="/orders/tracking"
+                            aria-label="Lacak pesanan"
+                            class="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
+                        >
+                            <Truck class="w-4 h-4 text-gray-600" />
+                        </Link>
                         <Link
                             href="/cart"
                                                          class="relative p-1.5 hover:bg-gray-100 rounded-full transition-colors -ml-2"

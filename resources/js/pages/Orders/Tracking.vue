@@ -51,6 +51,10 @@ const searchOrder = async () => {
             router.visit(data.redirect);
             return;
         }
+        if (response.status === 419) {
+            error.value = 'Sesi halaman sudah habis. Muat ulang halaman ini lalu coba lagi.';
+            return;
+        }
         if (response.status === 429) {
             error.value = 'Terlalu banyak percobaan. Silakan tunggu sebentar lalu coba lagi.';
             return;
@@ -92,8 +96,7 @@ const searchOrder = async () => {
                             <Package class="w-6 h-6 text-red-600" />
                         </div>
                         <p class="text-sm text-gray-600">
-                            Masukkan nomor pesanan<span v-if="isGuest"> beserta email atau nomor HP yang Anda pakai saat memesan</span>.
-                            Nomor pesanan ada di halaman konfirmasi, contohnya <span class="font-semibold text-gray-900">TKK-2026-ABC12345</span>.
+                            Masukkan nomor pesanan beserta email atau nomor HP yang Anda pakai saat memesan.
                         </p>
                     </div>
 
@@ -107,16 +110,24 @@ const searchOrder = async () => {
                                 autocomplete="off"
                                 autocapitalize="characters"
                                 placeholder="TKK-2026-..."
+                                aria-describedby="order-number-hint"
                                 class="w-full px-4 py-3 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
                             />
+                            <p id="order-number-hint" class="text-xs text-gray-500 mt-1">
+                                Ada di halaman konfirmasi pesanan, contoh: TKK-2026-ABC12345.
+                            </p>
                         </div>
-                        <div v-if="isGuest">
-                            <label for="order-contact" class="block text-sm font-semibold text-gray-700 mb-1">Email atau nomor HP</label>
+                        <div>
+                            <label for="order-contact" class="block text-sm font-semibold text-gray-700 mb-1">
+                                Email atau nomor HP<span v-if="!isGuest" class="font-normal text-gray-500"> (untuk pesanan tanpa akun)</span>
+                            </label>
                             <input
                                 id="order-contact"
                                 v-model="contact"
                                 type="text"
-                                autocomplete="email"
+                                autocomplete="off"
+                                autocapitalize="off"
+                                spellcheck="false"
                                 placeholder="nama@email.com atau 08xxxxxxxxxx"
                                 class="w-full px-4 py-3 border border-gray-200 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
                             />
