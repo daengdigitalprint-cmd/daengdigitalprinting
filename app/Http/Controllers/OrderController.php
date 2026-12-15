@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use App\Models\Order;
+use App\Support\ShippingQuotes;
 use App\Models\BankAccount;
 use App\Models\Cart;
 use App\Models\Product;
@@ -17,6 +18,9 @@ use Illuminate\Support\Facades\Validator;
 
 class OrderController extends Controller
 {
+    /** Berat default (gram) untuk produk tanpa berat; sama dengan checkout. */
+    public const DEFAULT_WEIGHT_GRAMS = 500;
+
     public function index()
     {
         $user = Auth::user();
@@ -101,7 +105,7 @@ class OrderController extends Controller
             }
             
             if (!empty($checkoutItems)) {
-                return Inertia::render('Checkout/Index', [
+                return $this->renderCheckout('Checkout/Index', [
                     'checkoutItems' => $checkoutItems,
                     ...$this->getCheckoutSharedData(),
                 ]);
@@ -111,7 +115,7 @@ class OrderController extends Controller
         // For GET requests without items (like returning from voucher page), 
         // don't redirect to cart - let frontend handle it
         if (empty($selectedItemIds) && $request->isMethod('get')) {
-            return Inertia::render('Checkout/Index', [
+            return $this->renderCheckout('Checkout/Index', [
                 'checkoutItems' => [],
                 ...$this->getCheckoutSharedData(),
             ]);
@@ -207,7 +211,7 @@ class OrderController extends Controller
             return redirect()->route('cart.index')->with('error', 'Tidak ada item valid untuk checkout');
         }
 
-        return Inertia::render('Checkout/Index', [
+        return $this->renderCheckout('Checkout/Index', [
             'checkoutItems' => $checkoutItems,
             ...$this->getCheckoutSharedData(),
         ]);
@@ -215,9 +219,25 @@ class OrderController extends Controller
 
     public function vouchers(Request $request)
     {
-        return Inertia::render('Checkout/Vouchers', [
+        return $this->renderCheckout('Checkout/Vouchers', [
             'checkoutItems' => [],
             ...$this->getCheckoutSharedData(),
+        ]);
+    }
+
+    /**
+     * Render halaman checkout dengan meta sisi server: judul sendiri dan
+     * noindex (sebelumnya memakai judul beranda dan bisa diindeks).
+     */
+    private function renderCheckout(string $component, array $props)
+    {
+        return Inertia::render($component, $props)->withViewData([
+            'meta' => [
+                'title' => 'Checkout - ' . config('app.name'),
+                'description' => 'Selesaikan pesanan Anda di ' . config('app.name') . '.',
+                'url' => route('checkout.index'),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
     }
 
@@ -302,6 +322,7 @@ class OrderController extends Controller
             'shipping_method.id' => 'required_with:shipping_method|string',
             'shipping_method.name' => 'nullable|string|max:255',
             'shipping_method.price' => 'nullable|numeric|min:0|max:100000000',
+            'shipping_method.quote_id' => 'nullable|string|max:64',
         ];
 
         if ($isGuest) {
@@ -348,15 +369,38 @@ class OrderController extends Controller
                 $orderItems[] = ['product_id' => $productId, 'quantity' => $quantity, 'price' => $price];
             }
 
-            // Ongkir: produk digital selalu 0. Untuk fisik, nilai ongkir berasal dari
-            // kalkulator ongkir di checkout (dibatasi >= 0 oleh validasi).
-            $shippingMethod = $validated['shipping_method'] ?? [
-                'id' => 'standard',
-                'name' => 'Standard Delivery',
-                'price' => 0,
-            ];
-            $shippingCost = $allDigital ? 0 : (int) round($shippingMethod['price'] ?? 0);
-            $shippingMethod['price'] = $shippingCost;
+            // Ongkir: produk digital selalu 0. Untuk produk fisik, ongkir HARUS
+            // berasal dari penawaran yang dihitung server (quote_id di sesi);
+            // harga ongkir yang dikirim browser diabaikan.
+            if ($allDigital) {
+                $shippingMethod = ['id' => 'digital_delivery', 'name' => 'Pengiriman Digital', 'price' => 0];
+                $shippingCost = 0;
+            } else {
+                $quote = ShippingQuotes::find($validated['shipping_method']['quote_id'] ?? null);
+                if (!$quote) {
+                    return $this->orderError($request, 'Ongkos kirim sudah kedaluwarsa. Silakan pilih ulang metode pengiriman.', 422);
+                }
+
+                // Tarif dihitung untuk berat tertentu; pesanan tidak boleh lebih berat.
+                $orderWeight = 0;
+                foreach ($requestedItems as $productId => $quantity) {
+                    $product = $products->get($productId);
+                    if (!$product->is_digital) {
+                        $orderWeight += ((float) ($product->weight ?: self::DEFAULT_WEIGHT_GRAMS)) * $quantity;
+                    }
+                }
+                if ($orderWeight > $quote['weight'] + 1) {
+                    return $this->orderError($request, 'Isi pesanan berubah. Silakan pilih ulang metode pengiriman.', 422);
+                }
+
+                $shippingCost = (int) $quote['price'];
+                $shippingMethod = [
+                    'id' => (string) ($validated['shipping_method']['id'] ?? 'shipping'),
+                    'name' => $quote['name'],
+                    'price' => $shippingCost,
+                    'destination_code' => $quote['destination'],
+                ];
+            }
 
             // Voucher: validasi ulang dari kode, hitung diskon di server
             $voucherData = null;
@@ -496,7 +540,7 @@ class OrderController extends Controller
                 ], 500);
             }
             
-            return back()->with('error', 'Terjadi kesalahan saat membuat pesanan. Silakan coba lagi.');
+            return $this->orderError($request, 'Terjadi kesalahan saat membuat pesanan. Silakan coba lagi.', 500);
         }
     }
 
@@ -857,7 +901,9 @@ class OrderController extends Controller
             return response()->json(['success' => false, 'message' => $message], $status);
         }
 
-        return back()->with('error', $message)->withInput();
+        // Lewat errors (bukan flash 'error' yang tidak dibagikan ke Inertia),
+        // supaya halaman checkout bisa menampilkan pesannya (onError).
+        return back()->withErrors(['order' => $message]);
     }
 
     private function generateTrackingTimeline($order)

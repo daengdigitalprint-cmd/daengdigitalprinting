@@ -97,29 +97,24 @@ export function useShipping() {
     // Load provinces
     const loadProvinces = async () => {
         try {
-            console.log('useShipping: loadProvinces called');
             isLoading.value = true;
             error.value = '';
 
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to match backend
 
-            console.log('useShipping: Making request to /api/shipping/provinces');
             const response = await fetch('/api/shipping/provinces', {
                 signal: controller.signal
             });
 
             clearTimeout(timeoutId);
 
-            console.log('useShipping: Response status:', response.status);
-            console.log('useShipping: Response ok:', response.ok);
 
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
 
             const data = await response.json();
-            console.log('useShipping: Response data:', data);
 
             if (data.success) {
                 // Normalize data: ensure each item has 'id' and 'name'
@@ -143,14 +138,12 @@ export function useShipping() {
             }
             provinces.value = [];
         } finally {
-            console.log('useShipping: loadProvinces completed, isLoading set to false');
             isLoading.value = false;
         }
     };
 
     // Load cities by province
     const loadCities = async (provinceId: number) => {
-        console.log('useShipping: loadCities called for province ID:', provinceId);
         try {
             isLoading.value = true;
             error.value = '';
@@ -164,14 +157,12 @@ export function useShipping() {
 
             clearTimeout(timeoutId);
 
-            console.log('useShipping: Cities API response status:', response.status);
 
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
 
             const data = await response.json();
-            console.log('useShipping: Cities API response data:', data);
 
             if (data.success) {
                 // Normalize data: ensure each item has 'id' and 'name'
@@ -184,7 +175,6 @@ export function useShipping() {
             } else {
                 error.value = data.message || 'Gagal memuat data kota';
                 cities.value = [];
-                console.log('useShipping: Cities API error:', error.value);
             }
         } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') {
@@ -358,7 +348,6 @@ export function useShipping() {
             clearTimeout(timeoutId);
 
             if (response.status === 419 && !isRetry) {
-                console.log('useShipping: CSRF expired, retrying calculation...');
                 try {
                     await fetch('/cart/count', { credentials: 'same-origin' });
                     return await calculateShipping(origin, destination, weight, courier, true);
@@ -412,7 +401,6 @@ export function useShipping() {
 
     // Handle province selection
     const selectProvince = async (province: Province) => {
-        console.log('useShipping: selectProvince called with:', province);
         selectedProvince.value = province;
         selectedCity.value = null;
         selectedDistrict.value = null;
@@ -422,15 +410,12 @@ export function useShipping() {
         subdistricts.value = [];
 
         if (province) {
-            console.log('useShipping: Loading cities for province ID:', province.id);
             await loadCities(province.id);
-            console.log('useShipping: Cities loaded:', cities.value);
         }
     };
 
     // Handle city selection
     const selectCity = async (city: City) => {
-        console.log('useShipping: selectCity called with:', city);
         selectedCity.value = city;
         selectedDistrict.value = null;
         selectedSubdistrict.value = null;
@@ -438,9 +423,7 @@ export function useShipping() {
         subdistricts.value = [];
 
         if (city) {
-            console.log('useShipping: Loading districts for city ID:', city.id);
             await loadDistricts(city.id);
-            console.log('useShipping: Districts loaded:', districts.value);
         }
     };
 
@@ -533,7 +516,6 @@ export function useShipping() {
             clearTimeout(timeoutId);
 
             if (response.status === 419 && !isRetry) {
-                console.log('useShipping: CSRF expired, retrying api.co.id calculation...');
                 try {
                     await fetch('/cart/count', { credentials: 'same-origin' });
                     return await calculateShippingApiCoId(originVillageCode, destinationVillageCode, weight, true);

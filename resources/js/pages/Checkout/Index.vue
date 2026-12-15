@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import CheckoutLayout from '@/layouts/CheckoutLayout.vue';
 import AddressSelector from '@/components/AddressSelector.vue';
@@ -190,7 +190,6 @@ const loadMidtransSnap = () => {
     script.setAttribute('data-client-key', props.midtransClientKey);
     script.onload = () => {
         isMidtransLoaded.value = true;
-        console.log('Midtrans Snap.js loaded');
     };
     script.onerror = () => {
         midtransError.value = 'Gagal memuat Midtrans. Silakan refresh halaman.';
@@ -225,7 +224,6 @@ onMounted(async () => {
     // Load shipping provider info first
     try {
         await getShippingProvider();
-        console.log('Shipping provider:', shippingProvider.value);
     } catch (error) {
         console.error('Error loading shipping provider:', error);
     }
@@ -246,11 +244,7 @@ onMounted(async () => {
         const primaryAddress = props.addresses.find((addr: Address) => addr.is_primary);
         if (primaryAddress && primaryAddress.city_id) {
             selectedAddress.value = primaryAddress;
-            // Only load shipping methods if not all products are digital
-            if (!isAllDigital.value) {
-                await loadShippingMethods(primaryAddress);
-            }
-            // Also populate form with address data including district/subdistrict
+            // selectAddress juga menghitung ongkir
             await selectAddress(primaryAddress);
         }
     }
@@ -259,11 +253,7 @@ onMounted(async () => {
     if (!selectedAddress.value && props.addresses && props.addresses.length > 0) {
         selectedAddress.value = props.addresses[0];
         if (props.addresses[0].city_id) {
-            // Only load shipping methods if not all products are digital
-            if (!isAllDigital.value) {
-                await loadShippingMethods(props.addresses[0]);
-            }
-            // Also populate form with address data including district/subdistrict
+            // selectAddress juga menghitung ongkir
             await selectAddress(props.addresses[0]);
         }
     }
@@ -282,75 +272,91 @@ onMounted(async () => {
     }
 });
 
+// Berat default (gram) untuk produk tanpa berat; sama dengan
+// OrderController::DEFAULT_WEIGHT_GRAMS di server.
+const DEFAULT_WEIGHT_GRAMS = 500;
+
+const totalWeightGrams = computed(() => checkoutItems.value.reduce((weight: number, item: CheckoutItem) => {
+    if (item.product.is_digital) return weight;
+    return weight + (Number(item.product.weight) || DEFAULT_WEIGHT_GRAMS) * item.quantity;
+}, 0));
+
+const NO_SHIPPING_MESSAGE = 'Ongkir belum bisa dihitung untuk alamat ini. Silakan coba lagi beberapa saat lagi atau hubungi kami lewat WhatsApp.';
+
+// Tarif kurir toko (dihitung server, diberi quote_id)
+const fetchStoreCourierMethods = async (weightKg: number): Promise<any[]> => {
+    try {
+        const csrfInfo = await getCSRFTokenInfo();
+        const response = await fetch('/api/store-couriers/shipping-methods', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                [csrfInfo.header]: csrfInfo.value,
+                'Accept': 'application/json',
+            },
+            body: JSON.stringify({ weight: weightKg }),
+            credentials: 'same-origin'
+        });
+        if (!response.ok) return [];
+        const data = await response.json();
+        return (data.success && Array.isArray(data.methods) ? data.methods : []).map((method: any) => ({ ...method, icon: Store }));
+    } catch (error) {
+        console.error('Error loading store couriers:', error);
+        return [];
+    }
+};
+
+// Setiap panggilan diberi nomor urut; hasil panggilan yang sudah usang
+// (alamat diganti lagi sebelum selesai) diabaikan agar tidak menimpa hasil terbaru.
+let shippingRequestSeq = 0;
+
 // Load shipping methods based on selected address
 const loadShippingMethods = async (address: Address) => {
-    console.log('loadShippingMethods called with:', {
-        address,
-        isAllDigital: isAllDigital.value,
-        checkoutItems: checkoutItems.value
-    });
-    
-    // Skip shipping calculation for digital products
+    const seq = ++shippingRequestSeq;
+    const isCurrent = () => seq === shippingRequestSeq;
+
+    // Produk digital tidak butuh ongkir
     if (isAllDigital.value) {
-        console.log('Skipping shipping for digital products');
         shippingMethods.value = [];
         isLoadingShipping.value = false;
         shippingError.value = '';
         return;
     }
-    
-    if (!address || !address.city_id) {
-        console.log('No address or city_id, clearing shipping methods');
-        shippingMethods.value = [];
-        return;
-    }
-    
-    console.log('Loading shipping methods for address:', address);
+
     isLoadingShipping.value = true;
     shippingError.value = '';
-    
+
     try {
-        // Calculate total weight
-        const totalWeight = checkoutItems.value.reduce((weight: number, item: CheckoutItem) => {
-            const itemWeight = (item.product.weight || 0.5) * item.quantity;
-            return weight + itemWeight;
-        }, 0);
-        
-        // Convert weight from gram to kg for store couriers API
-        const totalWeightInKg = totalWeight / 1000;
-        
-        // === api.co.id FLOW ===
+        const weightGrams = totalWeightGrams.value;
+        const weightKg = weightGrams / 1000;
+        const results: any[] = [];
+
         if (shippingProvider.value === 'api_co_id') {
             if (!configOriginVillageCode.value) {
-                shippingError.value = 'Kode desa asal belum diatur di pengaturan admin.';
-                isLoadingShipping.value = false;
+                shippingMethods.value = [];
+                shippingError.value = 'Alamat asal pengiriman toko belum diatur. Silakan hubungi kami lewat WhatsApp.';
                 return;
             }
-
             if (!selectedDestinationVillage.value?.code) {
-                shippingError.value = 'Mohon lengkapi alamat pengiriman atau pilih desa/kelurahan untuk menghitung ongkir.';
-                isLoadingShipping.value = false;
+                shippingMethods.value = [];
+                shippingError.value = 'Pilih kelurahan/desa untuk menghitung ongkir.';
                 return;
             }
 
-            console.log('Using api.co.id for shipping calculation');
-            const destVillageCode = selectedDestinationVillage.value.code;
-            const weightKg = Math.max(0.1, totalWeightInKg || 1);
-            
             const result = await calculateShippingApiCoId(
                 configOriginVillageCode.value,
-                destVillageCode,
-                weightKg
+                selectedDestinationVillage.value.code,
+                Math.max(0.1, weightKg)
             );
-            
-            const shippingResults: any[] = [];
-            
-            if (result.success && result.costs && result.costs.length > 0) {
+            if (!isCurrent()) return;
+
+            if (result.success && result.costs) {
                 result.costs.forEach((cost: any) => {
-                    shippingResults.push({
+                    results.push({
                         id: `apicoid_${(cost.courier_code || cost.service || '').toLowerCase().replace(/\s+/g, '_')}`,
+                        quote_id: cost.quote_id,
                         name: cost.courier_name || cost.description,
-                        description: cost.estimation || cost.etd || 'N/A',
+                        description: cost.estimation || cost.etd || '',
                         price: cost.cost || cost.price,
                         courier: (cost.courier_code || '').toLowerCase(),
                         service: cost.courier_code || cost.service,
@@ -360,298 +366,68 @@ const loadShippingMethods = async (address: Address) => {
                     });
                 });
             }
-            
-            // Also add store couriers
-            try {
-                const csrfInfo = await getCSRFTokenInfo();
-                const storeCouriersResponse = await fetch('/api/store-couriers/shipping-methods', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        [csrfInfo.header]: csrfInfo.value,
-                        'Accept': 'application/json',
-                    },
-                    body: JSON.stringify({ weight: totalWeightInKg }),
-                    credentials: 'same-origin'
+        } else {
+            if (!address || !address.city_id) {
+                shippingMethods.value = [];
+                shippingError.value = 'Pilih kota/kabupaten dan kecamatan untuk menghitung ongkir.';
+                return;
+            }
+
+            const originCityId = props.originCityId ?? 6742;
+            const destinationId = address.subdistrict_id || address.district_id || address.city_id;
+            const couriers = ['jne', 'jnt', 'pos', 'tiki'];
+
+            // Semua kurir dihitung bersamaan (sebelumnya satu per satu, dan
+            // diulang sekali lagi bila gagal)
+            const responses = await Promise.all(couriers.map(courier =>
+                calculateShipping(originCityId, destinationId, weightGrams, courier).catch(() => null)
+            ));
+            if (!isCurrent()) return;
+
+            responses.forEach((result: any, index: number) => {
+                if (!result?.success || !result.costs) return;
+                result.costs.forEach((cost: any) => {
+                    results.push({
+                        id: `${couriers[index]}_${String(cost.service).toLowerCase().replace(/\s+/g, '_')}`,
+                        quote_id: cost.quote_id,
+                        name: `${result.courier} ${cost.service}`,
+                        description: cost.etd ? `${cost.etd} hari kerja` : '',
+                        price: cost.cost,
+                        courier: couriers[index],
+                        service: cost.service,
+                        etd: cost.etd,
+                        note: cost.note,
+                        icon: Truck,
+                    });
                 });
-                if (storeCouriersResponse.ok) {
-                    const storeCouriersData = await storeCouriersResponse.json();
-                    if (storeCouriersData.success && storeCouriersData.methods) {
-                        storeCouriersData.methods.forEach((method: any) => {
-                            method.icon = Store;
-                            shippingResults.unshift(method);
-                        });
-                    }
-                }
-            } catch (error) {
-                console.error('Error loading store couriers:', error);
-            }
-            
-            if (shippingResults.length === 0) {
-                shippingError.value = 'Tidak ada kurir tersedia untuk rute ini. Pastikan kode desa tujuan sudah benar.';
-            }
-            
-            shippingMethods.value = shippingResults;
-            
-            // Auto-select first shipping method
-            if (shippingResults.length > 0 && !form.value.shippingMethod) {
-                form.value.shippingMethod = shippingResults[0].id;
-            }
-            
-            isLoadingShipping.value = false;
-            return;
-        }
-        
-        // === RAJAONGKIR FLOW (existing) ===
-        // Weight already calculated above
-        console.log('=== WEIGHT CALCULATION DEBUG ===');
-        console.log('Checkout items:', checkoutItems.value);
-        console.log('Calculated total weight:', totalWeight);
-        console.log('Weight type:', typeof totalWeight);
-        console.log('Weight is valid number:', !isNaN(totalWeight) && isFinite(totalWeight));
-        console.log('=== WEIGHT CALCULATION DEBUG END ===');
-        
-        console.log('Calculated total weight:', totalWeight);
-        
-        // Get origin city from settings (Jakarta as default)
-        const originCityId = props.originCityId || 6742;
-        
-        // Get destination ID (prioritize subdistrict for RajaOngkir V2/Komerce)
-        const destinationId = address.subdistrict_id || address.district_id || address.city_id;
-        console.log(`Using destination ID ${destinationId} for shipping calculation`);
-        
-        // Calculate shipping for each courier
-        const availableCouriers = ['jne', 'jnt', 'pos', 'tiki'];
-        const shippingResults: any[] = [];
-        
-        console.log('Starting RajaOngkir API calls for couriers:', availableCouriers);
-        
-        for (const courier of availableCouriers) {
-            try {
-                console.log(`Calculating shipping for ${courier}...`);
-                const result = await calculateShipping(
-                    originCityId,
-                    destinationId,
-                    totalWeight,
-                    courier
-                );
-                
-                console.log(`Result for ${courier}:`, result);
-                
-                if (result.success && result.costs && result.costs.length > 0) {
-                    console.log(`Successfully got costs for ${courier}:`, result.costs);
-                    // Add each service as a shipping method
-                    result.costs.forEach((cost: any) => {
-                        const method = {
-                            id: `${courier}_${cost.service.toLowerCase().replace(/\s+/g, '_')}`,
-                            name: `${result.courier} ${cost.service}`,
-                            description: `${cost.etd} hari kerja`,
-                            price: cost.cost,
-                            courier: courier,
-                            service: cost.service,
-                            etd: cost.etd,
-                            note: cost.note,
-                            icon: Truck
-                        };
-                        console.log(`Adding RajaOngkir method:`, method);
-                        shippingResults.push(method);
-                    });
-                } else {
-                    console.log(`No costs returned for ${courier}:`, result);
-                }
-            } catch (error) {
-                console.error(`Error calculating shipping for ${courier}:`, error);
-                // Continue with other couriers
-            }
-        }
-        
-        console.log('Final RajaOngkir shipping results:', shippingResults);
-        
-        // If no API results, use fallback methods
-        if (shippingResults.length === 0) {
-            // Try to get real shipping costs from RajaOngkir API
-            console.log('No API results, trying to get real shipping costs...');
-            
-            const destinationCityId = address.city_id;
-            
-            console.log('Calculating real shipping costs:', {
-                originCityId,
-                destinationCityId,
-                totalWeight,
-                products: checkoutItems.value.map((item: CheckoutItem) => ({
-                    name: item.product.name,
-                    weight: item.product.weight || 0.5,
-                    quantity: item.quantity,
-                    totalWeight: (item.product.weight || 0.5) * item.quantity
-                }))
             });
-            
-            // Try to get real costs from API for each courier
-            const availableCouriers = ['jne', 'jnt', 'pos', 'tiki'];
-            
-            for (const courier of availableCouriers) {
-                try {
-                    const result = await calculateShipping(
-                        originCityId,
-                        destinationCityId,
-                        totalWeight,
-                        courier
-                    );
-                    
-                    if (result.success && result.costs && result.costs.length > 0) {
-                        // Add real costs from API
-                        result.costs.forEach((cost: any) => {
-                            shippingResults.push({
-                                id: `${courier}_${cost.service.toLowerCase().replace(/\s+/g, '_')}`,
-                                name: `${result.courier} ${cost.service}`,
-                                description: `${cost.etd} hari kerja`,
-                                price: cost.cost,
-                                courier: courier,
-                                service: cost.service,
-                                etd: cost.etd,
-                                note: `Harga real dari ${result.courier}`,
-                                icon: Truck
-                            });
-                        });
-                    }
-                } catch (error) {
-                    console.error(`Error getting real shipping cost for ${courier}:`, error);
-                }
-            }
-            
-            // If still no results, use fallback methods
-            if (shippingResults.length === 0) {
-                console.log('No real shipping costs available from API, using fallback methods');
-                
-                // Add fallback shipping methods
-                const fallbackMethods = [
-                    {
-                        id: 'jne_reg',
-                        name: 'JNE Regular',
-                        description: '2-3 hari kerja',
-                        price: 15000,
-                        courier: 'jne',
-                        service: 'REG',
-                        etd: '2-3',
-                        note: 'Estimasi ongkir',
-                        icon: Truck
-                    },
-                    {
-                        id: 'jnt_reg',
-                        name: 'J&T Regular',
-                        description: '2-3 hari kerja',
-                        price: 12000,
-                        courier: 'jnt',
-                        service: 'REG',
-                        etd: '2-3',
-                        note: 'Estimasi ongkir',
-                        icon: Truck
-                    },
-                    {
-                        id: 'pos_reg',
-                        name: 'POS Indonesia',
-                        description: '3-5 hari kerja',
-                        price: 10000,
-                        courier: 'pos',
-                        service: 'REG',
-                        etd: '3-5',
-                        note: 'Estimasi ongkir',
-                        icon: Truck
-                    }
-                ];
-                
-                console.log('Adding fallback methods:', fallbackMethods);
-                shippingResults.push(...fallbackMethods);
-                shippingError.value = 'Menggunakan estimasi ongkir karena API tidak tersedia. Silakan hubungi customer service untuk informasi ongkir yang akurat.';
-            }
         }
 
-        // Add store couriers (kurir toko) as additional options
-        try {
-            console.log('=== STORE COURIERS DEBUG START ===');
-            console.log('Loading store couriers...');
-            console.log('Total weight (gram):', totalWeight);
-            console.log('Total weight (kg):', totalWeightInKg);
-            console.log('Weight type:', typeof totalWeightInKg);
-            console.log('Weight value (kg):', totalWeightInKg);
-            
-            const csrfInfo = await getCSRFTokenInfo();
-            
-            const requestBody = {
-                weight: totalWeightInKg
-            };
-            
-            const storeCouriersResponse = await fetch('/api/store-couriers/shipping-methods', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    [csrfInfo.header]: csrfInfo.value,
-                    'Accept': 'application/json',
-                },
-                body: JSON.stringify(requestBody),
-                credentials: 'same-origin'
-            });
+        const storeMethods = await fetchStoreCourierMethods(weightKg);
+        if (!isCurrent()) return;
 
-            console.log('Store couriers response status:', storeCouriersResponse.status);
-            console.log('Store couriers response ok:', storeCouriersResponse.ok);
-            console.log('Store couriers response headers:', Object.fromEntries(storeCouriersResponse.headers.entries()));
+        // Hanya tarif yang dihitung server (punya quote_id) yang bisa dipakai
+        const available = [...storeMethods, ...results].filter(method => method.quote_id);
+        shippingMethods.value = available;
 
-            if (storeCouriersResponse.ok) {
-                const storeCouriersData = await storeCouriersResponse.json();
-                console.log('Store couriers raw response:', storeCouriersData);
-                console.log('Response success:', storeCouriersData.success);
-                console.log('Response methods:', storeCouriersData.methods);
-                console.log('Methods type:', typeof storeCouriersData.methods);
-                console.log('Methods length:', storeCouriersData.methods?.length);
-                
-                if (storeCouriersData.success && storeCouriersData.methods) {
-                    console.log('Store couriers loaded successfully:', storeCouriersData.methods);
-                    console.log('Store couriers count:', storeCouriersData.methods.length);
-                    
-                    // Add store couriers to the beginning of the list
-                    storeCouriersData.methods.forEach((method: any, index: number) => {
-                        console.log(`Processing method ${index}:`, method);
-                        method.icon = Store; // Use Store icon for store couriers
-                        console.log(`Adding store courier method:`, method);
-                        shippingResults.unshift(method); // Add to beginning
-                    });
-                    
-                    console.log('Shipping results after adding store couriers:', shippingResults);
-                } else {
-                    console.log('Store couriers response not successful:', storeCouriersData);
-                    console.log('Success field:', storeCouriersData.success);
-                    console.log('Methods field:', storeCouriersData.methods);
-                }
-            } else {
-                console.log('Store couriers response not ok:', storeCouriersResponse.status, storeCouriersResponse.statusText);
-                const errorText = await storeCouriersResponse.text();
-                console.log('Store couriers error response:', errorText);
-            }
-            console.log('=== STORE COURIERS DEBUG END ===');
-        } catch (error) {
-            console.error('Error loading store couriers:', error);
-            if (error instanceof Error) {
-                console.error('Error stack:', error.stack);
-            }
-            // Continue without store couriers
+        if (available.length === 0) {
+            shippingError.value = NO_SHIPPING_MESSAGE;
         }
-        
-        console.log('Final shipping methods before setting:', shippingResults);
-        shippingMethods.value = shippingResults;
-        console.log('Final shipping methods set to component:', shippingMethods.value);
-        
-        // Auto-select first shipping method if none selected
-        if (shippingResults.length > 0 && !form.value.shippingMethod) {
-            form.value.shippingMethod = shippingResults[0].id;
-            console.log('Auto-selected shipping method:', shippingResults[0].id);
+
+        // Pertahankan pilihan pembeli bila masih tersedia, selain itu pilih yang pertama
+        if (!available.some(method => method.id === form.value.shippingMethod)) {
+            form.value.shippingMethod = available[0]?.id || '';
         }
-        
     } catch (error) {
         console.error('Error loading shipping methods:', error);
-        shippingError.value = 'Gagal memuat metode pengiriman';
-        shippingMethods.value = [];
+        if (isCurrent()) {
+            shippingError.value = NO_SHIPPING_MESSAGE;
+            shippingMethods.value = [];
+        }
     } finally {
-        isLoadingShipping.value = false;
+        if (isCurrent()) {
+            isLoadingShipping.value = false;
+        }
     }
 };
 
@@ -768,12 +544,11 @@ const onSubdistrictChange = async () => {
         if (shippingProvider.value === 'api_co_id') {
             const villageCode = form.value.subdistrict.code || form.value.subdistrict.id;
             if (villageCode) {
-                console.log('Village selected via dropdown, updating destination village code:', villageCode);
+                // Ongkir dihitung ulang oleh watcher alamat di bawah
                 selectedDestinationVillage.value = {
                     code: villageCode,
                     name: form.value.subdistrict.name
                 };
-                await loadShippingMethods({ ...selectedAddress.value, city_id: 1 } as any);
             }
         }
     }
@@ -826,39 +601,35 @@ const saveFormData = () => {
 // Watch for form changes and auto-save
 watch(form, saveFormData, { deep: true });
 
-// Watch for address changes to reload shipping methods
-watch(() => form.value.city, async (newCity) => {
-    if (newCity && typeof newCity === 'object' && !isAllDigital.value) {
-        console.log('City changed, reloading shipping methods');
-        await loadShippingMethods({
-            ...form.value,
-            city_id: newCity.id,
-            province_id: form.value.province?.id
-        } as any);
-    }
-});
+// Hitung ulang ongkir saat alamat berubah. Sebelumnya ada tiga watcher
+// (kota, kecamatan, kelurahan) yang masing-masing memanggil API ongkir, dan
+// watcher kelurahan mengirim alamat tanpa city_id sehingga pilihan kurir bisa
+// terhapus. Sekarang satu watcher dengan jeda singkat dan alamat lengkap.
+let shippingReloadTimer: ReturnType<typeof setTimeout> | undefined;
 
-watch(() => form.value.district, async (newDistrict) => {
-    if (newDistrict && typeof newDistrict === 'object' && !isAllDigital.value) {
-        console.log('District changed, reloading shipping methods');
-        await loadShippingMethods({
-            ...form.value,
-            district_id: newDistrict.id,
-            city_id: form.value.city?.id
-        } as any);
-    }
-});
+const objectId = (value: any) => (value && typeof value === 'object' ? value.id : null);
 
-watch(() => form.value.subdistrict, async (newSubdistrict) => {
-    if (newSubdistrict && typeof newSubdistrict === 'object' && !isAllDigital.value) {
-        console.log('Subdistrict changed, reloading shipping methods');
-        await loadShippingMethods({
-            ...form.value,
-            subdistrict_id: newSubdistrict.id,
-            district_id: form.value.district?.id
-        } as any);
+// Alamat tujuan dari isian form saat ini (untuk menghitung ongkir)
+const shippingAddressFromForm = () => ({
+    city_id: objectId(form.value.city) ?? selectedAddress.value?.city_id,
+    district_id: objectId(form.value.district) ?? selectedAddress.value?.district_id,
+    subdistrict_id: objectId(form.value.subdistrict) ?? selectedAddress.value?.subdistrict_id,
+    province_id: objectId(form.value.province) ?? selectedAddress.value?.province_id,
+} as any);
+
+watch(
+    () => JSON.stringify([
+        objectId(form.value.city),
+        objectId(form.value.district),
+        objectId(form.value.subdistrict),
+        selectedDestinationVillage.value?.code ?? null,
+    ]),
+    (current, previous) => {
+        if (current === previous || isAllDigital.value || !objectId(form.value.city)) return;
+        clearTimeout(shippingReloadTimer);
+        shippingReloadTimer = setTimeout(() => loadShippingMethods(shippingAddressFromForm()), 300);
     }
-});
+);
 
 const activeBankAccounts = computed(() => {
     return props.bankAccounts.filter((acc: BankAccount) => acc.is_active);
@@ -881,8 +652,41 @@ const shippingCost = computed(() => {
     return selectedShipping ? selectedShipping.price : 0;
 });
 
+const totalQuantity = computed(() => checkoutItems.value.reduce((sum: number, item: CheckoutItem) => sum + item.quantity, 0));
+
+const hasShippingSelected = computed(() => shippingMethods.value.some((method: any) => method.id === form.value.shippingMethod));
+
+// api.co.id menghitung ongkir per desa/kelurahan, jadi kelurahan wajib dipilih
+const isVillageRequired = computed(() => shippingProvider.value === 'api_co_id');
+
+const handleOutsideClick = (e: MouseEvent) => {
+    const shippingDropdown = document.querySelector('.shipping-dropdown');
+    const paymentDropdown = document.querySelector('.payment-dropdown');
+
+    if (shippingDropdown && !shippingDropdown.contains(e.target as Node)) {
+        form.value.showShippingDropdown = false;
+    }
+
+    if (paymentDropdown && !paymentDropdown.contains(e.target as Node)) {
+        form.value.showPaymentDropdown = false;
+    }
+};
+
+onUnmounted(() => {
+    document.removeEventListener('click', handleOutsideClick);
+    clearTimeout(shippingReloadTimer);
+});
+
 const total = computed(() => {
-    return subtotal.value + shippingCost.value - voucherDiscount.value;
+    return Math.max(0, subtotal.value + shippingCost.value - voucherDiscount.value);
+});
+
+// Voucher gratis ongkir: potongan mengikuti ongkir yang sedang dipilih
+// (sebelumnya terkunci pada ongkir saat voucher dipasang)
+watch(shippingCost, (cost) => {
+    if (isVoucherValid.value && appliedVoucher.value?.type === 'shipping') {
+        voucherDiscount.value = cost;
+    }
 });
 
 
@@ -926,7 +730,6 @@ const applyVoucher = async (isRetry: boolean = false) => {
         });
 
         if (response.status === 419 && !isRetry) {
-            console.log('Checkout: CSRF expired, retrying voucher validation...');
             await fetch('/cart/count', { credentials: 'same-origin' });
             return await applyVoucher(true);
         }
@@ -1034,19 +837,8 @@ const selectVoucherFromModal = (voucher: any) => {
 
 
 onMounted(async () => {
-    // Add click outside listener
-    document.addEventListener('click', (e) => {
-        const shippingDropdown = document.querySelector('.shipping-dropdown');
-        const paymentDropdown = document.querySelector('.payment-dropdown');
-        
-        if (shippingDropdown && !shippingDropdown.contains(e.target as Node)) {
-            form.value.showShippingDropdown = false;
-        }
-        
-        if (paymentDropdown && !paymentDropdown.contains(e.target as Node)) {
-            form.value.showPaymentDropdown = false;
-        }
-    });
+    // Add click outside listener (dilepas di onUnmounted)
+    document.addEventListener('click', handleOutsideClick);
     
     // Check for selected voucher from voucher page
     const selectedVoucher = localStorage.getItem('selectedVoucher');
@@ -1086,7 +878,6 @@ const selectAddress = async (address: Address) => {
     if (!isAllDigital.value) {
         // If api_co_id is active, try to auto-search village
         if (shippingProvider.value === 'api_co_id' && address.subdistrict_name) {
-            console.log('api_co_id is active, auto-searching village for:', address.subdistrict_name);
             villageSearchQuery.value = address.subdistrict_name;
             isSearchingVillages.value = true;
             try {
@@ -1102,7 +893,6 @@ const selectAddress = async (address: Address) => {
                     if (exactMatch) {
                         selectedDestinationVillage.value = exactMatch;
                         showVillageDropdown.value = false;
-                        console.log('Auto-selected matching village:', exactMatch);
                     }
                 }
             } catch (err) {
@@ -1218,7 +1008,13 @@ const submitOrder = async () => {
             return;
         }
 
-        if (!form.value.shippingMethod) {
+        if (isLoadingShipping.value) {
+            alertError('Metode Pengiriman', 'Ongkos kirim sedang dihitung, tunggu sebentar.');
+            return;
+        }
+
+        const chosenShipping = shippingMethods.value.find((method: any) => method.id === form.value.shippingMethod);
+        if (!chosenShipping?.quote_id) {
             alertError('Metode Pengiriman', 'Mohon pilih metode pengiriman');
             return;
         }
@@ -1263,6 +1059,7 @@ const submitOrder = async () => {
             },
             shipping_method: !isAllDigital.value ? {
                 id: form.value.shippingMethod,
+                quote_id: selectedShipping?.quote_id,
                 name: selectedShipping?.name || '',
                 price: selectedShipping?.price || 0
             } : {
@@ -1297,17 +1094,31 @@ const submitOrder = async () => {
         }
 
         // === STANDARD PAYMENT FLOW (Bank Transfer / COD) ===
-        router.post('/orders', orderData);
-        
-        // Clear cart after successful order submission
-        clearCart();
-        clearLocalStorage();
+        // Keranjang & isian form hanya dihapus bila server menerima pesanan.
+        // Tombol tetap terkunci sampai server menjawab (cegah pesanan ganda).
+        router.post('/orders', orderData, {
+            onSuccess: () => {
+                clearCart();
+                clearLocalStorage();
+            },
+            onError: (errors: Record<string, string>) => {
+                const message = errors.order || Object.values(errors)[0] || 'Terjadi kesalahan saat memproses pesanan';
+                alertError('Pesanan Gagal', message);
+                // Ongkir kedaluwarsa / isi berubah: hitung ulang tarif
+                if (/pengiriman/i.test(message)) {
+                    loadShippingMethods(shippingAddressFromForm());
+                }
+            },
+            onFinish: () => {
+                isProcessing.value = false;
+            },
+        });
+        return;
     } catch (error) {
         console.error('Error submitting order:', error);
         alertError('Kesalahan Pesanan', 'Terjadi kesalahan saat memproses pesanan');
-    } finally {
-        isProcessing.value = false;
     }
+    isProcessing.value = false;
 };
 
 // Handle Midtrans payment flow
@@ -1378,11 +1189,9 @@ const handleMidtransPayment = async (orderData: any) => {
 
         const snapCallbacks = {
             onSuccess: (result: any) => {
-                console.log('Midtrans Payment Success:', result);
                 router.visit(`/orders/${createResult.order_id}/confirmation`);
             },
             onPending: (result: any) => {
-                console.log('Midtrans Payment Pending:', result);
                 router.visit(`/orders/${createResult.order_id}/confirmation`);
             },
             onError: (result: any) => {
@@ -1391,7 +1200,6 @@ const handleMidtransPayment = async (orderData: any) => {
                 router.visit(`/orders/${createResult.order_id}`);
             },
             onClose: () => {
-                console.log('Midtrans Snap closed by user');
                 // Popup ditutup sebelum bayar: pesanan tetap ada, bisa dibayar
                 // dari halaman detail pesanan.
                 router.visit(`/orders/${createResult.order_id}`);
@@ -1477,7 +1285,9 @@ const goToVouchers = () => {
 
 <template>
     <CheckoutLayout>
-        <Head title="Checkout - Daeng Digital Printing" />
+        <Head title="Checkout - Daeng Digital Printing">
+            <meta name="robots" content="noindex, nofollow" />
+        </Head>
 
         <div class="bg-gray-50">
             <!-- Top Promotional Banner (Consistent with Cart) -->
@@ -1509,7 +1319,7 @@ const goToVouchers = () => {
                             </button>
                             <div class="w-px h-6 bg-gray-300"></div>
                             <div>
-                                <h1 class="text-3xl font-bold text-gray-900">Pembayaran</h1>
+                                <p class="text-3xl font-bold text-gray-900">Pembayaran</p>
                                 <p class="text-gray-600 mt-1">Selesaikan pesanan Anda dengan aman</p>
                             </div>
                         </div>
@@ -1671,6 +1481,7 @@ const goToVouchers = () => {
                                     </label>
                                     <input
                                         v-model="form.name"
+                                        autocomplete="name"
                                         type="text"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="Masukkan nama lengkap"
@@ -1683,6 +1494,7 @@ const goToVouchers = () => {
                                     </label>
                                     <input
                                         v-model="form.phone"
+                                        autocomplete="tel" inputmode="tel"
                                         type="tel"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="08xxxxxxxxxx"
@@ -1695,6 +1507,7 @@ const goToVouchers = () => {
                                     </label>
                                     <input
                                         v-model="form.email"
+                                        autocomplete="email"
                                         type="email"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="email@example.com"
@@ -1708,6 +1521,7 @@ const goToVouchers = () => {
                                     </label>
                                     <input
                                         v-model="form.postalCode"
+                                        autocomplete="postal-code" inputmode="numeric"
                                         type="text"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="12345"
@@ -1782,7 +1596,7 @@ const goToVouchers = () => {
 
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">
-                                    Kelurahan (Opsional)
+                                    Kelurahan {{ isVillageRequired ? '*' : '(Opsional)' }}
                                 </label>
                                 <select
                                     v-model="form.subdistrict"
@@ -1790,7 +1604,7 @@ const goToVouchers = () => {
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                     :disabled="!form.district || typeof form.district !== 'object'"
                                 >
-                                    <option value="">Pilih Kelurahan (Opsional)</option>
+                                    <option value="">{{ isVillageRequired ? 'Pilih Kelurahan' : 'Pilih Kelurahan (Opsional)' }}</option>
                                     <option
                                         v-for="subdistrict in subdistricts"
                                         :key="subdistrict.id"
@@ -1807,6 +1621,7 @@ const goToVouchers = () => {
                                 </label>
                                 <textarea
                                     v-model="form.address"
+                                    autocomplete="street-address"
                                     rows="3"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                     placeholder="Jl. Contoh No. 123, RT/RW 001/002"
@@ -1846,6 +1661,7 @@ const goToVouchers = () => {
                                     </label>
                                     <input
                                         v-model="form.name"
+                                        autocomplete="name"
                                         type="text"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="Masukkan nama lengkap"
@@ -1858,6 +1674,7 @@ const goToVouchers = () => {
                                     </label>
                                     <input
                                         v-model="form.phone"
+                                        autocomplete="tel" inputmode="tel"
                                         type="tel"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="08xxxxxxxxxx"
@@ -1870,6 +1687,7 @@ const goToVouchers = () => {
                                     </label>
                                     <input
                                         v-model="form.email"
+                                        autocomplete="email"
                                         type="email"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="email@example.com"
@@ -1971,13 +1789,7 @@ const goToVouchers = () => {
                             <!-- No Shipping Methods Available -->
                             <div v-else-if="!isLoadingShipping && !shippingError && shippingMethods.length === 0" class="text-center py-8">
                                 <Truck class="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                                <p class="text-gray-600 mb-2">Tidak ada opsi pengiriman tersedia</p>
-                                <p class="text-sm text-gray-500">API RajaOngkir tidak tersedia saat ini</p>
-                                <div class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                                    <p class="text-sm text-yellow-700">
-                                        <strong>Info:</strong> Silakan coba lagi nanti atau hubungi customer service untuk informasi ongkir yang akurat.
-                                    </p>
-                                </div>
+                                <p class="text-gray-600">Lengkapi alamat pengiriman untuk melihat pilihan kurir dan ongkos kirim.</p>
                             </div>
                         </div>
                     </div>
@@ -2130,12 +1942,14 @@ const goToVouchers = () => {
 
                             <div class="space-y-3 mb-6">
                                 <div class="flex justify-between">
-                                    <span class="text-gray-600">Subtotal ({{ checkoutItems.length }} item)</span>
+                                    <span class="text-gray-600">Subtotal ({{ totalQuantity }} barang)</span>
                                     <span class="font-medium">{{ formatPrice(subtotal) }}</span>
                                 </div>
                                 <div v-if="!isAllDigital" class="flex justify-between">
                                     <span class="text-gray-600">Ongkos Kirim</span>
-                                    <span class="font-medium text-red-600">{{ formatPrice(shippingCost) }}</span>
+                                    <span v-if="isLoadingShipping" class="text-sm text-gray-500">Menghitung...</span>
+                                    <span v-else-if="!hasShippingSelected" class="text-sm text-gray-500">Pilih kurir</span>
+                                    <span v-else class="font-medium text-red-600">{{ formatPrice(shippingCost) }}</span>
                                 </div>
                                 <div v-if="isAllDigital" class="flex justify-between">
                                     <span class="text-gray-600">Pengiriman Digital</span>
@@ -2147,7 +1961,7 @@ const goToVouchers = () => {
                                 </div>
                                 <div class="border-t border-gray-200 pt-3">
                                     <div class="flex justify-between">
-                                        <span class="text-lg font-semibold">Total</span>
+                                        <span class="text-lg font-semibold">Total <span v-if="!isAllDigital && !hasShippingSelected" class="text-xs font-normal text-gray-500">(belum termasuk ongkir)</span></span>
                                         <span class="text-xl font-bold text-red-600">{{ formatPrice(total) }}</span>
                                     </div>
                                 </div>

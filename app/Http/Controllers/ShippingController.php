@@ -6,6 +6,7 @@ use App\Services\RajaOngkirService;
 use App\Services\ApiCoIdShippingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use App\Support\ShippingQuotes;
 use Illuminate\Support\Facades\Log;
 
 class ShippingController extends Controller
@@ -151,29 +152,34 @@ class ShippingController extends Controller
             );
 
             if ($result['success']) {
+                // Setiap tarif diberi quote_id; harga ongkir saat pesanan dibuat
+                // diambil dari sesi lewat quote_id ini (lihat ShippingQuotes).
+                $courierLabel = strtoupper($request->courier);
+                $result['costs'] = collect($result['costs'] ?? [])->map(function ($cost) use ($request, $courierLabel) {
+                    $cost = (array) $cost;
+                    $cost['quote_id'] = ShippingQuotes::remember(
+                        (int) ($cost['cost'] ?? 0),
+                        trim($courierLabel . ' ' . ($cost['service'] ?? '')),
+                        (float) $request->weight,
+                        (string) $request->destination
+                    );
+                    return $cost;
+                })->values()->all();
+
                 return response()->json([
                     'success' => true,
                     'data' => $result
                 ]);
-            } else {
-                // Return fallback shipping methods if API fails
-                $fallbackCosts = $this->rajaOngkirService->calculateFallbackCost(
-                    $request->weight,
-                    $request->courier
-                );
-
-                return response()->json([
-                    'success' => true,
-                    'data' => [
-                        'success' => true,
-                        'courier' => strtoupper($request->courier),
-                        'costs' => $fallbackCosts
-                    ],
-                    'message' => 'Menggunakan estimasi ongkir karena API tidak tersedia'
-                ]);
             }
+
+            // Tidak ada lagi tarif "estimasi" karangan bila API gagal: pesanan
+            // dengan ongkir yang tidak nyata bisa merugikan toko atau pembeli.
+            return response()->json([
+                'success' => false,
+                'message' => 'Ongkir untuk kurir ini belum bisa dihitung saat ini.',
+            ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
+            throw $e; // input tidak valid -> 422
         } catch (\Exception $e) {
             Log::error('Error calculating shipping: ' . $e->getMessage(), [
                 'origin' => $request->origin ?? null,
@@ -181,21 +187,10 @@ class ShippingController extends Controller
                 'weight' => $request->weight ?? null,
                 'courier' => $request->courier ?? null
             ]);
-            
-            // Return fallback shipping methods if API fails
-            $fallbackCosts = $this->rajaOngkirService->calculateFallbackCost(
-                $request->weight ?? 1000,
-                $request->courier ?? 'jne'
-            );
 
             return response()->json([
-                'success' => true,
-                'data' => [
-                    'success' => true,
-                    'courier' => strtoupper($request->courier ?? 'jne'),
-                    'costs' => $fallbackCosts
-                ],
-                'message' => 'Menggunakan estimasi ongkir karena API tidak tersedia'
+                'success' => false,
+                'message' => 'Ongkir untuk kurir ini belum bisa dihitung saat ini.',
             ]);
         }
     }
@@ -218,6 +213,18 @@ class ShippingController extends Controller
                 $request->destination_village_code,
                 $request->weight
             );
+
+            if (!empty($result['success']) && !empty($result['costs'])) {
+                $result['costs'] = array_map(function ($cost) use ($request) {
+                    $cost['quote_id'] = ShippingQuotes::remember(
+                        (int) ($cost['price'] ?? $cost['cost'] ?? 0),
+                        (string) ($cost['courier_name'] ?? $cost['description'] ?? $cost['service'] ?? 'Kurir'),
+                        (float) $request->weight * 1000, // kg -> gram
+                        (string) $request->destination_village_code
+                    );
+                    return $cost;
+                }, $result['costs']);
+            }
 
             return response()->json($result);
         } catch (\Illuminate\Validation\ValidationException $e) {

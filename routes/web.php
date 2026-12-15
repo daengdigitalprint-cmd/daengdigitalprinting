@@ -71,6 +71,9 @@ Route::middleware('throttle:60,1')->group(function () {
     // api.co.id shipping routes
     Route::post('/api/shipping/calculate-apicoid', [ShippingController::class, 'calculateShippingApiCoId']);
     Route::get('/api/shipping/villages', [ShippingController::class, 'searchVillages']);
+
+    // Tarif kurir toko (butuh sesi untuk penawaran ongkir)
+    Route::post('/api/store-couriers/shipping-methods', [\App\Http\Controllers\Api\StoreCourierController::class, 'getShippingMethods']);
 });
 
 // Category routes

@@ -3,7 +3,6 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\ProductController;
-use App\Http\Controllers\Api\StoreCourierController;
 
 /*
 |--------------------------------------------------------------------------
@@ -22,5 +21,5 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 
 Route::get('/products', [ProductController::class, 'index']);
 
-// Store Couriers API
-Route::post('/store-couriers/shipping-methods', [StoreCourierController::class, 'getShippingMethods']); 
+// /api/store-couriers/shipping-methods dipindah ke routes/web.php: butuh sesi
+// untuk menyimpan penawaran ongkir (App\Support\ShippingQuotes). 
