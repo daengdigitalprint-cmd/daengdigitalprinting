@@ -113,6 +113,8 @@ const handleTouchEnd = () => {
             <button
                 @click.prevent="handleLike"
                 :disabled="isLiking"
+                :aria-label="isLiked ? `Hapus ${product.name} dari favorit` : `Tambahkan ${product.name} ke favorit`"
+                :aria-pressed="isLiked"
                 class="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 hover:bg-white z-10"
                 :class="{ 'text-red-500': isLiked, 'text-gray-400': !isLiked }"
             >

@@ -171,6 +171,7 @@ class ProductController extends Controller
         return Inertia::render('Products/Show', [
             'product' => $formattedProduct,
             'relatedProducts' => $relatedProducts,
+            'isLiked' => $user ? $user->likedProducts()->where('products.id', $product->id)->exists() : false,
             'whatsapp' => [
                 'number' => \App\Helpers\WhatsAppHelper::getWhatsAppNumber(),
                 'business_name' => \App\Helpers\WhatsAppHelper::getBusinessName(),

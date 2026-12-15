@@ -182,7 +182,7 @@ Route::middleware(['ajax.auth'])->group(function () {
     Route::delete('/addresses/{address}', [AddressController::class, 'destroy'])->name('addresses.destroy');
     
     // Product likes
-    Route::post('/products/{product}/like', [ProductLikeController::class, 'toggle'])->name('products.like');
+    Route::post('/products/{product}/like', [ProductLikeController::class, 'toggle'])->whereNumber('product')->middleware('throttle:30,1')->name('products.like');
     Route::get('/liked-products', [ProductLikeController::class, 'index'])->name('liked-products.index');
 
     // Midtrans Payment (authenticated)

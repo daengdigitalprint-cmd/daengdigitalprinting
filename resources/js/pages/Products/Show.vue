@@ -9,8 +9,10 @@ import {
     Minus,
     Plus,
     MapPin,
+    Heart,
     Star as StarIcon
 } from 'lucide-vue-next';
+import { useLike } from '@/composables/useLike';
 import { useCart } from '@/composables/useCart';
 import { showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';
 
@@ -56,6 +58,7 @@ interface Product {
 interface Props {
     product: Product;
     relatedProducts?: Product[];
+    isLiked?: boolean;
     whatsapp?: {
         number: string;
         business_name: string;
@@ -67,7 +70,9 @@ const props = defineProps<Props>();
 
 const { addToCart } = useCart();
 const quantity = ref(1);
-const isWishlisted = ref(false);
+const isWishlisted = ref(props.isLiked ?? false);
+const isLiking = ref(false);
+const { toggleLike } = useLike();
 const showAllReviews = ref(false);
 const showProductDetails = ref(false);
 const activeImageIndex = ref(0);
@@ -228,8 +233,15 @@ const openShopeeLink = () => {
     }
 };
 
-const toggleWishlist = () => {
-    isWishlisted.value = !isWishlisted.value;
+// Simpan ke favorit akun (bukan hanya tampilan lokal)
+const toggleWishlist = async () => {
+    if (isLiking.value) return;
+    isLiking.value = true;
+    const result = await toggleLike(props.product.id);
+    if (result.success) {
+        isWishlisted.value = !isWishlisted.value;
+    }
+    isLiking.value = false;
 };
 
 const shareProduct = async () => {
@@ -400,6 +412,9 @@ const jsonLd = computed(() => {
                     <div class="flex items-center space-x-2">
                         <button
                             @click="toggleWishlist"
+                            :disabled="isLiking"
+                            :aria-label="isWishlisted ? 'Hapus dari favorit' : 'Tambahkan ke favorit'"
+                            :aria-pressed="isWishlisted"
                             class="w-10 h-10 bg-white rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center"
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" :class="isWishlisted ? 'text-red-500 fill-current' : 'text-gray-600'">
@@ -797,7 +812,20 @@ const jsonLd = computed(() => {
                         <!-- Product Title & Rating -->
                         <div>
                             <!-- Satu <h1> per halaman ada di layout HP; di desktop judul memakai role heading agar pembaca layar tetap mengenalinya. -->
-                            <p role="heading" aria-level="1" class="text-3xl font-bold text-gray-900 mb-2">{{ product.name }}</p>
+                            <div class="flex items-start justify-between gap-4 mb-2">
+                                <p role="heading" aria-level="1" class="text-3xl font-bold text-gray-900">{{ product.name }}</p>
+                                <button
+                                    type="button"
+                                    @click="toggleWishlist"
+                                    :disabled="isLiking"
+                                    :aria-pressed="isWishlisted"
+                                    class="flex-shrink-0 inline-flex items-center gap-2 px-4 h-10 rounded-xl border text-sm font-semibold transition-colors disabled:opacity-60"
+                                    :class="isWishlisted ? 'border-red-200 bg-red-50 text-red-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'"
+                                >
+                                    <Heart class="w-4 h-4" :class="isWishlisted ? 'fill-current text-red-500' : ''" />
+                                    {{ isWishlisted ? 'Difavoritkan' : 'Favoritkan' }}
+                                </button>
+                            </div>
                             <div class="flex items-center space-x-4">
                                 <div class="flex items-center space-x-1">
                                     <Star v-for="i in 5" :key="i" class="w-5 h-5" :class="i <= averageRating ? 'text-yellow-400 fill-current' : 'text-gray-300'" />
