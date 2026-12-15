@@ -498,16 +498,16 @@ onUnmounted(() => {
                 <Link href="/cart" class="flex flex-col items-center space-y-0.5 py-1">
                     <div class="relative">
                         <svg :class="isActive('/cart') ? 'w-5 h-5 text-red-600' : 'w-5 h-5 text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                         <span
                             v-if="safeCartCount > 0"
-                            class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-3 h-3 flex items-center justify-center"
+                            class="absolute -top-1.5 -right-2 bg-red-600 text-white text-[11px] leading-none font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center"
                         >
-                            {{ safeCartCount }}
+                            {{ safeCartCount > 99 ? '99+' : safeCartCount }}
                         </span>
                     </div>
-                                            <span :class="isActive('/cart') ? 'text-xs text-red-600 font-medium' : 'text-xs text-gray-500'">Transaksi</span>
+                                            <span :class="isActive('/cart') ? 'text-xs text-red-600 font-medium' : 'text-xs text-gray-500'">Keranjang</span>
                 </Link>
                 <Link href="/account" class="flex flex-col items-center space-y-0.5 py-1">
                                          <svg :class="isActive('/account') ? 'w-5 h-5 text-red-600' : 'w-5 h-5 text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">

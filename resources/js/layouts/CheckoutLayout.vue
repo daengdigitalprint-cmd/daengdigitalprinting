@@ -197,7 +197,7 @@ onMounted(() => {
                             {{ safeCartCount }}
                         </span>
                     </div>
-                    <span class="text-xs text-gray-500">Transaksi</span>
+                    <span class="text-xs text-gray-500">Keranjang</span>
                 </Link>
 
                 <Link href="/account" class="flex flex-col items-center space-y-0.5 py-1">
