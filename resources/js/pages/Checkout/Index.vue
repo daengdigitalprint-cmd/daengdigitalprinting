@@ -8,6 +8,7 @@ import { clearCart } from '@/composables/useCart';
 import { ArrowLeft, MapPin, User, CreditCard, Truck, Shield, CheckCircle, ShoppingBag, Banknote, Store, Ticket, Search, X, Percent, Clock } from 'lucide-vue-next';
 import { getCSRFTokenInfo } from '@/lib/domUtils';
 import { alertError } from '@/lib/sweetalert';
+import { shouldRedirectToSnap, snapRedirectUrl } from '@/lib/midtrans';
 
 interface CheckoutItem {
     id: string;
@@ -1375,8 +1376,44 @@ const handleMidtransPayment = async (orderData: any) => {
         clearCart();
         clearLocalStorage();
 
+        const snapCallbacks = {
+            onSuccess: (result: any) => {
+                console.log('Midtrans Payment Success:', result);
+                router.visit(`/orders/${createResult.order_id}/confirmation`);
+            },
+            onPending: (result: any) => {
+                console.log('Midtrans Payment Pending:', result);
+                router.visit(`/orders/${createResult.order_id}/confirmation`);
+            },
+            onError: (result: any) => {
+                console.error('Midtrans Payment Error:', result);
+                alertError('Pembayaran Gagal', 'Silakan coba lagi dari halaman pesanan Anda.');
+                router.visit(`/orders/${createResult.order_id}`);
+            },
+            onClose: () => {
+                console.log('Midtrans Snap closed by user');
+                // Popup ditutup sebelum bayar: pesanan tetap ada, bisa dibayar
+                // dari halaman detail pesanan.
+                router.visit(`/orders/${createResult.order_id}`);
+            },
+        };
+
+        // Di layar < 1024px embed maupun popup Snap bisa tampil terpotong
+        // (iframe mengecil, scroll horizontal), jadi arahkan ke halaman
+        // pembayaran Midtrans sendiri. Midtrans mengembalikan pembeli ke
+        // /midtrans/finish|unfinish|error setelahnya. Embed hanya di desktop.
+        if (shouldRedirectToSnap()) {
+            const url = snapRedirectUrl(props.midtransSnapUrl, tokenResult.snap_token);
+            if (url) {
+                window.location.href = url;
+            } else {
+                window.snap!.pay(tokenResult.snap_token, snapCallbacks);
+            }
+            return;
+        }
+
         showMidtransEmbedded.value = true;
-        
+
         // Ensure UI updates to reveal the container before embedding
         setTimeout(() => {
             // Safety: hide any existing snap instances
@@ -1390,24 +1427,7 @@ const handleMidtransPayment = async (orderData: any) => {
 
             window.snap!.embed(tokenResult.snap_token, {
                 embedId: 'snap-container',
-                onSuccess: (result: any) => {
-                    console.log('Midtrans Payment Success:', result);
-                    router.visit(`/orders/${createResult.order_id}/confirmation`);
-                },
-                onPending: (result: any) => {
-                    console.log('Midtrans Payment Pending:', result);
-                    router.visit(`/orders/${createResult.order_id}/confirmation`);
-                },
-                onError: (result: any) => {
-                    console.error('Midtrans Payment Error:', result);
-                    alertError('Pembayaran Gagal', 'Silakan coba lagi dari halaman pesanan Anda.');
-                    router.visit(`/orders/${createResult.order_id}`);
-                },
-                onClose: () => {
-                    console.log('Midtrans Snap closed by user');
-                    // Not generally triggered in embed mode, but safe fallback
-                    router.visit(`/orders/${createResult.order_id}`);
-                },
+                ...snapCallbacks,
             });
 
             // Smooth scroll to the payment module

@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, Phone, User, Star, Shield } from 'lucide-vue-next';
 import { alertConfirm, alertSuccess, alertError } from '@/lib/sweetalert';
+import { shouldRedirectToSnap, snapRedirectUrl } from '@/lib/midtrans';
 
 interface OrderItem {
     id: number;
@@ -135,6 +136,16 @@ const payNow = async () => {
             }
         }
         
+        // Di HP/tablet popup Snap bisa tampil terpotong; arahkan ke halaman
+        // pembayaran Midtrans (lihat lib/midtrans.ts).
+        if (shouldRedirectToSnap()) {
+            const url = snapRedirectUrl(props.midtransSnapUrl, snapToken!);
+            if (url) {
+                window.location.href = url;
+                return;
+            }
+        }
+
         if (!window.snap) {
             throw new Error('Midtrans Snap belum dimuat. Silakan refresh halaman.');
         }
