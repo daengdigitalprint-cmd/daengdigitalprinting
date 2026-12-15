@@ -658,8 +658,14 @@ class OrderController extends Controller
             abort(404, 'Pesanan tidak ditemukan');
         }
 
-        $items = $orderModel->items->map(function ($item) {
+        // Sudah dibayar: dibayar via Midtrans (paid_at) atau sudah diproses admin
+        $isPaid = (bool) $orderModel->paid_at
+            || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
+        $canDownload = $isPaid && $orderModel->status !== 'cancelled';
+
+        $items = $orderModel->items->map(function ($item) use ($canDownload, $orderModel) {
             $product = $item->product;
+            $isDigital = (bool) ($product?->is_digital);
             return [
                 'id' => $item->id,
                 'product' => [
@@ -669,6 +675,11 @@ class OrderController extends Controller
                     'image' => $product?->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
                 ],
                 'quantity' => (int) $item->quantity,
+                'is_digital' => $isDigital,
+                // Tombol unduh untuk produk digital yang sudah dibayar
+                'download_url' => $isDigital && $canDownload && $product->hasDigitalFile()
+                    ? route('digital.download', ['product' => $product->id, 'order' => $orderModel->id])
+                    : null,
             ];
         })->values();
 
@@ -676,9 +687,35 @@ class OrderController extends Controller
         $shippingCost = (int) data_get($orderModel->shipping_method, 'price', 0);
         $discount = (int) data_get($orderModel->voucher_data, 'discount', 0);
 
-        // Sudah dibayar: dibayar via Midtrans (paid_at) atau sudah diproses admin
-        $isPaid = (bool) $orderModel->paid_at
-            || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
+        // Batas bayar = saat pesanan dibatalkan otomatis (orders:expire-unpaid)
+        $deadline = null;
+        $isExpired = false;
+        if (!$isPaid && $orderModel->status !== 'cancelled') {
+            $hours = (int) config('store.unpaid_order_hours.' . ($orderModel->payment_method === 'midtrans' ? 'midtrans' : 'bank_transfer'), 24);
+            $deadline = $orderModel->created_at->copy()->addHours($hours);
+            $isExpired = $deadline->isPast();
+        }
+
+        // Nomor pembayaran Midtrans (Virtual Account / Mandiri Bill), bila sudah ada
+        $response = (array) ($orderModel->midtrans_response ?? []);
+        $paymentCode = null;
+        if ($orderModel->payment_method === 'midtrans' && !$isPaid) {
+            if ($va = data_get($response, 'va_numbers.0.va_number')) {
+                $paymentCode = ['label' => 'Nomor Virtual Account ' . strtoupper((string) data_get($response, 'va_numbers.0.bank')), 'value' => (string) $va];
+            } elseif ($va = data_get($response, 'permata_va_number')) {
+                $paymentCode = ['label' => 'Nomor Virtual Account Permata', 'value' => (string) $va];
+            } elseif ($billKey = data_get($response, 'bill_key')) {
+                $paymentCode = ['label' => 'Kode Bayar Mandiri (Biller ' . data_get($response, 'biller_code') . ')', 'value' => (string) $billKey];
+            }
+        }
+
+        // Jenis pembayaran Midtrans untuk logo (VA disimpan sebagai bank_transfer)
+        $midtransType = $orderModel->midtrans_payment_type;
+        if ($midtransType === 'bank_transfer' && data_get($response, 'va_numbers.0.bank')) {
+            $midtransType = data_get($response, 'va_numbers.0.bank') . '_va';
+        } elseif (!$midtransType && data_get($response, 'bill_key')) {
+            $midtransType = 'echannel';
+        }
 
         $whatsappNumber = $this->storeWhatsappNumber();
 
@@ -696,7 +733,12 @@ class OrderController extends Controller
             'items' => $items,
             'shipping_address' => $orderModel->shipping_address ?? [],
             'payment_method' => $orderModel->payment_method,
-            'midtrans_payment_type' => $orderModel->midtrans_payment_type,
+            'midtrans_payment_type' => $midtransType,
+            'payment_name' => $this->getPaymentName($orderModel),
+            'payment_code' => $paymentCode,
+            'payment_deadline' => $deadline?->toIso8601String(),
+            'payment_deadline_label' => $deadline ? $this->localDateLabel($deadline) : null,
+            'is_expired' => $isExpired,
             'bank_account' => $orderModel->payment_method === 'bank_transfer' ? $orderModel->bank_account : null,
             'shipping_method' => $orderModel->shipping_method,
             'voucher_data' => $orderModel->voucher_data,
@@ -706,6 +748,8 @@ class OrderController extends Controller
             'order' => $orderDetails,
             'isGuest' => !Auth::check(),
             'whatsappNumber' => $whatsappNumber ?: null,
+            // Cadangan bila WhatsApp belum diisi
+            'storeEmail' => config('store.contact.email') ?: null,
         ])->withViewData([
             'meta' => [
                 'title' => 'Konfirmasi Pesanan - ' . config('app.name'),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ShoppingCart,
     Heart,
@@ -16,6 +16,10 @@ import { Menu as HeadlessMenu, MenuButton as HeadlessMenuButton, MenuItems as He
 import { useCart } from '@/composables/useCart';
 
 const { cartCount, setAuthStatus } = useCart();
+
+// Keranjang disorot hanya di checkout (bagian dari alur keranjang), bukan di
+// halaman konfirmasi/pembayaran yang juga memakai layout ini
+const isCartFlow = computed(() => String(usePage().component).startsWith('Checkout/'));
 
 const safeCartCount = computed(() => {
     return cartCount.value || 0;
@@ -189,14 +193,14 @@ onMounted(() => {
                 </Link>
 
                 <!-- Checkout bagian dari alur keranjang: Keranjang yang disorot -->
-                <Link href="/cart" aria-current="page" class="flex flex-col items-center space-y-0.5 py-1">
+                <Link href="/cart" :aria-current="isCartFlow ? 'page' : undefined" class="flex flex-col items-center space-y-0.5 py-1">
                     <div class="relative">
-                        <ShoppingBag class="w-5 h-5 text-red-600" />
+                        <ShoppingBag class="w-5 h-5" :class="isCartFlow ? 'text-red-600' : 'text-gray-400'" />
                         <span v-if="safeCartCount > 0" class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-3 h-3 flex items-center justify-center">
                             {{ safeCartCount }}
                         </span>
                     </div>
-                    <span class="text-xs text-red-600 font-medium">Keranjang</span>
+                    <span class="text-xs" :class="isCartFlow ? 'text-red-600 font-medium' : 'text-gray-500'">Keranjang</span>
                 </Link>
 
                 <Link href="/account" class="flex flex-col items-center space-y-0.5 py-1">
