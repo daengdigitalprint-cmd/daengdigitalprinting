@@ -103,7 +103,6 @@ class OrderController extends Controller
             if (!empty($checkoutItems)) {
                 return Inertia::render('Checkout/Index', [
                     'checkoutItems' => $checkoutItems,
-                    'isGuest' => !Auth::check(),
                     ...$this->getCheckoutSharedData(),
                 ]);
             }
@@ -210,7 +209,6 @@ class OrderController extends Controller
 
         return Inertia::render('Checkout/Index', [
             'checkoutItems' => $checkoutItems,
-            'isGuest' => !Auth::check(),
             ...$this->getCheckoutSharedData(),
         ]);
     }
@@ -250,6 +248,9 @@ class OrderController extends Controller
         $bankAccounts = BankAccount::active()->ordered()->get();
 
         return [
+            // Disertakan di semua render Checkout/Index (termasuk GET tanpa item),
+            // agar frontend selalu tahu harus mengirim data tamu.
+            'isGuest' => !Auth::check(),
             'activeVouchers' => $activeVouchers,
             'addresses' => $addresses,
             'bankAccounts' => $bankAccounts,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import CheckoutLayout from '@/layouts/CheckoutLayout.vue';
 import AddressSelector from '@/components/AddressSelector.vue';
 import { useShipping } from '@/composables/useShipping';
@@ -86,6 +86,12 @@ const props = withDefaults(defineProps<Props>(), {
     midtransSnapUrl: '',
     isGuest: false,
 });
+
+// Tamu = server bilang tamu ATAU tidak ada user login di props bersama. Prop
+// isGuest saja tidak cukup: bila hilang (default false), data tamu tidak
+// terkirim dan server menolak pesanan ("guest name field is required").
+const page = usePage();
+const isGuest = computed(() => props.isGuest || !(page.props as any).auth?.user);
 
 const checkoutItems = ref<CheckoutItem[]>(props.checkoutItems || []);
 const isProcessing = ref(false);
@@ -1183,7 +1189,7 @@ const submitOrder = async () => {
         return;
     }
 
-    if (props.isGuest && !form.value.email) {
+    if (isGuest.value && !form.value.email) {
         alertError('Email Diperlukan', 'Mohon isi email untuk pelacakan pesanan Anda');
         return;
     }
@@ -1277,7 +1283,7 @@ const submitOrder = async () => {
             bankAccount: selectedBankAccount.value
         };
 
-        if (props.isGuest) {
+        if (isGuest.value) {
             orderData.guest_name = form.value.name;
             orderData.guest_email = form.value.email;
             orderData.guest_phone = form.value.phone;
