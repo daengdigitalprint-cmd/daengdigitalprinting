@@ -5,7 +5,6 @@ import { useLike } from '@/composables/useLike';
 import { useCart } from '@/composables/useCart';
 import { ref, computed } from 'vue';
 import { formatPrice } from '@/lib/utils';
-import { showLoginRequiredForCart } from '@/lib/authHelpers';
 
 interface Product {
     id: number;
@@ -14,6 +13,7 @@ interface Product {
     price: number;
     original_price?: number;
     image: string;
+    image_url?: string;
     stock: number;
     isLiked?: boolean;
     is_digital?: boolean;
@@ -65,12 +65,8 @@ const handleAddToCart = async (e: Event) => {
     isAddingToCart.value = true;
     const result = await addToCart(props.product.id, 1);
     
-    if (result.success) {
-        // Cart added successfully
-    } else {
-        if (result.message.includes('login')) {
-            showLoginRequiredForCart();
-        }
+    if (!result.success) {
+        console.error('Failed to add to cart:', result.message);
     }
     
     isAddingToCart.value = false;
@@ -106,9 +102,10 @@ const handleTouchEnd = () => {
         >
             <Link :href="`/products/${product.slug}`" class="block">
                 <img
-                    :src="product.image"
+                    :src="product.image_url || product.image"
                     :alt="product.name"
                     class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
                 />
             </Link>
             

@@ -56,7 +56,15 @@ class SliderController extends Controller
 
         if ($request->hasFile('image')) {
             $validated['image'] = $request->file('image')->store('sliders', 'public');
+        } else {
+            // Ensure image is null if not provided
+            $validated['image'] = null;
         }
+
+        // Add defaults for required DB fields
+        $validated['description'] = $request->input('description', '');
+        $validated['button_text'] = $request->input('button_text', '');
+        $validated['button_url'] = $request->input('button_url', '');
 
         Slider::create($validated);
 
@@ -102,6 +110,17 @@ class SliderController extends Controller
                 Storage::disk('public')->delete($slider->image);
             }
             $validated['image'] = $request->file('image')->store('sliders', 'public');
+        } else {
+            // Don't overwrite existing image if no new file is uploaded
+            unset($validated['image']);
+        }
+
+        // Add defaults for required DB fields
+        if (!isset($validated['description'])) {
+            $validated['description'] = $request->input('description', $slider->description ?? '');
+        }
+        if (!isset($validated['button_text'])) {
+            $validated['button_text'] = $request->input('button_text', $slider->button_text ?? '');
         }
 
         $slider->update($validated);

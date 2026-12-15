@@ -1,110 +1,11 @@
 <template>
   <StoreLayout>
-    <Head>
-      <title>Cetak Spanduk Online Makassar Murah & Berkualitas - Daeng Digital Printing</title>
-      <meta name="description" content="Jasa cetak spanduk online Makassar dengan harga murah dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama. Hubungi sekarang!">
-      <meta name="keywords" content="cetak spanduk makassar, cetak spanduk online makassar, cetak spanduk murah makassar, jasa cetak spanduk makassar, cetak spanduk digital makassar, harga cetak spanduk makassar, tempat cetak spanduk makassar, cetak spanduk berkualitas makassar, cetak spanduk cepat makassar, cetak spanduk custom makassar">
-      <meta property="og:title" content="Cetak Spanduk Online Makassar Murah & Berkualitas - Daeng Digital Printing">
-      <meta property="og:description" content="Jasa cetak spanduk online Makassar dengan harga murah dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama.">
-      <meta property="og:type" content="website">
-      <meta property="og:url" content="https://daengdigitalprinting.com/cetak-spanduk-online-makassar">
-      
-      <!-- Schema.org JSON-LD -->
-      <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "LocalBusiness",
-        "name": "Daeng Digital Printing",
-        "description": "Jasa cetak spanduk online Makassar dengan harga murah dan kualitas premium",
-        "url": "https://daengdigitalprinting.com",
-        "telephone": "+6285159205506",
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": "Makassar",
-          "addressRegion": "Sulawesi Selatan",
-          "addressCountry": "ID"
-        },
-        "geo": {
-          "@type": "GeoCoordinates",
-          "latitude": "-5.1477",
-          "longitude": "119.4327"
-        },
-        "openingHours": "Mo-Fr 08:00-17:00",
-        "priceRange": "$$",
-        "serviceArea": {
-          "@type": "City",
-          "name": "Makassar"
-        },
-        "hasOfferCatalog": {
-          "@type": "OfferCatalog",
-          "name": "Layanan Cetak Spanduk",
-          "itemListElement": [
-            {
-              "@type": "Offer",
-              "itemOffered": {
-                "@type": "Service",
-                "name": "Cetak Spanduk Online Makassar",
-                "description": "Jasa cetak spanduk dengan harga 25.000 per meter persegi"
-              },
-              "price": "25000",
-              "priceCurrency": "IDR",
-              "availability": "https://schema.org/InStock"
-            }
-          ]
-        }
-      }
-      </script>
-      
-      <!-- FAQ Schema -->
-      <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Berapa lama waktu pengerjaan cetak spanduk Makassar?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Waktu pengerjaan cetak spanduk Makassar adalah 1 hari kerja untuk semua ukuran. Kami juga menyediakan layanan express untuk kebutuhan mendesak."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Apa saja bahan yang digunakan untuk cetak spanduk?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Kami menggunakan bahan flexi 280gsm berkualitas tinggi yang tahan cuaca dan tidak mudah sobek. Bahan ini cocok untuk penggunaan outdoor dan indoor."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Apakah desain spanduk sudah termasuk dalam harga?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Ya, desain spanduk sudah termasuk dalam harga yang kami tawarkan. Tim desainer kami akan membantu membuat desain yang menarik sesuai kebutuhan Anda."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Bagaimana cara memesan cetak spanduk online?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Anda bisa memesan melalui WhatsApp dengan mengirimkan detail ukuran, desain, dan kebutuhan Anda. Tim kami akan memberikan penawaran harga yang kompetitif."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Apakah ada garansi untuk hasil cetak spanduk?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Kami memberikan garansi kualitas untuk hasil cetak spanduk. Jika ada masalah dengan hasil cetak, kami akan mengganti dengan yang baru tanpa biaya tambahan."
-            }
-          }
-        ]
-      }
-      </script>
-    </Head>
+    <SEO 
+      title="Cetak Spanduk Online Makassar Murah & Berkualitas"
+      description="Jasa cetak spanduk online Makassar dengan harga murah dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama. Hubungi sekarang!"
+      keywords="cetak spanduk makassar, cetak spanduk online makassar, cetak spanduk murah makassar, jasa cetak spanduk makassar, cetak spanduk digital makassar, harga cetak spanduk makassar, tempat cetak spanduk makassar, cetak spanduk berkualitas makassar, cetak spanduk cepat makassar, cetak spanduk custom makassar"
+      :structuredData="[localBusinessSchema, faqSchema]"
+    />
 
     <div class="min-h-screen bg-white">
       <div class="max-w-7xl mx-auto px-6 py-8">
@@ -279,9 +180,59 @@
 </template>
 
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
+import { Head, usePage } from '@inertiajs/vue3'
 import StoreLayout from '@/layouts/StoreLayout.vue'
-import { ref } from 'vue'
+import SEO from '@/components/SEO.vue'
+import { ref, computed } from 'vue'
+
+const page = usePage()
+const appName = computed(() => page.props.name)
+
+const localBusinessSchema = computed(() => ({
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  "name": appName.value,
+  "description": `Jasa cetak spanduk online Makassar dengan harga murah dan kualitas premium dari ${appName.value}`,
+  "url": window.location.origin,
+  "telephone": "+6285159205506",
+  "address": {
+    "@type": "PostalAddress",
+    "addressLocality": "Makassar",
+    "addressRegion": "Sulawesi Selatan",
+    "addressCountry": "ID"
+  },
+  "geo": {
+    "@type": "GeoCoordinates",
+    "latitude": "-5.1477",
+    "longitude": "119.4327"
+  },
+  "openingHoursSpecification": {
+    "@type": "OpeningHoursSpecification",
+    "dayOfWeek": [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday"
+    ],
+    "opens": "08:00",
+    "closes": "22:00"
+  }
+}))
+
+const faqSchema = computed(() => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": faqList.value.map(faq => ({
+    "@type": "Question",
+    "name": faq.question,
+    "acceptedAnswer": {
+      "@type": "Answer",
+      "text": faq.answer
+    }
+  }))
+}))
 
 const jenisSpanduk = [
   {

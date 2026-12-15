@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { ArrowLeft, Plus, Minus, Trash2, ShoppingBag, CreditCard, Shield } from 'lucide-vue-next';
 import { useCart } from '@/composables/useCart';
+import { alertError } from '@/lib/sweetalert';
 
 const {
     items: cartItems,
@@ -45,10 +46,11 @@ const updateQuantityHandler = async (itemId: number, newQuantity: number) => {
     try {
         const result = await updateQuantity(itemId, newQuantity);
         if (result && !result.success) {
-            console.error('Error updating quantity:', result.message);
+            alertError('Gagal Update', result.message || 'Gagal mengubah jumlah produk');
         }
     } catch (error) {
         console.error('Error updating quantity:', error);
+        alertError('Gagal Update', 'Terjadi kesalahan saat mengubah jumlah produk');
     } finally {
         isUpdating.value = false;
     }
@@ -60,10 +62,11 @@ const removeItemHandler = async (itemId: number) => {
         if (result && result.success) {
             selectedItems.value.delete(itemId);
         } else if (result) {
-            console.error('Error removing item:', result.message);
+            alertError('Gagal Hapus', result.message || 'Gagal menghapus produk dari keranjang');
         }
     } catch (error) {
         console.error('Error removing item:', error);
+        alertError('Gagal Hapus', 'Terjadi kesalahan saat menghapus produk');
     }
 };
 
@@ -125,15 +128,17 @@ onMounted(async () => {
                         <div class="flex items-center space-x-4">
                             <Link
                                 href="/products"
-                                class="inline-flex items-center text-gray-600 hover:text-gray-900"
+                                class="inline-flex items-center text-sm font-black text-gray-500 hover:text-red-600 transition-colors group"
                             >
-                                <ArrowLeft class="w-5 h-5 mr-2" />
-                                Kembali ke Produk
+                                <div class="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center mr-2 group-hover:bg-red-50 transition-colors border border-gray-100">
+                                    <ArrowLeft class="w-4 h-4" />
+                                </div>
+                                Produk
                             </Link>
-                            <div class="w-px h-6 bg-gray-300"></div>
+                            <div class="w-px h-6 bg-gray-200"></div>
                             <div>
-                                <h1 class="text-3xl font-bold text-gray-900">Keranjang Belanja</h1>
-                                <p class="text-gray-600 mt-1">Pilih produk yang ingin dibeli</p>
+                                <h1 class="text-2xl font-black text-gray-900 uppercase tracking-tight">Keranjang Belanja</h1>
+                                <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-0.5">Pilih produk yang ingin dibeli</p>
                             </div>
                         </div>
                         <div class="flex items-center space-x-2">
@@ -146,15 +151,15 @@ onMounted(async () => {
 
             <!-- Desktop Content -->
             <div class="max-w-7xl mx-auto px-6 py-8">
-                <div v-if="isEmpty" class="text-center py-16">
-                    <div class="w-32 h-32 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                        <ShoppingBag class="w-16 h-16 text-gray-400" />
+                <div v-if="isEmpty" class="bg-white rounded-3xl border border-gray-100 py-16 text-center">
+                    <div class="w-32 h-32 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-gray-100">
+                        <ShoppingBag class="w-16 h-16 text-gray-300" />
                     </div>
-                    <h3 class="text-2xl font-semibold text-gray-900 mb-3">Keranjang Belanja Kosong</h3>
-                    <p class="text-gray-600 mb-8 text-lg">Belum ada produk di keranjang belanja Anda</p>
+                    <h3 class="text-2xl font-black text-gray-900 mb-3 uppercase tracking-tight">Keranjang Belanja Kosong</h3>
+                    <p class="text-gray-500 mb-8 text-lg font-medium">Belum ada produk di keranjang belanja Anda</p>
                     <Link
                         href="/products"
-                        class="bg-red-600 text-white px-8 py-3 rounded-lg font-semibold hover:bg-red-700 transition-colors inline-flex items-center text-lg"
+                        class="bg-red-600 text-white px-10 py-4 rounded-2xl font-black uppercase tracking-widest hover:bg-red-700 transition-all active:scale-95 inline-flex items-center text-sm border border-red-500"
                     >
                         Mulai Belanja
                     </Link>
@@ -164,7 +169,7 @@ onMounted(async () => {
                     <!-- Desktop Main Content -->
                     <div class="flex-1">
                         <!-- Cart Items Table -->
-                        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+                        <div class="bg-white rounded-3xl border border-gray-100 overflow-hidden">
                             <div class="px-6 py-4 border-b border-gray-200">
                                 <div class="flex items-center justify-between">
                                     <div class="flex items-center space-x-3">
@@ -172,19 +177,19 @@ onMounted(async () => {
                                             type="checkbox"
                                             :checked="selectedItems.size === cartItems.length"
                                             @change="toggleSelectAll"
-                                            class="w-5 h-5 text-green-600 rounded focus:ring-green-500"
+                                            class="w-5 h-5 text-red-600 rounded-lg focus:ring-red-500 border-gray-200 cursor-pointer"
                                         />
-                                        <h2 class="text-lg font-semibold text-gray-900">
+                                        <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest">
                                             Pilih Semua ({{ cartItems.length }})
                                         </h2>
                                     </div>
                                     <button
                                         v-if="selectedCartItems.length > 0"
                                         @click="() => selectedCartItems.forEach(item => removeItemHandler(item.id))"
-                                        class="text-red-500 hover:text-red-700 text-sm font-medium flex items-center space-x-1"
+                                        class="text-red-600 hover:text-red-700 text-[10px] font-black uppercase tracking-widest flex items-center space-x-1 border border-red-100 bg-red-50 px-3 py-1.5 rounded-xl transition-all active:scale-95"
                                     >
-                                        <Trash2 class="w-4 h-4" />
-                                        <span>Hapus Terpilih</span>
+                                        <Trash2 class="w-3 h-3" />
+                                        <span>Hapus</span>
                                     </button>
                                 </div>
                             </div>
@@ -201,45 +206,45 @@ onMounted(async () => {
                                             type="checkbox"
                                             :checked="selectedItems.has(item.id)"
                                             @change="toggleSelectItem(item.id)"
-                                            class="w-5 h-5 text-red-600 rounded focus:ring-red-500"
+                                            class="w-6 h-6 text-red-600 rounded-xl focus:ring-red-500 border-gray-200 cursor-pointer transition-all active:scale-90"
                                         />
 
-                                        <!-- Product Image -->
-                                        <img
-                                            :src="item.product.image"
-                                            :alt="item.product.name"
-                                            class="w-20 h-20 object-cover rounded-lg flex-shrink-0"
-                                        />
+                                        <div class="w-24 h-24 flex-shrink-0 bg-gray-50 rounded-2xl overflow-hidden border border-gray-100 group hover:border-red-100 transition-colors">
+                                            <img
+                                                :src="item.product.image_url || item.product.image"
+                                                :alt="item.product.name"
+                                                class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                                                @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
+                                            />
+                                        </div>
 
-                                        <!-- Product Info -->
                                         <div class="flex-1 min-w-0">
-                                            <h3 class="text-lg font-medium text-gray-900 leading-tight mb-2">
+                                            <h3 class="text-sm font-black text-gray-900 uppercase tracking-tight mb-1">
                                                 {{ item.product.name }}
                                             </h3>
-                                            <p class="text-sm text-gray-500 mb-2">
-                                                Stok: {{ item.product.stock }}
-                                            </p>
-                                            <p class="text-lg text-red-600 font-semibold">
+                                            <div class="flex items-center space-x-3 mb-2">
+                                                <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Stok: {{ item.product.stock }}</span>
+                                            </div>
+                                            <p class="text-lg font-black text-red-600">
                                                 {{ formatPrice(item.product.price) }}
                                             </p>
                                         </div>
 
-                                        <!-- Quantity Controls -->
-                                        <div class="flex items-center space-x-3">
+                                        <div class="flex items-center space-x-1 bg-gray-50 p-1 rounded-2xl border border-gray-100">
                                             <button
                                                 @click="updateQuantityHandler(item.id, item.quantity - 1)"
                                                 :disabled="isUpdating || item.quantity <= 1"
-                                                class="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                class="w-8 h-8 flex items-center justify-center bg-white rounded-xl hover:bg-gray-100 transition-all border border-gray-100 disabled:opacity-30 active:scale-90"
                                             >
                                                 <Minus class="w-4 h-4" />
                                             </button>
-                                            <span class="w-12 text-center text-lg font-medium">
+                                            <span class="w-10 text-center text-sm font-black text-gray-900">
                                                 {{ item.quantity }}
                                             </span>
                                             <button
                                                 @click="updateQuantityHandler(item.id, item.quantity + 1)"
                                                 :disabled="isUpdating || item.quantity >= item.product.stock"
-                                                class="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                class="w-8 h-8 flex items-center justify-center bg-white rounded-xl hover:bg-gray-100 transition-all border border-gray-100 disabled:opacity-30 active:scale-90"
                                             >
                                                 <Plus class="w-4 h-4" />
                                             </button>
@@ -267,7 +272,7 @@ onMounted(async () => {
 
                     <!-- Desktop Sidebar Summary -->
                     <div class="w-96 flex-shrink-0">
-                        <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 sticky top-24">
+                        <div class="bg-white rounded-3xl border border-gray-100 p-6 sticky top-24">
                             <h2 class="text-xl font-semibold text-gray-900 mb-6">Ringkasan Pesanan</h2>
 
                             <div class="space-y-4 mb-6">
@@ -301,10 +306,10 @@ onMounted(async () => {
                                 <button
                                     @click="proceedToCheckout"
                                     :disabled="selectedCartItems.length === 0"
-                                    class="w-full bg-red-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-2 text-lg"
+                                    class="w-full bg-red-600 text-white py-4 px-4 rounded-2xl font-black uppercase tracking-widest hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-400 transition-all active:scale-95 flex items-center justify-center space-x-2 text-sm border border-red-500"
                                 >
                                     <CreditCard class="w-5 h-5" />
-                                    <span>Lanjutkan ke Pembayaran</span>
+                                    <span>Checkout Sekarang</span>
                                 </button>
 
                                 <button
@@ -330,14 +335,8 @@ onMounted(async () => {
                             <h1 class="text-white font-bold text-lg">Keranjang Belanja</h1>
                             <p class="text-white text-sm opacity-90">Pilih produk yang ingin dibeli</p>
                         </div>
-                        <div class="relative">
-                            <div class="w-12 h-12 bg-yellow-400 rounded-full flex items-center justify-center">
-                                <span class="text-red-500 font-bold text-lg">🛒</span>
-                            </div>
-                            <!-- Confetti elements -->
-                            <div class="absolute -top-1 -right-1 w-3 h-3 bg-red-400 rounded-full"></div>
-                            <div class="absolute -bottom-1 -left-1 w-2 h-2 bg-blue-400 rounded-full"></div>
-                            <div class="absolute top-0 left-0 w-2 h-2 bg-pink-400 rounded-full"></div>
+                        <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
+                            <ShoppingBag class="w-6 h-6 text-white" />
                         </div>
                     </div>
                 </div>
@@ -370,7 +369,7 @@ onMounted(async () => {
 
                     <div v-else class="space-y-3">
                         <!-- Cart Items -->
-                        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+                        <div class="bg-white rounded-3xl border border-gray-100">
                             <div class="px-3 py-2 border-b border-gray-200">
                                 <div class="flex items-center justify-between">
                                     <div class="flex items-center space-x-2">
@@ -378,18 +377,18 @@ onMounted(async () => {
                                             type="checkbox"
                                             :checked="selectedItems.size === cartItems.length"
                                             @change="toggleSelectAll"
-                                            class="w-4 h-4 text-red-600 rounded focus:ring-red-500"
+                                            class="w-4 h-4 text-red-600 rounded-lg focus:ring-red-500 border-gray-200"
                                         />
-                                        <h2 class="text-sm font-semibold text-gray-900">
+                                        <h2 class="text-[10px] font-black text-gray-900 uppercase tracking-widest">
                                             Pilih Semua ({{ cartItems.length }})
                                         </h2>
                                     </div>
                                     <button
                                         v-if="selectedCartItems.length > 0"
                                         @click="() => selectedCartItems.forEach(item => removeItemHandler(item.id))"
-                                        class="text-red-500 hover:text-red-700 text-xs font-medium"
+                                        class="text-red-600 hover:text-red-700 text-[10px] font-black uppercase tracking-widest"
                                     >
-                                        Hapus Terpilih
+                                        Hapus
                                     </button>
                                 </div>
                             </div>
@@ -406,14 +405,15 @@ onMounted(async () => {
                                             type="checkbox"
                                             :checked="selectedItems.has(item.id)"
                                             @change="toggleSelectItem(item.id)"
-                                            class="w-4 h-4 text-red-600 rounded focus:ring-red-500 mt-1"
+                                            class="w-5 h-5 text-red-600 rounded-xl focus:ring-red-500 border-gray-200 mt-0.5"
                                         />
 
                                         <!-- Product Image -->
                                         <img
-                                            :src="item.product.image"
+                                            :src="item.product.image_url || item.product.image"
                                             :alt="item.product.name"
                                             class="w-14 h-14 object-cover rounded-lg flex-shrink-0"
+                                            @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
                                         />
 
                                         <!-- Product Info -->
@@ -472,7 +472,7 @@ onMounted(async () => {
                         </div>
 
                         <!-- Order Summary -->
-                        <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-3">
+                        <div class="bg-white rounded-3xl border border-gray-100 p-3">
                             <h2 class="text-sm font-semibold text-gray-900 mb-3">Ringkasan Pesanan</h2>
 
                             <div class="space-y-2 mb-3">
@@ -506,10 +506,10 @@ onMounted(async () => {
                                 <button
                                     @click="proceedToCheckout"
                                     :disabled="selectedCartItems.length === 0"
-                                    class="w-full bg-red-600 text-white py-2 px-3 rounded-lg font-semibold hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-2 text-sm"
+                                    class="w-full bg-red-600 text-white py-3 px-3 rounded-2xl font-black uppercase tracking-widest hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-400 transition-all active:scale-95 flex items-center justify-center space-x-2 text-xs border border-red-500"
                                 >
                                     <CreditCard class="w-4 h-4" />
-                                    <span>Lanjutkan ke Pembayaran</span>
+                                    <span>Checkout ({{ selectedCartItems.length }})</span>
                                 </button>
 
                                 <button

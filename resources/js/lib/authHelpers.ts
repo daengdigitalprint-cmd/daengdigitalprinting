@@ -9,8 +9,8 @@ export const showLoginRequired = (message: string = 'Silakan login terlebih dahu
         showCancelButton: true,
         confirmButtonText: 'Login Sekarang',
         cancelButtonText: 'Nanti Saja',
-        confirmButtonColor: '#dc2626',
-        cancelButtonColor: '#dc2626',
+        confirmButtonColor: '#991b1b', // brand red
+        cancelButtonColor: '#6b7280',
         reverseButtons: true,
         width: window.innerWidth < 768 ? '90vw' : '28rem',
         customClass: {
@@ -60,8 +60,8 @@ export const showLoginRequiredForCart = () => {
         showCancelButton: true,
         confirmButtonText: 'Login Sekarang',
         cancelButtonText: 'Nanti Saja',
-        confirmButtonColor: '#dc2626',
-        cancelButtonColor: '#dc2626',
+        confirmButtonColor: '#991b1b', // brand red
+        cancelButtonColor: '#6b7280',
         reverseButtons: true,
         width: window.innerWidth < 768 ? '95vw' : '32rem',
         customClass: {
@@ -92,8 +92,8 @@ export const showLoginRequiredForDigital = () => {
         showCancelButton: true,
         confirmButtonText: 'Login Sekarang',
         cancelButtonText: 'Nanti Saja',
-        confirmButtonColor: '#dc2626',
-        cancelButtonColor: '#dc2626',
+        confirmButtonColor: '#991b1b', // brand red
+        cancelButtonColor: '#6b7280',
         reverseButtons: true,
         width: window.innerWidth < 768 ? '90vw' : '28rem',
         customClass: {
@@ -124,8 +124,8 @@ export const showLoginRequiredForLike = () => {
         showCancelButton: true,
         confirmButtonText: 'Login Sekarang',
         cancelButtonText: 'Nanti Saja',
-        confirmButtonColor: '#dc2626',
-        cancelButtonColor: '#dc2626',
+        confirmButtonColor: '#991b1b', // brand red
+        cancelButtonColor: '#6b7280',
         reverseButtons: true,
         width: window.innerWidth < 768 ? '90vw' : '28rem',
         customClass: {
@@ -154,20 +154,7 @@ export const showSuccessMessage = (title: string, message: string) => {
         text: message,
         icon: 'success',
         confirmButtonText: 'OK',
-        confirmButtonColor: '#dc2626',
-        width: window.innerWidth < 768 ? '90vw' : '30rem',
-        customClass: {
-            popup: 'swal2-popup swal2-compact',
-            title: 'swal2-title',
-            confirmButton: 'swal2-confirm'
-        },
-        buttonsStyling: true,
-        showClass: {
-            popup: 'animate__animated animate__fadeInDown animate__faster'
-        },
-        hideClass: {
-            popup: 'animate__animated animate__fadeOutUp animate__faster'
-        }
+        confirmButtonColor: '#dc2626', // Brand Red
     });
 };
 
@@ -177,19 +164,6 @@ export const showErrorMessage = (title: string, message: string) => {
         text: message,
         icon: 'error',
         confirmButtonText: 'OK',
-        confirmButtonColor: '#dc2626',
-        width: window.innerWidth < 768 ? '90vw' : '30rem',
-        customClass: {
-            popup: 'swal2-popup swal2-compact',
-            title: 'swal2-title',
-            confirmButton: 'swal2-confirm'
-        },
-        buttonsStyling: true,
-        showClass: {
-            popup: 'animate__animated animate__fadeInDown animate__faster'
-        },
-        hideClass: {
-            popup: 'animate__animated animate__fadeOutUp animate__faster'
-        }
+        confirmButtonColor: '#dc2626', // Brand Red
     });
 };

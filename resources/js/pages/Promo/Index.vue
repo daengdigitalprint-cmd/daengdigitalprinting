@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import ProductCard from '@/components/ProductCard.vue';
+
+import { Ticket } from 'lucide-vue-next';
 
 interface PromoProduct {
     id: number;
@@ -14,6 +17,7 @@ interface PromoProduct {
     soldCount: number;
     location: string;
     image: string;
+    image_url?: string;
     badge: string;
     badgeColor: string;
     stock: number;
@@ -30,7 +34,12 @@ defineProps<Props>();
 
 <template>
     <StoreLayout>
-        <Head title="Promo - Daeng Digital Printing" />
+        <SEO 
+            title="Promo - Daeng Digital Printing"
+            description="Temukan promo spesial dan diskon menarik untuk produk cetak di Daeng Digital Printing Makassar. Hemat lebih banyak untuk kebutuhan printing Anda!"
+            keywords="promo cetak makassar, diskon printing, promo spanduk, promo banner murah"
+            url="https://daengdigitalprinting.com/promo"
+        />
         
         <div class="min-h-screen bg-gray-50">
             <!-- Top Promotional Banner -->
@@ -40,14 +49,8 @@ defineProps<Props>();
                         <h1 class="text-white font-bold text-lg">Promo spesial hari ini</h1>
                         <p class="text-white text-sm opacity-90">Banyak promo yang pas buat kamu!</p>
                     </div>
-                    <div class="relative">
-                        <div class="w-12 h-12 bg-orange-500 rounded-full flex items-center justify-center">
-                            <span class="text-white font-bold text-lg">%</span>
-                        </div>
-                        <!-- Confetti elements -->
-                        <div class="absolute -top-1 -right-1 w-3 h-3 bg-red-400 rounded-full"></div>
-                        <div class="absolute -bottom-1 -left-1 w-2 h-2 bg-red-400 rounded-full"></div>
-                        <div class="absolute top-0 left-0 w-2 h-2 bg-red-400 rounded-full"></div>
+                    <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
+                        <Ticket class="w-6 h-6 text-white" />
                     </div>
                 </div>
             </div>
@@ -75,7 +78,8 @@ defineProps<Props>();
                             slug: product.slug,
                             price: product.price,
                             original_price: product.originalPrice,
-                            image: product.image,
+                            image: product.image_url || product.image,
+                            image_url: product.image_url,
                             stock: product.stock,
                             isLiked: product.isLiked
                         }"

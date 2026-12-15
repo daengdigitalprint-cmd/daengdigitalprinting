@@ -62,6 +62,7 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import { alertConfirm } from '@/lib/sweetalert';
 
 defineProps<{ flashSales: any[] }>();
 
@@ -79,8 +80,10 @@ const formatPrice = (price: number) => {
 };
 
 const deleteFlashSale = (id: number) => {
-  if (confirm('Yakin hapus flash sale ini?')) {
-    router.delete(`/admin/flash-sales/${id}`);
-  }
+  alertConfirm('Hapus Flash Sale', 'Apakah Anda yakin ingin menghapus flash sale ini?').then((result) => {
+    if (result.isConfirmed) {
+      router.delete(`/admin/flash-sales/${id}`);
+    }
+  });
 };
-</script> 
+</script>

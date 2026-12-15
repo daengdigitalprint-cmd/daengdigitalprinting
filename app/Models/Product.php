@@ -11,6 +11,8 @@ class Product extends Model
 {
     use HasFactory;
 
+    protected $appends = ['image_url', 'images_urls'];
+
     protected $fillable = [
         'name',
         'slug',

@@ -1,1 +1,0 @@
-[03-Sep-2025 01:22:22 UTC] PHP Fatal error:  Composer detected issues in your platform: Your Composer dependencies require a PHP version ">= 8.2.0". You are running 7.4.33. in /home/juarauko/daengdigitalprinting.com/vendor/composer/platform_check.php on line 24

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
+import { alertError } from '@/lib/sweetalert';
 import CheckoutLayout from '@/layouts/CheckoutLayout.vue';
 import { 
     ArrowLeft, 
@@ -202,12 +203,12 @@ const toggleBankDropdown = () => {
 
 const proceedToPayment = async () => {
     if (!selectedPaymentMethod.value) {
-        alert('Pilih metode pembayaran terlebih dahulu');
+        alertError('Pilih Pembayaran', 'Pilih metode pembayaran terlebih dahulu');
         return;
     }
 
     if (selectedPaymentMethod.value === 'bank_transfer' && !selectedBankAccount.value) {
-        alert('Pilih rekening bank terlebih dahulu');
+        alertError('Pilih Rekening', 'Pilih rekening bank terlebih dahulu');
         return;
     }
 
@@ -229,7 +230,7 @@ const proceedToPayment = async () => {
         });
     } catch (error) {
         console.error('Payment error:', error);
-        alert('Terjadi kesalahan saat memproses pembayaran');
+        alertError('Kesalahan Pembayaran', 'Terjadi kesalahan saat memproses pembayaran');
     } finally {
         isProcessing.value = false;
     }

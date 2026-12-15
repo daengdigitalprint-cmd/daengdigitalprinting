@@ -249,17 +249,7 @@ onUnmounted(() => {
     
     <!-- Desktop Layout -->
     <div class="hidden lg:block min-h-screen bg-gray-50">
-        <Head title="Daeng Digital Printing - Toko Online Terpercaya">
-            <meta name="description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-            <meta name="keywords" content="toko online, cetak spanduk makassar, banner makassar, digital printing, produk berkualitas" />
-            <meta property="og:title" content="Daeng Digital Printing - Toko Online Terpercaya" />
-            <meta property="og:description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-            <meta property="og:type" content="website" />
-            <meta property="og:site_name" content="Daeng Digital Printing" />
-            <meta name="twitter:card" content="summary_large_image" />
-            <meta name="twitter:title" content="Daeng Digital Printing - Toko Online Terpercaya" />
-            <meta name="twitter:description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-        </Head>
+        <!-- SEO Head tags are managed by individual pages, not the layout -->
 
                  <!-- Desktop Header -->
          <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
@@ -269,7 +259,7 @@ onUnmounted(() => {
                      <Link href="/" class="flex items-center p-0">
                                                    <img 
                               src="/logo.png" 
-                              alt="Daeng Digital Printing" 
+                              :alt="$page.props.name" 
                               class="w-20 h-20 object-contain"
                               @error="(event) => { 
                                   try { 
@@ -395,17 +385,7 @@ onUnmounted(() => {
 
     <!-- Mobile Layout (Existing) -->
     <div class="lg:hidden min-h-screen bg-gray-50 max-w-md mx-auto">
-        <Head title="Daeng Digital Printing - Toko Online Terpercaya">
-            <meta name="description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-            <meta name="keywords" content="toko online, cetak spanduk makassar, banner makassar, digital printing, produk berkualitas" />
-            <meta property="og:title" content="Daeng Digital Printing - Toko Online Terpercaya" />
-            <meta property="og:description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-            <meta property="og:type" content="website" />
-            <meta property="og:site_name" content="Daeng Digital Printing" />
-            <meta name="twitter:card" content="summary_large_image" />
-            <meta name="twitter:title" content="Daeng Digital Printing - Toko Online Terpercaya" />
-            <meta name="twitter:description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-        </Head>
+        <!-- SEO Head tags are managed by individual pages, not the layout -->
 
         <!-- Top Bar -->
          <div class="bg-white text-gray-800 shadow-sm border-b border-gray-200">
@@ -414,7 +394,7 @@ onUnmounted(() => {
                     <div class="flex items-center space-x-3 flex-1">
                                                                                                    <img 
                               src="/logo.png" 
-                              alt="Daeng Digital Printing" 
+                              :alt="$page.props.name" 
                               class="w-16 h-16 object-contain flex-shrink-0"
                               @error="(event) => { 
                                   try { 
@@ -536,7 +516,7 @@ onUnmounted(() => {
                             </svg>
                         </div>
                         <div>
-                            <h3 class="font-semibold text-sm">Daeng Digital Printing</h3>
+                            <h3 class="font-semibold text-sm">{{ $page.props.name }}</h3>
                             <p class="text-xs opacity-90">Biasanya membalas dalam beberapa menit</p>
                         </div>
                     </div>

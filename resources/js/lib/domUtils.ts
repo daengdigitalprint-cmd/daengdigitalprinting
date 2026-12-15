@@ -4,7 +4,7 @@ export class DOMUtils {
     private retryAttempts = 0;
     private maxRetries = 3;
 
-    private constructor() {}
+    private constructor() { }
 
     public static getInstance(): DOMUtils {
         if (!DOMUtils.instance) {
@@ -204,7 +204,7 @@ export class DOMUtils {
             return operation();
         } catch (error) {
             console.error(errorMessage || 'DOM operation failed:', error);
-            
+
             if (fallback) {
                 try {
                     return fallback();
@@ -212,7 +212,7 @@ export class DOMUtils {
                     console.error('Fallback operation also failed:', fallbackError);
                 }
             }
-            
+
             return undefined;
         }
     }
@@ -221,24 +221,24 @@ export class DOMUtils {
     public waitForElement(selector: string, timeout = 5000): Promise<Element | null> {
         return new Promise((resolve) => {
             const startTime = Date.now();
-            
+
             const checkElement = () => {
                 const element = document.querySelector(selector);
-                
+
                 if (element) {
                     resolve(element);
                     return;
                 }
-                
+
                 if (Date.now() - startTime > timeout) {
                     console.warn(`Timeout waiting for element: ${selector}`);
                     resolve(null);
                     return;
                 }
-                
+
                 requestAnimationFrame(checkElement);
             };
-            
+
             checkElement();
         });
     }
@@ -255,7 +255,7 @@ export class DOMUtils {
                 resolve();
                 return;
             }
-            
+
             document.addEventListener('DOMContentLoaded', () => resolve());
         });
     }
@@ -320,3 +320,55 @@ export const safeDOMOperation = <T>(operation: () => T, fallback?: () => T, erro
 export const waitForElement = (selector: string, timeout?: number) => domUtils.waitForElement(selector, timeout);
 export const waitForDOMReady = () => domUtils.waitForDOMReady();
 export const isDOMReady = () => domUtils.isDOMReady();
+
+/**
+ * Mendapatkan informasi CSRF token dari cookie (XSRF-TOKEN) atau meta tag (csrf-token)
+ * XSRF-TOKEN di cookie biasanya lebih fresh karena diupdate setiap request GET
+ */
+export const getCSRFTokenInfo = async (): Promise<{ value: string; header: string }> => {
+    try {
+        // 1. Prioritas: XSRF-TOKEN dari cookie (Encrypted, but Laravel handles it via X-XSRF-TOKEN header)
+        const xsrfToken = document.cookie
+            .split('; ')
+            .find(row => row.startsWith('XSRF-TOKEN='))
+            ?.split('=')[1];
+
+        if (xsrfToken) {
+            return {
+                value: decodeURIComponent(xsrfToken),
+                header: 'X-XSRF-TOKEN'
+            };
+        }
+
+        // 2. Fallback: Meta tag (Static, usually from initial page load)
+        const metaTag = document.querySelector('meta[name="csrf-token"]');
+        if (metaTag) {
+            const content = metaTag.getAttribute('content');
+            if (content) {
+                return { value: content, header: 'X-CSRF-TOKEN' };
+            }
+        }
+
+        // 3. Last resort: Wait a bit for meta tag if it's missing (rare)
+        const delayedMetaTag = await domUtils.waitForElement('meta[name="csrf-token"]', 2000);
+        if (delayedMetaTag) {
+            const content = domUtils.safeGetAttribute(delayedMetaTag, 'content');
+            if (content) {
+                return { value: content, header: 'X-CSRF-TOKEN' };
+            }
+        }
+
+        return { value: '', header: 'X-CSRF-TOKEN' };
+    } catch (error) {
+        console.warn('Could not retrieve CSRF token:', error);
+        return { value: '', header: 'X-CSRF-TOKEN' };
+    }
+};
+
+/**
+ * Shortcut untuk mendapatkan nilai CSRF token saja
+ */
+export const getCSRFToken = async (): Promise<string> => {
+    const info = await getCSRFTokenInfo();
+    return info.value;
+};

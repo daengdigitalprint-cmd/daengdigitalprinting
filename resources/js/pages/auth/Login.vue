@@ -26,7 +26,7 @@ const submit = () => {
         <div class="w-full max-w-md mx-auto">
             <!-- Logo & Judul -->
             <div class="flex flex-col items-center mb-6">
-                <img src="/logo.png" alt="Daeng Digital Printing" class="h-16 mb-4" />
+                <img src="/logo.png" :alt="$page.props.name" class="h-16 mb-4" />
                 <h2 class="text-2xl font-bold text-gray-900 mb-1">Masuk Akun </h2>
                 <div class="text-sm text-gray-500 mb-4">
                     Belum punya akun?

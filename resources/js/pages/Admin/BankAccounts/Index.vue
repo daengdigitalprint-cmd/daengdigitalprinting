@@ -13,6 +13,7 @@ import {
     CheckCircle,
     XCircle
 } from 'lucide-vue-next';
+import { alertConfirm } from '@/lib/sweetalert';
 
 interface BankAccount {
     id: number;
@@ -34,9 +35,11 @@ const props = defineProps<Props>();
 const page = usePage();
 
 const deleteBankAccount = (id: number) => {
-    if (confirm('Apakah Anda yakin ingin menghapus rekening bank ini?')) {
-        router.delete(`/admin/bank-accounts/${id}`);
-    }
+    alertConfirm('Hapus Rekening', 'Apakah Anda yakin ingin menghapus rekening bank ini?').then((result) => {
+        if (result.isConfirmed) {
+            router.delete(`/admin/bank-accounts/${id}`);
+        }
+    });
 };
 </script>
 
@@ -60,10 +63,6 @@ const deleteBankAccount = (id: number) => {
                 </Link>
             </div>
 
-            <!-- Success Message -->
-            <div v-if="(page.props as any).flash?.success" class="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-                {{ (page.props as any).flash.success }}
-            </div>
 
             <!-- Bank Accounts List -->
             <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">

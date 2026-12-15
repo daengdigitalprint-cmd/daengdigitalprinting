@@ -12,6 +12,7 @@ class Cart extends Model
 
     protected $fillable = [
         'user_id',
+        'session_id',
         'product_id',
         'quantity',
     ];
@@ -33,5 +34,15 @@ class Cart extends Model
     public function getTotalPriceAttribute()
     {
         return $this->quantity * $this->product->price;
+    }
+
+    public function scopeForSession($query, string $sessionId)
+    {
+        return $query->whereNull('user_id')->where('session_id', $sessionId);
+    }
+
+    public function scopeForUser($query, int $userId)
+    {
+        return $query->where('user_id', $userId);
     }
 } 

@@ -9,10 +9,6 @@
                 <p class="text-gray-600">Kelola pengaturan aplikasi dan integrasi</p>
             </div>
 
-            <!-- Success Message -->
-            <div v-if="(page.props as any).flash?.success" class="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg">
-                {{ (page.props as any).flash.success }}
-            </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- WhatsApp Settings -->
@@ -190,7 +186,7 @@
                                     Kelola Pengaturan
                                 </a>
                                 <button
-                                    @click="testRajaOngkir"
+                                    @click="testRajaOngkir()"
                                     :disabled="testingRajaOngkir"
                                     class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 >
@@ -253,6 +249,73 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Midtrans Settings -->
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+                    <div class="p-6">
+                        <div class="flex items-center mb-4">
+                            <div class="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center mr-3">
+                                <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-lg font-semibold text-gray-900">Pengaturan Midtrans</h2>
+                                <p class="text-sm text-gray-600">Integrasi sistem pembayaran otomatis</p>
+                            </div>
+                        </div>
+
+                        <form @submit.prevent="updateMidtrans" class="space-y-4">
+                            <div>
+                                <label for="merchant_id" class="block text-sm font-medium text-gray-700 mb-2">
+                                    Merchant ID
+                                </label>
+                                <input id="merchant_id" v-model="midtransForm.merchant_id" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" :class="{ 'border-red-500': midtransErrors.merchant_id }" />
+                                <p v-if="midtransErrors.merchant_id" class="mt-1 text-sm text-red-600">{{ midtransErrors.merchant_id }}</p>
+                            </div>
+
+                            <div>
+                                <label for="client_key" class="block text-sm font-medium text-gray-700 mb-2">
+                                    Client Key
+                                </label>
+                                <input id="client_key" v-model="midtransForm.client_key" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" :class="{ 'border-red-500': midtransErrors.client_key }" />
+                                <p v-if="midtransErrors.client_key" class="mt-1 text-sm text-red-600">{{ midtransErrors.client_key }}</p>
+                            </div>
+
+                            <div>
+                                <label for="server_key" class="block text-sm font-medium text-gray-700 mb-2">
+                                    Server Key
+                                </label>
+                                <input id="server_key" v-model="midtransForm.server_key" type="password" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" :class="{ 'border-red-500': midtransErrors.server_key }" />
+                                <p v-if="midtransErrors.server_key" class="mt-1 text-sm text-red-600">{{ midtransErrors.server_key }}</p>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="flex items-center">
+                                    <input id="is_production" v-model="midtransForm.is_production" type="checkbox" class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
+                                    <label for="is_production" class="ml-2 block text-sm text-gray-700">Production Mode</label>
+                                </div>
+                                <div class="flex items-center">
+                                    <input id="is_3ds" v-model="midtransForm.is_3ds" type="checkbox" class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
+                                    <label for="is_3ds" class="ml-2 block text-sm text-gray-700">Enable 3DS</label>
+                                </div>
+                            </div>
+
+                            <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600">
+                                <p class="font-bold mb-1">Notification URL:</p>
+                                <p class="font-mono break-all">{{ app.url }}/midtrans/notification</p>
+                                <p class="mt-1">Masukkan URL ini di Dashboard Midtrans (Settings > Configuration).</p>
+                            </div>
+
+                            <div class="flex justify-end">
+                                <button type="submit" :disabled="midtransSubmitting" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <span v-if="midtransSubmitting">Menyimpan...</span>
+                                    <span v-else>Simpan Pengaturan Midtrans</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             </div>
 
             <!-- Current Settings Info -->
@@ -294,7 +357,19 @@
                         <div class="space-y-1 text-sm text-gray-600">
                             <p><span class="font-medium">Status:</span> <span class="text-green-600">Aktif</span></p>
                             <p><span class="font-medium">Fungsi:</span> Pembayaran transfer bank</p>
-                            <p><span class="font-medium">Pengaturan:</span> Dapat dikonfigurasi di admin</p>
+                            <p><span class="font-medium">Pengaturan:</span> Konfigurasi manual</p>
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-lg border border-gray-200">
+                        <h4 class="font-medium text-gray-900 mb-2">Midtrans</h4>
+                        <div class="space-y-1 text-sm text-gray-600">
+                            <p><span class="font-medium">Mode:</span> 
+                                <span :class="midtrans.is_production ? 'text-green-600' : 'text-blue-600'">
+                                    {{ midtrans.is_production ? 'Production' : 'Sandbox (Testing)' }}
+                                </span>
+                            </p>
+                            <p><span class="font-medium">Merchant ID:</span> {{ midtrans.merchant_id || 'Not set' }}</p>
+                            <p><span class="font-medium">Client Key:</span> {{ midtrans.client_key ? '********' : 'Not set' }}</p>
                         </div>
                     </div>
                 </div>
@@ -307,6 +382,9 @@
 import { ref, reactive, watch } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import { getCSRFTokenInfo } from '@/lib/domUtils';
+import { Shield } from 'lucide-vue-next';
+import { alertSuccess, alertError, toast } from '@/lib/sweetalert';
 
 interface Props {
     whatsapp: {
@@ -322,6 +400,14 @@ interface Props {
         connected: boolean;
         account_type: string;
         message?: string;
+    };
+    midtrans: {
+        merchant_id: string;
+        client_key: string;
+        server_key: string;
+        is_production: boolean;
+        is_sanitized: boolean;
+        is_3ds: boolean;
     };
 }
 
@@ -353,23 +439,33 @@ watch(() => props.rajaOngkir, (newStatus: any) => {
 const testingRajaOngkir = ref(false);
 const testResult = ref<any>(null);
 
-const testRajaOngkir = async () => {
+const testRajaOngkir = async (isRetry: boolean = false) => {
     testingRajaOngkir.value = true;
     testResult.value = null;
 
     try {
+        const csrfInfo = await getCSRFTokenInfo();
+        
         const response = await fetch('/admin/settings/shipping/test', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                [csrfInfo.header]: csrfInfo.value,
+                'Accept': 'application/json',
             },
             body: JSON.stringify({
                 api_key: 'fa39f5b47d942f0f06a8231bba2b6a78',
                 base_url: 'https://api.rajaongkir.com',
                 type: 'starter'
-            })
+            }),
+            credentials: 'same-origin'
         });
+
+        if (response.status === 419 && !isRetry) {
+            console.log('AdminSettings: CSRF expired, retrying test...');
+            await fetch('/cart/count', { credentials: 'same-origin' });
+            return await testRajaOngkir(true);
+        }
 
         const result = await response.json();
         testResult.value = result;
@@ -412,13 +508,14 @@ const updateWhatsApp = async () => {
             whatsapp_number: whatsappForm.number,
             business_name: whatsappForm.business_name,
         }).post('/admin/settings/whatsapp', {
-            onError: (errors) => {
+            onError: (errors: any) => {
                 whatsappErrors.value = errors;
             },
             onSuccess: () => {
                 // Reset form with new values
                 whatsappForm.number = props.whatsapp.number;
                 whatsappForm.business_name = props.whatsapp.business_name;
+                alertSuccess('Berhasil!', 'Pengaturan WhatsApp telah diperbarui.');
             },
         });
     } catch (error) {
@@ -446,13 +543,14 @@ const updateApp = async () => {
             app_name: appForm.name,
             app_url: appForm.url,
         }).post('/admin/settings/app', {
-            onError: (errors) => {
+            onError: (errors: any) => {
                 appErrors.value = errors;
             },
             onSuccess: () => {
                 // Reset form with new values
                 appForm.name = props.app.name;
                 appForm.url = props.app.url;
+                alertSuccess('Berhasil!', 'Pengaturan aplikasi telah diperbarui.');
             },
         });
     } catch (error) {
@@ -461,4 +559,44 @@ const updateApp = async () => {
         appSubmitting.value = false;
     }
 };
-</script> 
+
+// Midtrans form
+const midtransForm = reactive({
+    merchant_id: props.midtrans.merchant_id || '',
+    client_key: props.midtrans.client_key || '',
+    server_key: props.midtrans.server_key || '',
+    is_production: props.midtrans.is_production,
+    is_sanitized: props.midtrans.is_sanitized,
+    is_3ds: props.midtrans.is_3ds,
+});
+
+const midtransErrors = ref<Record<string, string>>({});
+const midtransSubmitting = ref(false);
+
+const updateMidtrans = async () => {
+    midtransSubmitting.value = true;
+    midtransErrors.value = {};
+
+    try {
+        await useForm({
+            merchant_id: midtransForm.merchant_id,
+            client_key: midtransForm.client_key,
+            server_key: midtransForm.server_key,
+            is_production: midtransForm.is_production,
+            is_sanitized: midtransForm.is_sanitized,
+            is_3ds: midtransForm.is_3ds,
+        }).post('/admin/settings/midtrans', {
+            onError: (errors: any) => {
+                midtransErrors.value = errors;
+            },
+            onSuccess: () => {
+                alertSuccess('Berhasil!', 'Konfigurasi Midtrans telah diperbarui.');
+            },
+        });
+    } catch (error) {
+        console.error('Error updating Midtrans settings:', error);
+    } finally {
+        midtransSubmitting.value = false;
+    }
+};
+</script>

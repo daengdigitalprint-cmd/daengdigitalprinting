@@ -49,6 +49,12 @@ class BlogController extends Controller
                 'category' => $request->category,
                 'search' => $request->search,
             ],
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Blog - ' . config('app.name'),
+                'description' => 'Baca artikel terbaru seputar percetakan digital, tips desain, dan inspirasi kreatif dari ' . config('app.name') . '.',
+                'url' => route('blog.index'),
+            ]
         ]);
     }
 
@@ -115,12 +121,17 @@ class BlogController extends Controller
             'relatedBlogs' => $relatedBlogs,
             'recentBlogs' => $recentBlogs,
             'popularTags' => $popularTags,
+        ])->withViewData([
+            'meta' => [
+                'title' => $blog->getMetaTitle(),
+                'description' => $blog->getMetaDescription(),
+                'image' => $blog->featured_image_url ?: asset('images/og-default.jpg'),
+                'url' => route('blog.show', $blog->slug),
+                'type' => 'article',
+            ]
         ]);
     }
 
-    /**
-     * Get popular tags from blog meta_keywords
-     */
     private function getPopularTags()
     {
         // Get all published blogs with meta_keywords
@@ -166,14 +177,19 @@ class BlogController extends Controller
                 'description' => $category->description,
             ],
             'blogs' => $blogs,
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Kategori: ' . $category->name . ' - Blog',
+                'description' => $category->description ?: 'Artikel dalam kategori ' . $category->name . ' dari ' . config('app.name') . '.',
+                'url' => route('blog.category', $category->slug),
+            ]
         ]);
     }
 
     public function tag(string $tag): Response
     {
-        // Decode the tag from URL
         $decodedTag = urldecode($tag);
-        
+
         $blogs = Blog::with(['author', 'category'])
             ->published()
             ->where('meta_keywords', 'like', "%{$decodedTag}%")
@@ -183,6 +199,12 @@ class BlogController extends Controller
         return Inertia::render('Blog/Tag', [
             'tag' => $decodedTag,
             'blogs' => $blogs,
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Tag: ' . $decodedTag . ' - Blog',
+                'description' => 'Artikel bertag "' . $decodedTag . '" dari ' . config('app.name') . '.',
+                'url' => url()->current(),
+            ]
         ]);
     }
 

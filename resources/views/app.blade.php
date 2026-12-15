@@ -5,16 +5,34 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'Daeng Digital Printing') }}</title>
-        <meta name="description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!">
-        <meta name="keywords" content="toko online, cetak spanduk makassar, banner makassar, digital printing, produk berkualitas">
-        <meta property="og:title" content="{{ config('app.name', 'Daeng Digital Printing') }}">
-        <meta property="og:description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!">
-        <meta property="og:type" content="website">
-        <meta property="og:site_name" content="Daeng Digital Printing">
-        <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:title" content="{{ config('app.name', 'Daeng Digital Printing') }}">
-        <meta name="twitter:description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!">
+        {{-- Dynamic Meta Tags for Social Sharing (Server-side) --}}
+        @if(isset($meta))
+            <title>{{ $meta['title'] ?? config('app.name') }}</title>
+            <meta name="description" content="{{ $meta['description'] ?? '' }}">
+            <link rel="canonical" href="{{ $meta['url'] ?? url()->current() }}">
+
+            <!-- Open Graph / Facebook -->
+            <meta property="og:type" content="{{ $meta['type'] ?? 'website' }}">
+            <meta property="og:url" content="{{ $meta['url'] ?? url()->current() }}">
+            <meta property="og:title" content="{{ $meta['title'] ?? config('app.name') }}">
+            <meta property="og:description" content="{{ $meta['description'] ?? '' }}">
+            <meta property="og:image" content="{{ $meta['image'] ?? asset('images/og-default.jpg') }}">
+            @if(isset($meta['image']))
+                <meta property="og:image:secure_url" content="{{ $meta['image'] }}">
+            @endif
+
+            <!-- Twitter -->
+            <meta name="twitter:card" content="summary_large_image">
+            <meta name="twitter:url" content="{{ $meta['url'] ?? url()->current() }}">
+            <meta name="twitter:title" content="{{ $meta['title'] ?? config('app.name') }}">
+            <meta name="twitter:description" content="{{ $meta['description'] ?? '' }}">
+            <meta name="twitter:image" content="{{ $meta['image'] ?? asset('images/og-default.jpg') }}">
+
+            @if(isset($meta['price']))
+                <meta property="product:price:amount" content="{{ $meta['price'] }}">
+                <meta property="product:price:currency" content="IDR">
+            @endif
+        @endif
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" crossorigin="anonymous" />

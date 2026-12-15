@@ -2,6 +2,7 @@ import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { ZiggyVue } from 'ziggy-js';
+import { Ziggy } from './ziggy';
 import type { DefineComponent } from 'vue';
 
 // Type declaration untuk Ziggy
@@ -13,27 +14,9 @@ declare global {
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
-// Load Ziggy routes from public directory
-const loadZiggyRoutes = async () => {
-    try {
-        const response = await fetch('/ziggy.js');
-        const ziggyContent = await response.text();
-        // Extract routes from ziggy.js content
-        const routesMatch = ziggyContent.match(/const Ziggy = ({.*?});/s);
-        if (routesMatch) {
-            const routesData = JSON.parse(routesMatch[1]);
-            window.Ziggy = routesData;
-        }
-    } catch (error) {
-        console.warn('Failed to load Ziggy routes:', error);
-    }
-};
-
-// Initialize app after Ziggy is loaded
+// Initialize app with build-time Ziggy routes
 const initApp = async () => {
     try {
-        await loadZiggyRoutes();
-        
         // Add global window error handlers
         if (typeof window !== 'undefined') {
             window.addEventListener('error', (event) => {
@@ -49,7 +32,7 @@ const initApp = async () => {
                     }
                 }
             });
-            
+
             // Handle unhandled promise rejections
             window.addEventListener('unhandledrejection', (event) => {
                 const error = event.reason;
@@ -65,7 +48,7 @@ const initApp = async () => {
                 }
             });
         }
-        
+
         createInertiaApp({
             title: (title) => `${title} - ${appName}`,
             resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob<DefineComponent>('./Pages/**/*.vue')),
@@ -76,11 +59,11 @@ const initApp = async () => {
                         console.error('Mount element not found');
                         return;
                     }
-                    
+
                     const app = createApp({ render: () => h(App, props) });
                     app.use(plugin);
-                    app.use(ZiggyVue);
-                    
+                    app.use(ZiggyVue, Ziggy as any);
+
                     // Add global error handler with DOM error filtering
                     app.config.errorHandler = (error, instance, info) => {
                         // Check if error is related to DOM manipulation
@@ -95,12 +78,12 @@ const initApp = async () => {
                             // Don't log full error for DOM-related issues
                             return;
                         }
-                        
+
                         console.error('Vue Error:', error);
                         console.error('Component:', instance);
                         console.error('Info:', info);
                     };
-                    
+
                     app.mount(el);
                 } catch (error) {
                     console.error('Error in app setup:', error);
@@ -115,3 +98,4 @@ const initApp = async () => {
 initApp();
 
 export default {};
+

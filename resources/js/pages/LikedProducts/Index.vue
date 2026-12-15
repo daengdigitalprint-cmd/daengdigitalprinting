@@ -3,7 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { Heart, ArrowLeft } from 'lucide-vue-next';
 import { addToCart as addToCartComposable } from '@/composables/useCart';
-import { showLoginRequiredForCart, showErrorMessage } from '@/lib/authHelpers';
+import { showErrorMessage } from '@/lib/authHelpers';
 
 interface LikedProduct {
     id: number;
@@ -40,14 +40,8 @@ const formatPrice = (price: number) => {
 const addToCartHandler = async (product: any, quantity: number) => {
     try {
         const result = await addToCartComposable(product.id, quantity);
-        if (result.success) {
-            // Produk berhasil ditambahkan ke keranjang
-        } else {
-            if (result.message.includes('login')) {
-                showLoginRequiredForCart();
-            } else {
-                showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-            }
+        if (!result.success) {
+            showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
         }
     } catch {
         showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');

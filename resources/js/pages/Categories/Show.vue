@@ -1,6 +1,12 @@
 <template>
   <StoreLayout>
-    <Head :title="`${category.name} - Daeng Digital Printing`" />
+    <SEO 
+      :title="category.name"
+      :description="category.description"
+      :image="category.image || undefined"
+      :url="`https://daengdigitalprinting.com/categories/${category.slug}`"
+      :structuredData="categoryStructuredData"
+    />
     
     <!-- Mobile Layout -->
     <div class="lg:hidden">
@@ -125,8 +131,10 @@
 </template>
 
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
+import SEO from '@/components/SEO.vue';
 import ProductCard from '@/components/ProductCard.vue';
 
 interface Product {
@@ -152,5 +160,30 @@ interface Props {
   category: Category;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+const categoryStructuredData = computed(() => ({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    'itemListElement': [
+        {
+            '@type': 'ListItem',
+            'position': 1,
+            'name': 'Beranda',
+            'item': 'https://daengdigitalprinting.com'
+        },
+        {
+            '@type': 'ListItem',
+            'position': 2,
+            'name': 'Kategori',
+            'item': 'https://daengdigitalprinting.com/categories'
+        },
+        {
+            '@type': 'ListItem',
+            'position': 3,
+            'name': props.category.name,
+            'item': `https://daengdigitalprinting.com/categories/${props.category.slug}`
+        }
+    ]
+}));
 </script> 

@@ -52,6 +52,13 @@ class CategoryController extends Controller
                     ];
                 }),
             ],
+        ])->withViewData([
+            'meta' => [
+                'title' => $category->name,
+                'description' => substr(strip_tags($category->description ?? ''), 0, 160),
+                'image' => $category->image ? asset('storage/' . $category->image) : asset('images/placeholder-category.svg'),
+                'url' => route('categories.show', $category->slug),
+            ]
         ]);
     }
 

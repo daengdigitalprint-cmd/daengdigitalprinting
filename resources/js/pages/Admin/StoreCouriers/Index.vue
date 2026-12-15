@@ -17,10 +17,6 @@
                 </Link>
             </div>
 
-            <!-- Success Message -->
-            <div v-if="flashSuccess" class="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg">
-                {{ flashSuccess }}
-            </div>
 
             <!-- Kurir List -->
             <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
@@ -153,7 +149,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Plus, Truck } from 'lucide-vue-next';
-import { showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';
+import { alertConfirm, alertSuccess, alertError, toast } from '@/lib/sweetalert';
 
 interface StoreCourier {
     id: number;
@@ -191,20 +187,25 @@ const formatPrice = (price: number) => {
 const toggleStatus = async (courier: StoreCourier) => {
     try {
         await router.patch(route('admin.store-couriers.toggle-status', courier.id));
-        showSuccessMessage('Berhasil', 'Status kurir berhasil diubah');
+        toast.fire({
+            icon: 'success',
+            title: 'Status kurir berhasil diubah'
+        });
     } catch {
-        showErrorMessage('Error', 'Gagal mengubah status kurir');
+        alertError('Error', 'Gagal mengubah status kurir');
     }
 };
 
 const deleteCourier = async (courier: StoreCourier) => {
-    if (confirm(`Apakah Anda yakin ingin menghapus kurir "${courier.name}"?`)) {
-        try {
-            await router.delete(route('admin.store-couriers.destroy', courier.id));
-            showSuccessMessage('Berhasil', 'Kurir berhasil dihapus');
-        } catch {
-            showErrorMessage('Error', 'Gagal menghapus kurir');
+    alertConfirm('Hapus Kurir', `Apakah Anda yakin ingin menghapus kurir "${courier.name}"?`).then(async (result) => {
+        if (result.isConfirmed) {
+            try {
+                await router.delete(route('admin.store-couriers.destroy', courier.id));
+                alertSuccess('Berhasil', 'Kurir berhasil dihapus');
+            } catch {
+                alertError('Error', 'Gagal menghapus kurir');
+            }
         }
-    }
+    });
 };
 </script>

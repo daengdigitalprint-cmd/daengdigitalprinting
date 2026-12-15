@@ -223,7 +223,7 @@
               </div>
               
               <button
-                @click="$refs.fileInput.click()"
+                @click="triggerFileInput"
                 type="button"
                 class="w-full px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-gray-600 hover:border-gray-400 hover:text-gray-700 transition-colors"
               >
@@ -267,6 +267,7 @@ import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import CKEditor from '@/components/CKEditor.vue';
 import { ArrowLeft, Upload } from 'lucide-vue-next';
+import { alertError } from '@/lib/sweetalert';
 
 interface Category {
   id: number;
@@ -304,6 +305,10 @@ const { errors, processing } = form;
 
 const imagePreview = ref<string | null>(null);
 const fileInput = ref<HTMLInputElement>();
+
+const triggerFileInput = () => {
+  fileInput.value?.click();
+};
 
 
 
@@ -402,6 +407,7 @@ const submit = () => {
     },
     onError: (errors) => {
       console.error('Form errors:', errors);
+      alertError('Gagal Menyimpan', 'Mohon periksa kembali formulir Anda.');
     }
   });
 };

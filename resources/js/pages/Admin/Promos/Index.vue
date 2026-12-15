@@ -164,6 +164,7 @@ import { ref, computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Plus, Edit, Trash2 } from 'lucide-vue-next';
+import { alertConfirm, alertSuccess, alertError } from '@/lib/sweetalert';
 
 interface Promo {
     id: number;
@@ -248,8 +249,13 @@ const formatPrice = (price: number) => {
 };
 
 const deletePromo = (id: number) => {
-    if (confirm('Apakah Anda yakin ingin menghapus kode promo ini?')) {
-        router.delete(`/admin/promos/${id}`);
-    }
+    alertConfirm('Hapus Kode Promo', 'Apakah Anda yakin ingin menghapus kode promo ini?').then((result) => {
+        if (result.isConfirmed) {
+            router.delete(`/admin/promos/${id}`, {
+                onSuccess: () => alertSuccess('Berhasil', 'Kode promo berhasil dihapus'),
+                onError: () => alertError('Error', 'Gagal menghapus kode promo')
+            });
+        }
+    });
 };
 </script> 

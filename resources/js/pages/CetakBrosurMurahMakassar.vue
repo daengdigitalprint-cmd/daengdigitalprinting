@@ -1,14 +1,10 @@
 <template>
   <StoreLayout>
-    <Head>
-      <title>Cetak Brosur Murah Makassar Berkualitas - Daeng Digital Printing</title>
-      <meta name="description" content="Jasa cetak brosur murah Makassar dengan harga terjangkau dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama. Hubungi sekarang!">
-      <meta name="keywords" content="cetak brosur makassar, cetak brosur murah makassar, jasa cetak brosur makassar, cetak brosur digital makassar, harga cetak brosur makassar, tempat cetak brosur makassar, cetak brosur berkualitas makassar, cetak brosur cepat makassar, cetak brosur custom makassar">
-      <meta property="og:title" content="Cetak Brosur Murah Makassar Berkualitas - Daeng Digital Printing">
-      <meta property="og:description" content="Jasa cetak brosur murah Makassar dengan harga terjangkau dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama.">
-      <meta property="og:type" content="website">
-      <meta property="og:url" content="https://daengdigitalprinting.com/cetak-brosur-murah-makassar">
-    </Head>
+    <SEO 
+      title="Cetak Brosur Murah Makassar Berkualitas"
+      description="Jasa cetak brosur murah Makassar dengan harga terjangkau dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama. Hubungi sekarang!"
+      keywords="cetak brosur makassar, cetak brosur murah makassar, jasa cetak brosur makassar, cetak brosur digital makassar, harga cetak brosur makassar, tempat cetak brosur makassar, cetak brosur berkualitas makassar, cetak brosur cepat makassar, cetak brosur custom makassar"
+    />
 
     <div class="min-h-screen bg-white">
       <div class="max-w-7xl mx-auto px-6 py-8">
@@ -181,9 +177,13 @@
 </template>
 
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
+import { Head, usePage } from '@inertiajs/vue3'
 import StoreLayout from '@/layouts/StoreLayout.vue'
-import { ref } from 'vue'
+import SEO from '@/components/SEO.vue'
+import { ref, computed } from 'vue'
+
+const page = usePage()
+const appName = computed(() => page.props.name)
 
 const jenisBrosur = [
   {

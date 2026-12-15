@@ -1,6 +1,10 @@
 <template>
   <StoreLayout>
-    <Head :title="`Tag: ${tag} - Blog Daeng Digital Printing`" />
+    <SEO 
+      :title="`Tag: ${tag} - Blog Daeng Digital Printing`"
+      :description="`Artikel bertag ${tag} dari Daeng Digital Printing. Tips, tutorial, dan informasi seputar digital printing.`"
+      :url="`https://daengdigitalprinting.com/blog/tag/${tag}`"
+    />
     
     <!-- Breadcrumb -->
     <section class="bg-gray-50 py-3">
@@ -107,7 +111,8 @@
 </template>
 
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import Pagination from '@/components/Pagination.vue';
 

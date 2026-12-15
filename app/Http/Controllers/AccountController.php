@@ -3,62 +3,46 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
 class AccountController extends Controller
 {
     public function index(Request $request)
     {
-        // Get authenticated user
-        $user = $request->user();
-        
-        // Mock user data for demo
-        $userData = [
-            'id' => $user ? $user->id : 1,
-            'name' => $user ? $user->name : 'haerul hadi',
-            'email' => $user ? $user->email : 'haerul@example.com',
-            'phone' => $user ? $user->phone : null,
-            'avatar' => $user && $user->avatar ? asset('storage/' . $user->avatar) : null,
-            'balance' => 82246,
-            'gopayBalance' => 0
-        ];
+        $user = Auth::user();
 
-        // Mock reviews data
-        $reviews = [
-            [
-                'id' => 1,
-                'productName' => 'Kamera Belakang Mundur',
-                'productImage' => 'https://via.placeholder.com/60x60',
-                'rating' => 5,
-                'comment' => 'Produk bagus, pengiriman cepat'
-            ]
-        ];
-
-        // Get user addresses
-        $addresses = $user ? $user->addresses()->orderBy('is_primary', 'desc')->orderBy('created_at', 'desc')->get() : [];
-
-        // Get order status counts for the user
-        $orderStatusCounts = [];
-        if ($user) {
-            $orderStatusCounts = [
-                'pending' => $user->orders()->where('status', 'pending')->count(),
-                'processing' => $user->orders()->where('status', 'processing')->count(),
-                'shipped' => $user->orders()->where('status', 'shipped')->count(),
-                'completed' => $user->orders()->where('status', 'completed')->count(),
-            ];
-        } else {
-            // Mock data for demo
-            $orderStatusCounts = [
-                'pending' => 2,
-                'processing' => 1,
-                'shipped' => 1,
-                'completed' => 3,
-            ];
+        if (!$user) {
+            return redirect()->route('login');
         }
+
+        $userData = [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
+            'avatar' => $user->avatar ? asset('storage/' . $user->avatar) : null,
+        ];
+
+        $addresses = $user->addresses()
+            ->orderBy('is_primary', 'desc')
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        $statusCounts = $user->orders()
+            ->selectRaw("status, COUNT(*) as count")
+            ->groupBy('status')
+            ->pluck('count', 'status');
+
+        $orderStatusCounts = [
+            'pending' => (int) ($statusCounts['pending'] ?? 0),
+            'processing' => (int) ($statusCounts['processing'] ?? 0),
+            'shipped' => (int) ($statusCounts['shipped'] ?? 0),
+            'completed' => (int) ($statusCounts['completed'] ?? 0),
+        ];
 
         return Inertia::render('Account/Index', [
             'user' => $userData,
-            'reviews' => $reviews,
             'addresses' => $addresses,
             'orderStatusCounts' => $orderStatusCounts
         ]);

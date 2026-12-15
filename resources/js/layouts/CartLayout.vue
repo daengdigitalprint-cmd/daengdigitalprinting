@@ -39,13 +39,7 @@ onMounted(() => {
 
 <template>
     <div class="min-h-screen bg-gray-50 max-w-md mx-auto">
-        <Head title="Keranjang Belanja - Daeng Digital Printing">
-            <meta name="description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-            <meta name="keywords" content="keranjang belanja, cart, checkout, belanja online" />
-            <meta property="og:title" content="Keranjang Belanja - Daeng Digital Printing" />
-            <meta property="og:description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-            <meta property="og:type" content="website" />
-        </Head>
+        <!-- SEO Head tags are managed by Cart/Index.vue page -->
 
         <!-- Top Bar -->
         <div class="bg-white text-gray-800 shadow-sm border-b border-gray-200">
@@ -55,7 +49,7 @@ onMounted(() => {
                         <div class="w-7 h-7 bg-white rounded-full flex items-center justify-center flex-shrink-0">
                             <Package class="w-4 h-4 text-red-600" />
                         </div>
-                        <span class="text-base font-bold flex-shrink-0">Daeng Digital Printing</span>
+                        <span class="text-base font-bold flex-shrink-0">{{ $page.props.name }}</span>
                         
                         <!-- Search Bar -->
                         <div class="relative flex-1 max-w-xs ml-1 pr-2">

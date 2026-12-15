@@ -97,6 +97,15 @@ class DigitalProductController extends Controller
 
         return Inertia::render('DigitalProducts/Show', [
             'product' => $formattedProduct,
+        ])->withViewData([
+            'meta' => [
+                'title' => $product->name,
+                'description' => substr(strip_tags($product->description), 0, 160),
+                'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
+                'url' => route('digital-products.show', $product->slug),
+                'type' => 'product',
+                'price' => $product->price,
+            ]
         ]);
     }
 

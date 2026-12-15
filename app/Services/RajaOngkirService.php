@@ -57,55 +57,60 @@ class RajaOngkirService
     {
         $cacheKey = 'rajaongkir_cities_province_' . $provinceId;
         
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($provinceId) {
-            // If RajaOngkir is disabled, return fallback data
-            if (!$this->isEnabled()) {
-                return $this->getFallbackCities($provinceId);
+        // Check cache first
+        $cached = Cache::get($cacheKey);
+        if ($cached) {
+            return $cached;
+        }
+
+        // If RajaOngkir is disabled, return fallback data (don't cache)
+        if (!$this->isEnabled()) {
+            return $this->getFallbackCities($provinceId);
+        }
+        
+        try {
+            $citiesResponse = $this->makeRequest('GET', '/destination/city/' . $provinceId);
+            
+            $cities = null;
+            
+            if ($citiesResponse && isset($citiesResponse['rajaongkir']['status']['code']) && $citiesResponse['rajaongkir']['status']['code'] == 200) {
+                $results = $citiesResponse['rajaongkir']['results'] ?? [];
+                
+                $cities = collect($results)->map(function ($city) {
+                    return [
+                        'id' => $city['city_id'],
+                        'name' => $city['city_name'],
+                        'type' => $city['type'] ?? '',
+                        'postal_code' => $city['postal_code'] ?? '',
+                    ];
+                })->sortBy('name')->values();
+            } elseif ($citiesResponse && isset($citiesResponse['meta']['code']) && $citiesResponse['meta']['code'] == 200) {
+                $results = $citiesResponse['data'] ?? [];
+                
+                $cities = collect($results)->map(function ($city) {
+                    return [
+                        'id' => $city['id'],
+                        'name' => $city['name'],
+                        'type' => $city['type'] ?? '',
+                        'postal_code' => $city['postal_code'] ?? '',
+                    ];
+                })->sortBy('name')->values();
             }
             
-            try {
-                $citiesResponse = $this->makeRequest('GET', '/destination/city/' . $provinceId);
-                
-                if ($citiesResponse && isset($citiesResponse['rajaongkir']['status']['code']) && $citiesResponse['rajaongkir']['status']['code'] == 200) {
-                    $results = $citiesResponse['rajaongkir']['results'] ?? [];
-                    
-                    $cities = collect($results)->map(function ($city) {
-                        return [
-                            'id' => $city['city_id'],
-                            'name' => $city['city_name'],
-                            'type' => $city['type'] ?? '',
-                            'postal_code' => $city['postal_code'] ?? '',
-                        ];
-                    })->sortBy('name')->values();
-                    
-                    Log::info('RajaOngkirService: Cities processed:', $cities->toArray());
-                    return $cities;
-                } elseif ($citiesResponse && isset($citiesResponse['meta']['code']) && $citiesResponse['meta']['code'] == 200) {
-                    // New API format with meta and data
-                    $results = $citiesResponse['data'] ?? [];
-                    Log::info('RajaOngkirService: Cities using new API format, results count: ' . count($results));
-                    
-                    $cities = collect($results)->map(function ($city) {
-                        return [
-                            'id' => $city['id'],
-                            'name' => $city['name'],
-                            'type' => $city['type'] ?? '',
-                            'postal_code' => $city['postal_code'] ?? '',
-                        ];
-                    })->sortBy('name')->values();
-                    
-                    Log::info('RajaOngkirService: Cities processed:', $cities->toArray());
-                    return $cities;
-                }
-                
-                // If API fails, use fallback data
-                return $this->getFallbackCities($provinceId);
-                
-            } catch (\Exception $e) {
-                Log::error('Failed to get cities from API: ' . $e->getMessage());
-                return $this->getFallbackCities($provinceId);
+            if ($cities && $cities->isNotEmpty()) {
+                // Only cache successful results
+                Cache::put($cacheKey, $cities, $this->cacheDuration);
+                return $cities;
             }
-        });
+            
+            // Don't cache fallback
+            return $this->getFallbackCities($provinceId);
+            
+        } catch (\Exception $e) {
+            Log::error('Failed to get cities from API: ' . $e->getMessage());
+            // Don't cache error fallback
+            return $this->getFallbackCities($provinceId);
+        }
     }
 
     /**
@@ -175,6 +180,9 @@ class RajaOngkirService
                 ['id' => 3374, 'name' => 'SEMARANG', 'type' => 'Kota', 'postal_code' => '50111'],
                 ['id' => 3375, 'name' => 'PEKALONGAN', 'type' => 'Kota', 'postal_code' => '51111'],
                 ['id' => 3376, 'name' => 'TEGAL', 'type' => 'Kota', 'postal_code' => '52111'],
+            ],
+            73 => [ // SULAWESI SELATAN
+                ['id' => 648, 'name' => 'MAKASSAR', 'type' => 'Kota', 'postal_code' => '90111'],
             ],
         ];
         
@@ -284,37 +292,46 @@ class RajaOngkirService
     {
         $cacheKey = 'rajaongkir_districts_city_' . $cityId;
         
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($cityId) {
-            // If RajaOngkir is disabled, return empty collection
-            if (!$this->isEnabled()) {
-                return collect();
+        // Check cache first
+        $cached = Cache::get($cacheKey);
+        if ($cached) {
+            return $cached;
+        }
+
+        // If RajaOngkir is disabled, return empty collection
+        if (!$this->isEnabled()) {
+            return collect([]);
+        }
+        
+        try {
+            $districtsResponse = $this->makeRequest('GET', '/destination/district/' . $cityId);
+            
+            if ($districtsResponse && isset($districtsResponse['meta']['code']) && $districtsResponse['meta']['code'] == 200) {
+                $districts = collect($districtsResponse['data'] ?? [])->map(function ($district) {
+                    return [
+                        'id' => $district['id'],
+                        'name' => $district['name'],
+                    ];
+                })->sortBy('name')->values();
+                
+                if ($districts->isNotEmpty()) {
+                    Cache::put($cacheKey, $districts, $this->cacheDuration);
+                }
+                return $districts;
             }
             
-            try {
-                $districtsResponse = $this->makeRequest('GET', '/destination/district/' . $cityId);
-                
-                if ($districtsResponse && isset($districtsResponse['meta']['code']) && $districtsResponse['meta']['code'] == 200) {
-                    return collect($districtsResponse['data'] ?? [])->map(function ($district) {
-                        return [
-                            'id' => $district['id'],
-                            'name' => $district['name'],
-                        ];
-                    })->sortBy('name')->values();
-                }
-                
-                return collect();
-            } catch (\Exception $e) {
-                Log::error('Failed to get districts for city ID ' . $cityId . ': ' . $e->getMessage());
-                return collect();
-            }
-        });
+            return collect();
+        } catch (\Exception $e) {
+            Log::error('Failed to get districts for city ID ' . $cityId . ': ' . $e->getMessage());
+            return collect();
+        }
     }
 
     public function getSubdistricts($districtId)
     {
         // If RajaOngkir is disabled, return empty collection
         if (!$this->isEnabled()) {
-            return collect();
+            return collect([]);
         }
         
         try {
@@ -354,52 +371,73 @@ class RajaOngkirService
      */
     public function calculateCost($origin, $destination, $weight, $courier)
     {
+        // If RajaOngkir is disabled, return failure so controller uses fallback
+        if (!$this->isEnabled()) {
+            return [
+                'success' => false,
+                'message' => 'RajaOngkir is disabled'
+            ];
+        }
+
         $cacheKey = "rajaongkir_cost_v2_{$origin}_{$destination}_{$weight}_{$courier}";
         
-        return Cache::remember($cacheKey, $this->cacheDuration, function () use ($origin, $destination, $weight, $courier) {
-            try {
-                $response = $this->makeRequest('POST', '/calculate/district/domestic-cost', [
-                    'origin' => $origin,
-                    'destination' => $destination,
-                    'weight' => $weight,
-                    'courier' => $courier,
-                ]);
+        // Check cache first
+        $cached = Cache::get($cacheKey);
+        if ($cached) {
+            return $cached;
+        }
+
+        try {
+            $params = [
+                'origin' => $origin,
+                'destination' => $destination,
+                'weight' => $weight,
+                'courier' => $courier,
+            ];
+
+            Log::info('RajaOngkirService: Calculating cost with params:', $params);
+
+            $response = $this->makeRequest('POST', '/calculate/district/domestic-cost', $params);
+            
+            if ($response && isset($response['meta']['code']) && $response['meta']['code'] == 200) {
+                $results = $response['data'] ?? [];
                 
-                if ($response && isset($response['meta']['code']) && $response['meta']['code'] == 200) {
-                    $results = $response['data'] ?? [];
-                    
-                    if (!empty($results)) {
-                        // Map the results to a consistent format
-                        $costs = collect($results)->map(function ($item) {
-                            return [
-                                'service' => $item['service'] ?? '',
-                                'description' => $item['description'] ?? '',
-                                'cost' => $item['cost'] ?? 0,
-                                'etd' => $item['etd'] ?? '',
-                                'note' => ''
-                            ];
-                        });
-                        
+                if (!empty($results)) {
+                    $costs = collect($results)->map(function ($item) {
                         return [
-                            'success' => true,
-                            'courier' => strtoupper($courier),
-                            'costs' => $costs
+                            'service' => $item['service'] ?? '',
+                            'description' => $item['description'] ?? '',
+                            'cost' => $item['cost'] ?? 0,
+                            'etd' => $item['etd'] ?? '',
+                            'note' => ''
                         ];
-                    }
+                    });
+                    
+                    $result = [
+                        'success' => true,
+                        'courier' => strtoupper($courier),
+                        'costs' => $costs
+                    ];
+
+                    // Only cache successful responses
+                    Cache::put($cacheKey, $result, $this->cacheDuration);
+                    return $result;
                 }
-                
-                return [
-                    'success' => false,
-                    'message' => 'No shipping options available'
-                ];
-            } catch (\Exception $e) {
-                Log::error('Failed to calculate shipping cost with RajaOngkir V2: ' . $e->getMessage());
-                return [
-                    'success' => false,
-                    'message' => 'Failed to calculate shipping cost: ' . $e->getMessage()
-                ];
             }
-        });
+            
+            // Don't cache failures
+            return [
+                'success' => false,
+                'message' => 'No shipping options available'
+            ];
+        } catch (\Exception $e) {
+            Log::error('Failed to calculate shipping cost with RajaOngkir V2: ' . $e->getMessage());
+            // Don't cache errors
+            return [
+                'success' => false,
+                'message' => 'Failed to calculate shipping cost: ' . $e->getMessage()
+            ];
+        }
     }
 
     /**
@@ -470,45 +508,39 @@ class RajaOngkirService
     }
 
     /**
-     * Calculate shipping cost using fallback methods
+     * Calculate shipping cost using fallback methods for a specific courier
      */
-    public function calculateFallbackCost($weight, $distance = null)
+    public function calculateFallbackCost($weight, $courier)
     {
-        $methods = $this->getFallbackMethods();
+        $methods = $this->getFallbackMethods()->where('courier', strtolower($courier));
         
-        return $methods->map(function ($method) use ($weight, $distance) {
+        // Convert weight to KG for calculation (default 1kg if weight is small)
+        $weightInKg = max(1, ceil($weight / 1000));
+        
+        return $methods->map(function ($method) use ($weightInKg) {
             $basePrice = $method['price'];
             
-            // Apply weight multiplier if available
-            $weightMultiplier = $this->getWeightMultiplier($weight);
-            $finalPrice = $basePrice * $weightMultiplier;
+            // Apply weight multiplier
+            $finalPrice = $basePrice * $weightInKg;
             
             return [
-                'id' => $method['id'],
-                'name' => $method['name'],
-                'description' => $method['description'],
-                'price' => round($finalPrice),
-                'courier' => $method['courier'],
                 'service' => $method['service'],
+                'description' => $method['name'],
+                'cost' => (int)round($finalPrice),
+                'etd' => $method['etd'],
+                'note' => 'Estimasi ongkir (API Offline)',
                 'is_fallback' => true,
             ];
-        });
+        })->values();
     }
 
     /**
-     * Get weight multiplier for pricing
+     * Get weight multiplier for pricing (Simplified)
      */
     protected function getWeightMultiplier($weight)
     {
-        $weightClasses = config('shipping.weight_classes', []);
-        
-        foreach ($weightClasses as $class) {
-            if ($weight >= $class['min'] && $weight <= $class['max']) {
-                return $class['multiplier'];
-            }
-        }
-        
-        return 1; // Default multiplier
+        // Simple weight-based multiplier: weight in kg
+        return max(1, ceil($weight / 1000));
     }
 
     /**
@@ -531,7 +563,7 @@ class RajaOngkirService
             if ($method === 'GET') {
                 $response = $response->get($url);
             } else {
-                // For POST requests, send as form data
+                // RajaOngkir and Komerce typically expect x-www-form-urlencoded for POST
                 $response = $response->asForm()->post($url, $data);
             }
 

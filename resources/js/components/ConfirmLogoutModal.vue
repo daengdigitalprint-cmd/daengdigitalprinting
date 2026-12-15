@@ -2,6 +2,11 @@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { LogOut, AlertCircle } from 'lucide-vue-next';
+import { usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+
+const page = usePage();
+const appName = computed(() => page.props.name);
 
 interface Props {
     isOpen: boolean;
@@ -33,7 +38,7 @@ const handleClose = () => {
                     Keluar dari Akun
                 </DialogTitle>
                 <DialogDescription class="text-gray-600 mt-1">
-                    Anda akan keluar dari akun Daeng Digital Printing. Apakah Anda yakin ingin melanjutkan?
+                    Anda akan keluar dari akun {{ appName }}. Apakah Anda yakin ingin melanjutkan?
                 </DialogDescription>
             </DialogHeader>
 

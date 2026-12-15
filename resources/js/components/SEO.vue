@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, usePage } from '@inertiajs/vue3';
 
 interface SEOProps {
     title?: string;
@@ -13,17 +14,27 @@ interface SEOProps {
     structuredData?: object;
 }
 
+const page = usePage();
+const appName = page.props.name as string || 'Daeng Digital Printing';
+
 const props = withDefaults(defineProps<SEOProps>(), {
-    title: 'Daeng Digital Printing',
-    description: 'Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!',
-    keywords: 'toko online, belanja online, produk berkualitas',
+    title: '',
+    description: 'Solusi percetakan modern dan terpercaya untuk semua kebutuhan Anda.',
+    keywords: 'percetakan, digital printing, spanduk, banner, brosur',
     image: '/images/logo.png',
     type: 'website',
     currency: 'IDR'
 });
 
-const fullTitle = props.title.includes('Daeng Digital Printing') ? props.title : `${props.title} - Daeng Digital Printing`;
-const currentUrl = props.url || window.location.href;
+const absoluteImage = computed(() => {
+    if (props.image.startsWith('http')) return props.image;
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://daengdigitalprinting.com';
+    return `${origin}${props.image.startsWith('/') ? '' : '/'}${props.image}`;
+});
+
+const pageTitle = props.title || appName;
+const fullTitle = props.title ? `${props.title} - ${appName}` : `${appName} - Percetakan Murah Makassar`;
+const currentUrl = props.url || (typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '');
 </script>
 
 <template>
@@ -36,16 +47,17 @@ const currentUrl = props.url || window.location.href;
         <!-- Open Graph Meta Tags -->
         <meta property="og:title" :content="fullTitle" />
         <meta property="og:description" :content="description" />
-        <meta property="og:image" :content="image" />
+        <meta property="og:image" :content="absoluteImage" />
+        <meta property="og:image:secure_url" :content="absoluteImage" />
         <meta property="og:url" :content="currentUrl" />
         <meta property="og:type" :content="type" />
-        <meta property="og:site_name" content="Daeng Digital Printing" />
+        <meta property="og:site_name" :content="appName" />
         
         <!-- Twitter Card Meta Tags -->
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" :content="fullTitle" />
         <meta name="twitter:description" :content="description" />
-        <meta name="twitter:image" :content="image" />
+        <meta name="twitter:image" :content="absoluteImage" />
         
         <!-- Product Specific Meta Tags -->
         <meta v-if="price" property="product:price:amount" :content="price.toString()" />
@@ -55,6 +67,9 @@ const currentUrl = props.url || window.location.href;
         <link rel="canonical" :href="currentUrl" />
         
         <!-- Structured Data -->
-        <script v-if="structuredData" type="application/ld+json" v-html="JSON.stringify(structuredData)"></script>
+        <template v-if="structuredData">
+            <script v-if="Array.isArray(structuredData)" v-for="(sd, index) in structuredData" :key="index" type="application/ld+json" v-html="JSON.stringify(sd)"></script>
+            <script v-else type="application/ld+json" v-html="JSON.stringify(structuredData)"></script>
+        </template>
     </Head>
 </template>

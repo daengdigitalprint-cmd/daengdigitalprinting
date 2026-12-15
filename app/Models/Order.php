@@ -11,6 +11,10 @@ class Order extends Model
 
     protected $fillable = [
         'user_id',
+        'guest_name',
+        'guest_email',
+        'guest_phone',
+        'session_id',
         'order_number',
         'total',
         'status',
@@ -21,6 +25,11 @@ class Order extends Model
         'voucher_data',
         'notes',
         'delivered_at',
+        'snap_token',
+        'midtrans_transaction_id',
+        'midtrans_payment_type',
+        'midtrans_response',
+        'paid_at',
     ];
 
     protected $casts = [
@@ -29,12 +38,34 @@ class Order extends Model
         'shipping_method' => 'array',
         'bank_account' => 'array',
         'voucher_data' => 'array',
+        'midtrans_response' => 'array',
         'delivered_at' => 'datetime',
+        'paid_at' => 'datetime',
     ];
 
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function isGuest(): bool
+    {
+        return is_null($this->user_id);
+    }
+
+    public function getCustomerNameAttribute(): string
+    {
+        return $this->user?->name ?? $this->guest_name ?? 'Tamu';
+    }
+
+    public function getCustomerEmailAttribute(): string
+    {
+        return $this->user?->email ?? $this->guest_email ?? '';
+    }
+
+    public function getCustomerPhoneAttribute(): string
+    {
+        return $this->user?->phone ?? $this->guest_phone ?? '';
     }
 
     public function items()

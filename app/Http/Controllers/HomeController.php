@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\FlashSale;
 use App\Models\Slider;
 use App\Models\Banner;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,16 +15,17 @@ class HomeController extends Controller
 {
     public function index(): Response
     {
-        // Get featured products
+        $user = Auth::user();
+        $likedProductIds = $user
+            ? $user->likedProducts()->pluck('products.id')->toArray()
+            : [];
+
         $featuredProducts = Product::with('category')
             ->active()
             ->where('is_featured', true)
             ->take(8)
             ->get()
-            ->map(function ($product) {
-                $user = auth()->user();
-                $isLiked = $user ? $user->likedProducts()->where('product_id', $product->id)->exists() : false;
-                
+            ->map(function ($product) use ($likedProductIds) {
                 return [
                     'id' => $product->id,
                     'name' => $product->name,
@@ -33,7 +35,7 @@ class HomeController extends Controller
                     'original_price' => $product->original_price,
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
                     'stock' => $product->stock,
-                    'isLiked' => $isLiked,
+                    'isLiked' => in_array($product->id, $likedProductIds),
                     'category' => [
                         'id' => $product->category->id,
                         'name' => $product->category->name,
@@ -41,17 +43,13 @@ class HomeController extends Controller
                 ];
             });
 
-        // Get additional products (non-featured) for infinite scroll
         $additionalProducts = Product::with('category')
             ->active()
             ->where('is_featured', false)
-            ->orderBy('id', 'asc') // Gunakan urutan yang konsisten dengan API
-            ->take(10) // Ambil 10 produk awal untuk konsistensi dengan frontend
+            ->orderBy('id', 'asc')
+            ->take(10)
             ->get()
-            ->map(function ($product) {
-                $user = auth()->user();
-                $isLiked = $user ? $user->likedProducts()->where('product_id', $product->id)->exists() : false;
-                
+            ->map(function ($product) use ($likedProductIds) {
                 return [
                     'id' => $product->id,
                     'name' => $product->name,
@@ -61,7 +59,7 @@ class HomeController extends Controller
                     'original_price' => $product->original_price,
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
                     'stock' => $product->stock,
-                    'isLiked' => $isLiked,
+                    'isLiked' => in_array($product->id, $likedProductIds),
                     'category' => [
                         'id' => $product->category->id,
                         'name' => $product->category->name,
@@ -83,28 +81,22 @@ class HomeController extends Controller
                 ];
             });
 
-        // Ambil data flash sale yang aktif
         $flashSales = FlashSale::with('product')
             ->where('is_active', true)
             ->where('start_at', '<=', now())
             ->where('end_at', '>=', now())
             ->take(6)
-            ->get();
-            
-
-        
-        $flashSales = $flashSales->map(function ($flashSale) {
+            ->get()
+            ->map(function ($flashSale) {
                 $product = $flashSale->product;
-                // Gunakan original_price jika ada, jika tidak gunakan price
                 $originalPrice = $product->original_price ?: $product->price;
                 $discountPrice = $flashSale->discount_price;
                 $discountPercentage = round((($originalPrice - $discountPrice) / $originalPrice) * 100);
-                
-                // Hitung status stock
+
                 $stockPercentage = min(100, ($product->stock / 100) * 100);
                 $statusColor = 'green';
                 $status = 'Beli sekarang';
-                
+
                 if ($stockPercentage <= 20) {
                     $statusColor = 'red';
                     $status = 'Sisa ' . $product->stock . ' 🔥';
@@ -112,7 +104,7 @@ class HomeController extends Controller
                     $statusColor = 'orange';
                     $status = 'Cepat habis';
                 }
-                
+
                 return [
                     'id' => $product->id,
                     'name' => $product->name,
@@ -125,12 +117,11 @@ class HomeController extends Controller
                     'stock' => $stockPercentage,
                     'status' => $status,
                     'statusColor' => $statusColor,
-                    'hasVideo' => false, // Default false, bisa diubah sesuai kebutuhan
+                    'hasVideo' => false,
                     'endAt' => $flashSale->end_at,
                 ];
             });
 
-        // Ambil data slider yang aktif
         $sliders = Slider::active()->ordered()->take(5)->get()->map(function ($slider) {
             return [
                 'id' => $slider->id,
@@ -139,7 +130,6 @@ class HomeController extends Controller
             ];
         });
 
-        // Ambil data banner yang aktif
         $banners = Banner::active()->ordered()->get()->map(function ($banner) {
             return [
                 'id' => $banner->id,
@@ -159,16 +149,12 @@ class HomeController extends Controller
             ];
         });
 
-        // Get digital products
         $digitalProducts = Product::with('category')
             ->active()
             ->digital()
             ->take(6)
             ->get()
-            ->map(function ($product) {
-                $user = auth()->user();
-                $isLiked = $user ? $user->likedProducts()->where('product_id', $product->id)->exists() : false;
-                
+            ->map(function ($product) use ($likedProductIds) {
                 return [
                     'id' => $product->id,
                     'name' => $product->name,
@@ -178,7 +164,7 @@ class HomeController extends Controller
                     'original_price' => $product->original_price,
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
                     'stock' => $product->stock,
-                    'isLiked' => $isLiked,
+                    'isLiked' => in_array($product->id, $likedProductIds),
                     'is_digital' => $product->is_digital,
                     'digital_file_name' => $product->digital_file_name,
                     'digital_file_size' => $product->digital_file_size,
@@ -190,8 +176,6 @@ class HomeController extends Controller
                 ];
             });
 
-
-        
         return Inertia::render('Home', [
             'featuredProducts' => $featuredProducts,
             'additionalProducts' => $additionalProducts,
@@ -200,6 +184,13 @@ class HomeController extends Controller
             'sliders' => $sliders,
             'banners' => $banners,
             'digitalProducts' => $digitalProducts,
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Daeng Digital Printing - Percetakan Murah Makassar',
+                'description' => 'Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk, banner, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau.',
+                'image' => asset('images/og-home.jpg'),
+                'url' => url('/'),
+            ]
         ]);
     }
-} 
+}

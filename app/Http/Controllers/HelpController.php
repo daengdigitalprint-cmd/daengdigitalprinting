@@ -100,13 +100,7 @@ class HelpController extends Controller
             ]
         ];
 
-        $contactInfo = [
-            'whatsapp' => '+62 812-3456-7890',
-            'email' => 'support@Daeng Digital Printing.com',
-            'phone' => '021-1234-5678',
-            'hours' => 'Senin - Jumat: 08:00 - 17:00 WIB',
-            'address' => 'Jl. Daeng Digital Printing No. 123, Jakarta Pusat'
-        ];
+        $contactInfo = config('store.contact');
 
         return Inertia::render('Help/Index', [
             'helpCategories' => $helpCategories,

@@ -164,6 +164,7 @@
 import { ref, computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import { alertConfirm, alertSuccess } from '@/lib/sweetalert';
 
 interface OrderItem {
     id: number;
@@ -319,8 +320,20 @@ const formatPrice = (price: number) => {
 };
 
 const updateStatus = () => {
-    router.patch(`/admin/orders/${props.order.id}/status`, {
-        status: newStatus.value
+    alertConfirm(
+        'Update Status?',
+        `Apakah Anda yakin ingin mengubah status pesanan ini menjadi ${getStatusText(newStatus.value)}?`,
+        'Ya, Update'
+    ).then((result) => {
+        if (result.isConfirmed) {
+            router.patch(`/admin/orders/${props.order.id}/status`, {
+                status: newStatus.value
+            }, {
+                onSuccess: () => {
+                    alertSuccess('Berhasil!', 'Status pesanan berhasil diperbarui.');
+                }
+            });
+        }
     });
 };
 </script> 

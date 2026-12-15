@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cart;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -45,6 +46,22 @@ class RegisteredUserController extends Controller
         event(new Registered($user));
 
         Auth::login($user);
+
+        $sessionId = $request->cookie('guest_session_id');
+        if ($sessionId) {
+            $guestItems = Cart::forSession($sessionId)->get();
+            foreach ($guestItems as $item) {
+                $existing = Cart::where('user_id', $user->id)
+                    ->where('product_id', $item->product_id)
+                    ->first();
+                if ($existing) {
+                    $existing->update(['quantity' => $existing->quantity + $item->quantity]);
+                    $item->delete();
+                } else {
+                    $item->update(['user_id' => $user->id, 'session_id' => null]);
+                }
+            }
+        }
 
         return to_route('home');
     }

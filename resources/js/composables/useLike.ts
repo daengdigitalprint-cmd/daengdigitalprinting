@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/vue3';
 import { showLoginRequiredForLike } from '@/lib/authHelpers';
+import { alertError } from '@/lib/sweetalert';
 
 export const useLike = () => {
     const toggleLike = async (productId: number) => {
@@ -11,11 +12,11 @@ export const useLike = () => {
                     if (errors.auth) {
                         showLoginRequiredForLike();
                     } else {
-                        alert('Gagal menyukai produk');
+                        alertError('Gagal', 'Gagal menyukai produk');
                     }
                 }
             });
-            
+
             return { success: true };
         } catch (error) {
             console.error('Error toggling like:', error);

@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
+import { usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+
+const page = usePage();
+const appName = computed(() => page.props.name);
 </script>
 
 <template>
     <StoreLayout>
         <SEO 
             title="Informasi Pengiriman"
-            description="Pelajari tentang opsi pengiriman Daeng Digital Printing, waktu pengiriman, dan biaya. Pengiriman cepat dan terpercaya ke seluruh Indonesia."
+            :description="`Pelajari tentang opsi pengiriman ${appName}, waktu pengiriman, dan biaya. Pengiriman cepat dan terpercaya ke seluruh Indonesia.`"
             keywords="shipping, delivery, ongkir, pengiriman, courier, kurir"
         />
         
@@ -311,12 +316,12 @@ import SEO from '@/components/SEO.vue';
                         </p>
                         <div class="grid md:grid-cols-2 gap-4 text-sm">
                             <div>
-                                <p><strong>Email:</strong> support@Daeng Digital Printing.com</p>
-                                <p><strong>WhatsApp:</strong> +62 812 3456 7890</p>
+                                <p><strong>Email:</strong> daengdigitalprint@gmail.com</p>
+                                <p><strong>WhatsApp:</strong> +62 851 5920 5506</p>
                             </div>
                             <div>
-                                <p><strong>Phone:</strong> +62 21 1234 5678</p>
-                                <p><strong>Hours:</strong> Mon-Fri 9AM-6PM WIB</p>
+                                <p><strong>Phone:</strong> +62 851 5920 5506</p>
+                                <p><strong>Hours:</strong> Setiap Hari 08:00-22:00 WITA</p>
                             </div>
                         </div>
                     </div>

@@ -252,7 +252,7 @@
               </div>
               
               <button
-                @click="$refs.fileInput.click()"
+                @click="triggerFileInput"
                 type="button"
                 class="w-full px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-gray-600 hover:border-gray-400 hover:text-gray-700 transition-colors"
               >
@@ -296,6 +296,7 @@ import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import CKEditor from '@/components/CKEditor.vue';
 import { ArrowLeft, Upload, Eye } from 'lucide-vue-next';
+import { alertError } from '@/lib/sweetalert';
 
 interface Category {
   id: number;
@@ -359,6 +360,10 @@ const { errors, processing } = form;
 
 const imagePreview = ref<string | null>(null);
 const fileInput = ref<HTMLInputElement>();
+
+const triggerFileInput = () => {
+  fileInput.value?.click();
+};
 
 const generateSlug = () => {
   if (form.title && form.slug === props.blog.slug) {
@@ -435,12 +440,7 @@ const submit = () => {
   
   // Validate required fields
   if (!form.title || !form.content || !form.status || !form.author_id) {
-    console.error('Missing required fields:', {
-      title: !form.title,
-      content: !form.content,
-      status: !form.status,
-      author_id: !form.author_id
-    });
+    alertError('Lengkapi Data', 'Judul, konten, status, dan penulis harus diisi.');
     return;
   }
   
@@ -455,20 +455,21 @@ const submit = () => {
     
     // Add all form fields
     Object.keys(data).forEach(key => {
-      if (key === 'featured_image' && data[key]) {
-        formData.append(key, data[key]);
-        console.log('Added file to FormData:', data[key].name);
+      const value = (data as any)[key];
+      if (key === 'featured_image' && value) {
+        formData.append(key, value);
+        console.log('Added file to FormData:', value.name);
       } else if (key === 'is_featured') {
         // Handle boolean field properly
-        formData.append(key, data[key] ? '1' : '0');
-      } else if (data[key] !== null && data[key] !== undefined && data[key] !== '') {
-        formData.append(key, data[key].toString());
+        formData.append(key, value ? '1' : '0');
+      } else if (value !== null && value !== undefined && value !== '') {
+        formData.append(key, value.toString());
       }
     });
-    
+
     // Add method spoofing
     formData.append('_method', 'PUT');
-    
+
     return formData;
   }).post(`/admin/blogs/${props.blog.slug}`, {
     onSuccess: () => {
@@ -476,6 +477,7 @@ const submit = () => {
     },
     onError: (errors) => {
       console.error('Form errors:', errors);
+      alertError('Gagal Memperbarui', 'Mohon periksa kembali formulir Anda.');
     }
   });
 };

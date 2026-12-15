@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+
+const page = usePage();
+const appName = computed(() => page.props.name);
 </script>
 
 <template>
     <StoreLayout>
         <SEO 
             title="Cara Memesan"
-            description="Pelajari cara memesan di Daeng Digital Printing dengan mudah dan aman. Panduan langkah demi langkah untuk berbelanja online."
+            :description="`Pelajari cara memesan di ${appName} dengan mudah dan aman. Panduan langkah demi langkah untuk berbelanja online.`"
             keywords="cara order, cara belanja, panduan belanja online, how to order"
         />
         
@@ -17,7 +21,7 @@ import { Link } from '@inertiajs/vue3';
                 <!-- Header -->
                 <div class="text-center mb-12">
                     <h1 class="text-4xl font-bold text-gray-900 mb-4">Cara Memesan</h1>
-                    <p class="text-xl text-gray-600">Langkah mudah untuk berbelanja di Daeng Digital Printing</p>
+                    <p class="text-xl text-gray-600">Langkah mudah untuk berbelanja di {{ appName }}</p>
                 </div>
 
                 <!-- Main Content -->
@@ -179,7 +183,7 @@ import { Link } from '@inertiajs/vue3';
                                     Lebih suka memesan via WhatsApp? Cukup klik tombol WhatsApp di halaman produk mana pun 
                                     dan kirimkan pesan dengan detail pesanan Anda.
                                 </p>
-                                <p class="text-sm font-semibold text-green-800">WhatsApp: +62 812 3456 7890</p>
+                                <p class="text-sm font-semibold text-green-800">WhatsApp: +62 851 5920 5506</p>
                             </div>
                             <div class="bg-orange-50 p-6 rounded-lg border border-orange-200">
                                 <h3 class="text-lg font-bold text-orange-800 mb-3 flex items-center">
@@ -221,7 +225,7 @@ import { Link } from '@inertiajs/vue3';
                                 Chat WhatsApp
                             </a>
                             <a 
-                                href="mailto:support@Daeng Digital Printing.com"
+                                href="mailto:daengdigitalprint@gmail.com"
                                 class="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors inline-flex items-center justify-center"
                             >
                                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -243,7 +247,7 @@ import { Link } from '@inertiajs/vue3';
                     <div>
                         <img 
                             src="/logo.png" 
-                            alt="Daeng Digital Printing" 
+                            :alt="appName" 
                             class="w-16 h-16 object-contain mb-3"
                         />
                         <p class="text-sm text-gray-600 leading-tight">
@@ -255,8 +259,8 @@ import { Link } from '@inertiajs/vue3';
                     <div>
                         <h4 class="text-lg font-semibold mb-4">My Account</h4>
                         <ul class="space-y-2">
-                            <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</a></li>
-                            <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</a></li>
+                            <li><Link href="/account" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</Link></li>
+                            <li><Link href="/orders" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</Link></li>
                         </ul>
                     </div>
                     
@@ -289,8 +293,8 @@ import { Link } from '@inertiajs/vue3';
                     <div class="flex flex-col md:flex-row items-center justify-between">
                         <div class="mb-4 md:mb-0">
                             <h5 class="font-semibold mb-2">Find Us</h5>
-                            <p class="text-gray-600 text-sm">Jalan Jenderal Sudirman No. 123, Jakarta</p>
-                            <p class="text-gray-600 text-sm">Phone: +62 21 1234 5678</p>
+                            <p class="text-gray-600 text-sm">Jl. Perintis Kemerdekaan, Makassar</p>
+                            <p class="text-gray-600 text-sm">Phone: +62 851 5920 5506</p>
                         </div>
                         <div class="flex space-x-4">
                             <a href="#" class="w-10 h-10 bg-gray-800 bg-opacity-20 rounded-full flex items-center justify-center hover:bg-opacity-30 transition-colors">

@@ -31,6 +31,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => AdminMiddleware::class,
             'ajax.auth' => AjaxAuthMiddleware::class,
         ]);
+
+        // Exclude Midtrans notification webhook from CSRF verification
+        $middleware->validateCsrfTokens(except: [
+            'midtrans/notification',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

@@ -80,8 +80,8 @@
                         <div>
                             <h4 class="text-lg font-semibold mb-4">My Account</h4>
                             <ul class="space-y-2">
-                                <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</a></li>
-                                <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</a></li>
+                                <li><Link href="/account" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</Link></li>
+                                <li><Link href="/orders" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</Link></li>
                             </ul>
                         </div>
                         

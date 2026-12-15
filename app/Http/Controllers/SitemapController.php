@@ -204,11 +204,11 @@ class SitemapController extends Controller
      */
     public function promos(): Response
     {
-        $promos = [
+        $pages = [
             ['loc' => route('promo.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '0.8'],
         ];
 
-        return response()->view('sitemap.pages', compact('promos'))
+        return response()->view('sitemap.pages', compact('pages'))
             ->header('Content-Type', 'application/xml')
             ->header('Cache-Control', 'public, max-age=3600');
     }
@@ -219,7 +219,10 @@ class SitemapController extends Controller
     public function robots(): Response
     {
         $content = "User-agent: *\n";
-        $content .= "Allow: /\n\n";
+        $content .= "Allow: /\n";
+        $content .= "Allow: /cetak-spanduk-online-makassar\n";
+        $content .= "Allow: /banner-wisuda-makassar\n";
+        $content .= "Allow: /cetak-brosur-murah-makassar\n\n";
         $content .= "Disallow: /admin/\n";
         $content .= "Disallow: /api/\n";
         $content .= "Disallow: /checkout/\n";
@@ -228,6 +231,8 @@ class SitemapController extends Controller
         $content .= "Disallow: /account/\n";
         $content .= "Disallow: /settings/\n";
         $content .= "Disallow: /payment/\n";
+        $content .= "Disallow: /login\n";
+        $content .= "Disallow: /register\n";
         $content .= "Disallow: /digital-products/download/\n";
         $content .= "Disallow: /build/assets/\n\n";
         $content .= "Sitemap: " . url('/sitemap.xml') . "\n";

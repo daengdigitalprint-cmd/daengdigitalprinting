@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { ArrowLeft, Edit, Trash2 } from 'lucide-vue-next';
+import { alertConfirm } from '@/lib/sweetalert';
 
 interface Banner {
     id: number;
@@ -52,9 +53,11 @@ const formatDate = (dateString: string) => {
 };
 
 const handleDelete = (bannerId: number) => {
-    if (window.confirm('Apakah Anda yakin ingin menghapus banner ini?')) {
-        router.delete(route('admin.banners.destroy', bannerId));
-    }
+    alertConfirm('Hapus Banner', 'Apakah Anda yakin ingin menghapus banner ini?').then((result) => {
+        if (result.isConfirmed) {
+            router.delete(route('admin.banners.destroy', bannerId));
+        }
+    });
 };
 </script>
 

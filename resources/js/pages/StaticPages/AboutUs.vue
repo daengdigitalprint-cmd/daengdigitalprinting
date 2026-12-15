@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+
+const page = usePage();
+const appName = computed(() => page.props.name);
 </script>
 
 <template>
     <StoreLayout>
         <SEO 
             title="Tentang Kami"
-            description="Pelajari lebih lanjut tentang Daeng Digital Printing - toko online terpercaya Anda untuk produk berkualitas dan layanan terbaik."
-            keywords="tentang kami, toko online, profil perusahaan, about us"
+            :description="`Pelajari lebih lanjut tentang ${appName} - mitra terpercaya Anda untuk produk percetakan berkualitas dan layanan terbaik.`"
+            keywords="tentang kami, percetakan makassar, profil perusahaan, about us"
         />
         
         <div class="min-h-screen bg-gray-50 py-8">
             <div class="max-w-7xl mx-auto px-6">
                 <!-- Header -->
                 <div class="text-center mb-12">
-                    <h1 class="text-4xl font-bold text-gray-900 mb-4">Tentang Daeng Digital Printing</h1>
+                    <h1 class="text-4xl font-bold text-gray-900 mb-4">Tentang {{ appName }}</h1>
                     <p class="text-xl text-gray-600">Solusi Percetakan Modern untuk Bisnis Anda</p>
                 </div>
 
@@ -25,7 +29,7 @@ import { Link } from '@inertiajs/vue3';
                     <div class="prose prose-lg max-w-none">
                         <h2 class="text-2xl font-bold text-gray-900 mb-6">Cerita Kami</h2>
                         <p class="text-gray-700 mb-6">
-                            Daeng Digital Printing merupakan perusahaan percetakan modern yang berkomitmen menghadirkan solusi cetak berkualitas tinggi dengan layanan yang cepat dan profesional. Berangkat dari semangat inovasi, kami terus berkembang dan telah dipercaya oleh ribuan pelanggan melalui keberadaan kami di Kota Makassar. Dengan pengalaman serta dedikasi yang tinggi, kami siap menjadi mitra tepercaya untuk mewujudkan setiap kebutuhan percetakan Anda.
+                            {{ appName }} merupakan perusahaan percetakan modern yang berkomitmen menghadirkan solusi cetak berkualitas tinggi dengan layanan yang cepat dan profesional. Berangkat dari semangat inovasi, kami terus berkembang dan telah dipercaya oleh ribuan pelanggan melalui keberadaan kami di Kota Makassar. Dengan pengalaman serta dedikasi yang tinggi, kami siap menjadi mitra tepercaya untuk mewujudkan setiap kebutuhan percetakan Anda.
                         </p>
 
                         <h2 class="text-2xl font-bold text-gray-900 mb-6">Misi Kami</h2>
@@ -40,7 +44,7 @@ import { Link } from '@inertiajs/vue3';
                             <li class="hover:text-red-600 transition-colors cursor-default">Opsi pembayaran yang aman untuk ketenangan pikiran Anda</li>
                         </ul>
 
-                        <h2 class="text-2xl font-bold text-gray-900 mb-6">Mengapa Memilih Daeng Digital Printing?</h2>
+                        <h2 class="text-2xl font-bold text-gray-900 mb-6">Mengapa Memilih {{ appName }}?</h2>
                         <div class="grid md:grid-cols-2 gap-6 mb-8">
                             <div class="bg-gray-50 p-6 rounded-lg hover:bg-red-50 transition-all duration-300 cursor-pointer group">
                                 <div class="flex items-center mb-3">
@@ -137,7 +141,7 @@ import { Link } from '@inertiajs/vue3';
                     <div>
                         <img 
                             src="/logo.png" 
-                            alt="Daeng Digital Printing" 
+                            :alt="appName" 
                             class="w-16 h-16 object-contain mb-3"
                         />
                         <p class="text-sm text-gray-600 leading-tight">
@@ -149,8 +153,8 @@ import { Link } from '@inertiajs/vue3';
                     <div>
                         <h4 class="text-lg font-semibold mb-4">My Account</h4>
                         <ul class="space-y-2">
-                            <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</a></li>
-                            <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</a></li>
+                            <li><Link href="/account" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</Link></li>
+                            <li><Link href="/orders" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</Link></li>
                         </ul>
                     </div>
                     
@@ -183,8 +187,8 @@ import { Link } from '@inertiajs/vue3';
                     <div class="flex flex-col md:flex-row items-center justify-between">
                         <div class="mb-4 md:mb-0">
                             <h5 class="font-semibold mb-2">Find Us</h5>
-                            <p class="text-gray-600 text-sm">Jalan Jenderal Sudirman No. 123, Jakarta</p>
-                            <p class="text-gray-600 text-sm">Phone: +62 21 1234 5678</p>
+                            <p class="text-gray-600 text-sm">Jl. Perintis Kemerdekaan, Makassar</p>
+                            <p class="text-gray-600 text-sm">Phone: +62 851 5920 5506</p>
                         </div>
                         <div class="flex space-x-4">
                             <a href="#" class="w-10 h-10 bg-gray-800 bg-opacity-20 rounded-full flex items-center justify-center hover:bg-opacity-30 transition-colors">

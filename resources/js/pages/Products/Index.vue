@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import ProductCard from '@/components/ProductCard.vue';
 import { Search, X, Grid, List } from 'lucide-vue-next';
@@ -71,7 +72,11 @@ const formatPrice = (price: number) => {
 
 <template>
     <StoreLayout>
-        <Head title="Produk - Daeng Digital Printing" />
+        <SEO 
+            title="Produk" 
+            description="Jelajahi katalog produk cetak berkualitas di Daeng Digital Printing Makassar. Spanduk, banner, brosur, stiker, dan media promosi lainnya dengan harga terjangkau."
+            keywords="produk cetak makassar, katalog printing, spanduk, banner, brosur, stiker"
+        />
         
         <!-- Desktop Layout -->
         <div class="hidden lg:block">

@@ -1,6 +1,14 @@
 <template>
   <StoreLayout>
-    <Head :title="`${blog.title} - Blog Daeng Digital Printing`" />
+    <SEO 
+      :title="`${blog.title} - Blog Daeng Digital Printing`"
+      :description="blog.excerpt || blog.title"
+      :keywords="`${blog.category?.name || 'blog'}, digital printing, ${blog.title}`"
+      type="article"
+      :image="blog.featured_image || ''"
+      :url="`https://daengdigitalprinting.com/blog/${blog.slug}`"
+      :structuredData="blogStructuredData"
+    />
     
     <!-- Breadcrumb -->
     <section class="bg-gray-50 py-3">
@@ -282,8 +290,8 @@
           <div class="flex items-center justify-between">
             <div>
               <h5 class="font-semibold mb-2">Find Us</h5>
-              <p class="text-gray-600 text-sm">Jalan Jenderal Sudirman No. 123, Jakarta</p>
-              <p class="text-gray-600 text-sm">Phone: +62 21 1234 5678</p>
+              <p class="text-gray-600 text-sm">Jl. Perintis Kemerdekaan, Makassar</p>
+              <p class="text-gray-600 text-sm">Phone: +62 851 5920 5506</p>
             </div>
             <div class="flex space-x-4">
               <a href="#" class="w-10 h-10 bg-gray-800 bg-opacity-20 rounded-full flex items-center justify-center hover:bg-opacity-30 transition-colors">
@@ -301,7 +309,8 @@
 </template>
 
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import { ref, computed, onMounted } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 
@@ -338,6 +347,53 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const blogStructuredData = computed(() => [
+    {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        'headline': props.blog.title,
+        'description': props.blog.excerpt || props.blog.title,
+        'image': props.blog.featured_image || '',
+        'datePublished': props.blog.formatted_published_at || '',
+        'author': {
+            '@type': 'Person',
+            'name': props.blog.author?.name || 'Daeng Digital Printing'
+        },
+        'publisher': {
+            '@type': 'Organization',
+            'name': 'Daeng Digital Printing',
+            'logo': {
+                '@type': 'ImageObject',
+                'url': 'https://daengdigitalprinting.com/images/logo.png'
+            }
+        }
+    },
+    {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        'itemListElement': [
+            {
+                '@type': 'ListItem',
+                'position': 1,
+                'name': 'Beranda',
+                'item': 'https://daengdigitalprinting.com'
+            },
+            {
+                '@type': 'ListItem',
+                'position': 2,
+                'name': 'Blog',
+                'item': 'https://daengdigitalprinting.com/blog'
+            },
+            {
+                '@type': 'ListItem',
+                'position': 3,
+                'name': props.blog.title,
+                'item': `https://daengdigitalprinting.com/blog/${props.blog.slug}`
+            }
+        ]
+    }
+]);
 
 // Scroll functionality for related articles
 const scrollContainer = ref<HTMLElement>();

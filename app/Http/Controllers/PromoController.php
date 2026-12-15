@@ -33,6 +33,7 @@ class PromoController extends Controller
                     'soldCount' => null, // Sold count akan diambil dari data penjualan nanti
                     'location' => '', // Kosongkan location
                     'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
+                    'image_url' => $product->image_url,
                     'badge' => 'DISKON ' . $discountPercentage . '%',
                     'badgeColor' => $discountPercentage >= 50 ? 'bg-red-500' : ($discountPercentage >= 30 ? 'bg-orange-500' : 'bg-green-500'),
                     'stock' => $product->stock,
@@ -42,6 +43,12 @@ class PromoController extends Controller
 
         return Inertia::render('Promo/Index', [
             'promoProducts' => $promoProducts,
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Promo & Diskon - ' . config('app.name'),
+                'description' => 'Dapatkan promo dan diskon menarik untuk produk percetakan digital di ' . config('app.name') . '. Harga spesial untuk cetak spanduk, banner, brosur, dan lainnya!',
+                'url' => url()->current(),
+            ]
         ]);
     }
-} 
+}

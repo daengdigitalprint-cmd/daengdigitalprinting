@@ -11,17 +11,34 @@ use Inertia\Response;
 
 class OrderController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $orders = Order::with(['user', 'items.product'])
-            ->latest()
-            ->get()
-            ->map(function ($order) {
+        $query = Order::with(['user', 'items.product'])->latest();
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('user', function ($q2) use ($search) {
+                    $q2->where('name', 'like', '%' . $search . '%')
+                      ->orWhere('email', 'like', '%' . $search . '%');
+                })
+                ->orWhere('guest_name', 'like', '%' . $search . '%')
+                ->orWhere('guest_email', 'like', '%' . $search . '%')
+                ->orWhere('order_number', 'like', '%' . $search . '%');
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        $orders = $query->paginate(15)
+            ->through(function ($order) {
                 return [
                     'id' => $order->order_number,
-                    'customer' => $order->user->name,
-                    'email' => $order->user->email,
-                    'phone' => $order->shipping_address['phone'] ?? '-',
+                    'customer' => $order->user?->name ?? $order->guest_name ?? 'Tamu',
+                    'email' => $order->user?->email ?? $order->guest_email ?? '-',
+                    'phone' => $order->shipping_address['phone'] ?? $order->guest_phone ?? '-',
                     'total' => $order->total,
                     'status' => $order->status,
                     'payment_method' => $order->payment_method,
@@ -38,6 +55,10 @@ class OrderController extends Controller
 
         return Inertia::render('Admin/Orders/Index', [
             'orders' => $orders,
+            'filters' => [
+                'search' => $request->search,
+                'status' => $request->status,
+            ],
         ]);
     }
 
@@ -69,9 +90,9 @@ class OrderController extends Controller
 
         $orderData = [
             'id' => $order->order_number,
-            'customer' => $order->user->name,
-            'email' => $order->user->email,
-            'phone' => $order->shipping_address['phone'] ?? '-',
+            'customer' => $order->user?->name ?? $order->guest_name ?? 'Tamu',
+            'email' => $order->user?->email ?? $order->guest_email ?? '-',
+            'phone' => $order->shipping_address['phone'] ?? $order->guest_phone ?? '-',
             'address' => $order->shipping_address,
             'total' => $order->total,
             'status' => $order->status,

@@ -1,6 +1,11 @@
 <template>
   <StoreLayout>
-    <Head title="Blog - Daeng Digital Printing" />
+    <SEO 
+      title="Blog - Daeng Digital Printing"
+      description="Baca tips, tutorial, dan informasi terbaru seputar digital printing, desain grafis, dan inovasi produk dari Daeng Digital Printing Makassar."
+      keywords="blog digital printing, tips desain, tutorial cetak, artikel printing makassar"
+      url="https://daengdigitalprinting.com/blog"
+    />
     
     <!-- Hero Section -->
     <section class="py-12 bg-gray-50">
@@ -252,8 +257,8 @@
           <div class="flex items-center justify-between">
             <div>
               <h5 class="font-semibold mb-2">Find Us</h5>
-              <p class="text-gray-600 text-sm">Jalan Jenderal Sudirman No. 123, Jakarta</p>
-              <p class="text-gray-600 text-sm">Phone: +62 21 1234 5678</p>
+              <p class="text-gray-600 text-sm">Jl. Batua Raya No. 16, Makassar</p>
+              <p class="text-gray-600 text-sm">Phone: +62 851 5920 5506</p>
             </div>
             <div class="flex space-x-4">
               <a href="#" class="w-10 h-10 bg-gray-800 bg-opacity-20 rounded-full flex items-center justify-center hover:bg-opacity-30 transition-colors">
@@ -272,7 +277,8 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import Pagination from '@/components/Pagination.vue';
 

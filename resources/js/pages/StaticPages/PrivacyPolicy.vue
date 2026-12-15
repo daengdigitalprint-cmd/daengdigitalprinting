@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
+import { usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+
+const page = usePage();
+const appName = computed(() => page.props.name);
 </script>
 
 <template>
     <StoreLayout>
         <SEO 
             title="Kebijakan Privasi"
-            description="Baca kebijakan privasi Daeng Digital Printing untuk memahami bagaimana kami mengumpulkan, menggunakan, dan melindungi informasi pribadi Anda saat berbelanja bersama kami."
+            :description="`Baca kebijakan privasi ${appName} untuk memahami bagaimana kami mengumpulkan, menggunakan, dan melindungi informasi pribadi Anda saat berbelanja bersama kami.`"
             keywords="privacy policy, kebijakan privasi, data protection, perlindungan data"
         />
         
@@ -28,7 +33,7 @@ import SEO from '@/components/SEO.vue';
                         <section class="mb-8">
                             <h2 class="text-2xl font-bold text-gray-900 mb-4">1. Pendahuluan</h2>
                             <p class="text-gray-700 mb-4">
-                                Di Daeng Digital Printing, kami berkomitmen untuk melindungi privasi Anda dan memastikan keamanan informasi pribadi Anda. 
+                                Di {{ appName }}, kami berkomitmen untuk melindungi privasi Anda dan memastikan keamanan informasi pribadi Anda. 
                                 Kebijakan Privasi ini menjelaskan bagaimana kami mengumpulkan, menggunakan, mengungkapkan, dan melindungi informasi Anda saat mengunjungi 
                                 website kami dan menggunakan layanan kami.
                             </p>
@@ -219,19 +224,19 @@ import SEO from '@/components/SEO.vue';
                                 <div class="grid md:grid-cols-2 gap-4">
                                     <div>
                                         <p class="font-semibold text-gray-900">Email:</p>
-                                        <p class="text-gray-700">privacy@Daeng Digital Printing.com</p>
+                                        <p class="text-gray-700">daengdigitalprint@gmail.com</p>
                                     </div>
                                     <div>
                                         <p class="font-semibold text-gray-900">Phone:</p>
-                                        <p class="text-gray-700">+62 21 1234 5678</p>
+                                        <p class="text-gray-700">+62 851 5920 5506</p>
                                     </div>
                                     <div>
                                         <p class="font-semibold text-gray-900">WhatsApp:</p>
-                                        <p class="text-gray-700">+62 812 3456 7890</p>
+                                        <p class="text-gray-700">+62 851 5920 5506</p>
                                     </div>
                                     <div>
                                         <p class="font-semibold text-gray-900">Address:</p>
-                                        <p class="text-gray-700">Jakarta, Indonesia</p>
+                                        <p class="text-gray-700">Jl. Perintis Kemerdekaan, Makassar</p>
                                     </div>
                                 </div>
                             </div>

@@ -31,15 +31,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     // Products
     Route::resource('products', ProductController::class);
-    
-    // Test route untuk debug
-    Route::post('products/{id}/test-update', [ProductController::class, 'testUpdate'])->name('products.test-update');
-    
-    // Debug route untuk storage
-    Route::get('products/debug/storage', [ProductController::class, 'debugStorage'])->name('products.debug-storage');
-    
-    // Debug route untuk check file spesifik
-    Route::get('products/debug/file/{filename}', [ProductController::class, 'checkFile'])->name('products.debug-file');
 
     // Orders
     Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
@@ -63,6 +54,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('settings/whatsapp', [SettingsController::class, 'updateWhatsApp'])->name('settings.whatsapp');
     Route::post('settings/app', [SettingsController::class, 'updateApp'])->name('settings.app');
+    Route::post('settings/midtrans', [SettingsController::class, 'updateMidtrans'])->name('settings.midtrans');
     
     // Shipping Settings
     Route::get('settings/shipping', [ShippingSettingsController::class, 'index'])->name('settings.shipping');
@@ -72,6 +64,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('settings/shipping/provinces', [ShippingSettingsController::class, 'getProvinces'])->name('settings.shipping.provinces');
     Route::post('settings/shipping/cities', [ShippingSettingsController::class, 'getCities'])->name('settings.shipping.cities');
     Route::post('settings/shipping/calculate', [ShippingSettingsController::class, 'calculateShipping'])->name('settings.shipping.calculate');
+    Route::post('settings/shipping/test-apicoid', [ShippingSettingsController::class, 'testApiCoId'])->name('settings.shipping.test-apicoid');
 
     // Sliders
     Route::resource('sliders', SliderController::class);
@@ -86,9 +79,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // Digital Products
     Route::resource('digital-products', DigitalProductController::class);
     Route::get('digital-products/{id}/download-stats', [DigitalProductController::class, 'downloadStats'])->name('digital-products.download-stats');
-    
-    // Test route untuk debug
-    Route::post('digital-products/{id}/test-update', [DigitalProductController::class, 'testUpdate'])->name('digital-products.test-update');
 
     // Blog Management
     Route::resource('blogs', BlogController::class);

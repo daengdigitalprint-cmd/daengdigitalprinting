@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Address;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class AddressController extends Controller
 {
@@ -55,8 +56,8 @@ class AddressController extends Controller
 
             return redirect()->back()->with('success', 'Alamat berhasil ditambahkan!');
         } catch (\Exception $e) {
-
-            return redirect()->back()->with('error', 'Gagal menambahkan alamat: ' . $e->getMessage());
+            Log::error('Error creating address: ' . $e->getMessage());
+            return redirect()->back()->with('error', 'Gagal menambahkan alamat.');
         }
     }
 
@@ -89,7 +90,22 @@ class AddressController extends Controller
             $request->user()->addresses()->where('id', '!=', $address->id)->update(['is_primary' => false]);
         }
 
-        $address->update($request->all());
+        $address->update([
+            'name' => $request->name,
+            'phone' => $request->phone,
+            'address' => $request->address,
+            'province_id' => $request->province_id,
+            'province_name' => $request->province_name,
+            'city_id' => $request->city_id,
+            'city_name' => $request->city_name,
+            'city' => $request->city,
+            'district_id' => $request->district_id,
+            'district_name' => $request->district_name,
+            'subdistrict_id' => $request->subdistrict_id,
+            'subdistrict_name' => $request->subdistrict_name,
+            'postal_code' => $request->postal_code,
+            'is_primary' => $request->boolean('is_primary'),
+        ]);
 
         return redirect()->back()->with('success', 'Alamat berhasil diperbarui!');
     }

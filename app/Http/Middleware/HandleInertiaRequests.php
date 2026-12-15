@@ -2,8 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Cart;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
 
@@ -37,14 +40,22 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
+        $quoteString = Inspiring::quotes()->random();
+        $quoteParts = explode('-', $quoteString, 2);
+        $message = $quoteParts[0] ?? '';
+        $author = $quoteParts[1] ?? 'Unknown';
 
-        return [
+        // Detect domain to set dynamic app name
+        $host = $request->getHost();
+        $appName = str_contains($host, 'manifesto.id') ? 'Manifesto' : (config('app.name') ?: 'Daeng Digital Printing');
+
+        $shared = [
             ...parent::share($request),
-            'name' => config('app.name'),
+            'name' => $appName,
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 'user' => $request->user(),
+                'cartCount' => $this->getCartCount($request),
             ],
             'ziggy' => [
                 ...(new Ziggy)->toArray(),
@@ -52,5 +63,29 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
+
+        // Share order counts for admin sidebar badge
+        if (str_starts_with($request->path(), 'admin') && $request->user()) {
+            $shared['orderCounts'] = Cache::remember('admin_order_counts', 60, function () {
+                return [
+                    'total' => \App\Models\Order::count(),
+                    'pending' => \App\Models\Order::where('status', 'pending')->count(),
+                    'processing' => \App\Models\Order::where('status', 'processing')->count(),
+                    'shipped' => \App\Models\Order::where('status', 'shipped')->count(),
+                ];
+            });
+        }
+
+        return $shared;
+    }
+
+    private function getCartCount(Request $request): int
+    {
+        if (Auth::check()) {
+            return Cart::where('user_id', Auth::id())->sum('quantity');
+        }
+
+        $sessionId = $request->cookie('guest_session_id');
+        return $sessionId ? Cart::forSession($sessionId)->sum('quantity') : 0;
     }
 }

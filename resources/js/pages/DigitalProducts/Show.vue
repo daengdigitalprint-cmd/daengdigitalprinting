@@ -1,5 +1,12 @@
 <template>
-  <Head :title="`${product.name} - Daeng Digital Printing`" />
+  <SEO 
+    :title="product.name"
+    :description="product.description?.substring(0, 160)"
+    :image="product.image"
+    :url="`https://daengdigitalprinting.com/digital-products/${product.slug}`"
+    type="product"
+    :price="product.price"
+  />
   
   <StoreLayout>
     <div class="bg-white">
@@ -231,6 +238,7 @@ import { ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import { FileText, ShoppingCart, Info, Star } from 'lucide-vue-next';
 import StoreLayout from '@/layouts/StoreLayout.vue';
+import SEO from '@/components/SEO.vue';
 
 import { formatPrice } from '@/lib/utils';
 import { showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';

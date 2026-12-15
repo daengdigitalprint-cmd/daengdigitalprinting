@@ -7,7 +7,13 @@ use Inertia\Inertia;
 use App\Models\Order;
 use App\Models\BankAccount;
 use App\Models\Cart;
+use App\Models\Product;
+use App\Models\Promo;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 class OrderController extends Controller
 {
@@ -20,6 +26,9 @@ class OrderController extends Controller
             ->orderBy('created_at', 'desc')
             ->get()
             ->map(function ($order) {
+                $firstItem = $order->items->first();
+                $product = $firstItem ? $firstItem->product : null;
+                
                 return [
                     'id' => $order->id,
                     'order_number' => $order->order_number,
@@ -28,6 +37,25 @@ class OrderController extends Controller
                     'created_at' => $order->created_at->format('Y-m-d H:i:s'),
                     'items_count' => $order->items->count(),
                     'delivered_at' => $order->delivered_at ? $order->delivered_at->format('Y-m-d H:i:s') : null,
+                    'first_product' => $product ? [
+                        'name' => $product->name,
+                        'image_url' => $product->image_url,
+                    ] : null,
+                    'products_list' => $order->items->map(function($item) {
+                        return [
+                            'name' => $item->product ? $item->product->name : 'Produk',
+                            'quantity' => $item->quantity,
+                        ];
+                    }),
+                    'payment_method' => $order->payment_method,
+                    'payment_name' => $this->getPaymentName($order),
+                    'midtrans_payment_type' => (function($order) {
+                        $type = $order->midtrans_payment_type ?? ($order->midtrans_response['payment_type'] ?? null);
+                        if ($type === 'bank_transfer' && isset($order->midtrans_response['va_numbers'][0]['bank'])) {
+                            return $order->midtrans_response['va_numbers'][0]['bank'] . '_va';
+                        }
+                        return $type;
+                    })($order),
                 ];
             });
 
@@ -47,15 +75,6 @@ class OrderController extends Controller
         
         // Check for direct digital product purchase
         $products = $request->input('products', []);
-        
-        // Debug logging
-        \Log::info('Checkout request', [
-            'method' => $request->method(),
-            'selectedItemIds' => $selectedItemIds,
-            'cartData' => $request->input('cartData', []),
-            'products' => $products,
-            'user_authenticated' => auth()->check()
-        ]);
         
         // Handle direct digital product purchase
         if (!empty($products)) {
@@ -81,38 +100,11 @@ class OrderController extends Controller
                 }
             }
             
-            // If we have direct products, skip cart processing
             if (!empty($checkoutItems)) {
-                // Get active vouchers
-                $activeVouchers = \App\Models\Promo::active()->get()->map(function ($voucher) {
-                    return [
-                        'id' => $voucher->id,
-                        'code' => $voucher->code,
-                        'name' => $voucher->name,
-                        'description' => $voucher->description,
-                        'type' => $voucher->type,
-                        'value' => $voucher->value,
-                        'min_purchase' => $voucher->min_purchase,
-                        'max_discount' => $voucher->max_discount,
-                        'usage_limit' => $voucher->usage_limit,
-                        'used_count' => $voucher->used_count,
-                        'status' => $voucher->status,
-                        'start_date' => $voucher->start_date->format('Y-m-d'),
-                        'end_date' => $voucher->end_date->format('Y-m-d'),
-                    ];
-                });
-
-                // Get user addresses for checkout
-                $addresses = auth()->user() ? auth()->user()->addresses()->orderBy('is_primary', 'desc')->orderBy('created_at', 'desc')->get() : [];
-
-                // Get active bank accounts for payment
-                $bankAccounts = \App\Models\BankAccount::active()->ordered()->get();
-
                 return Inertia::render('Checkout/Index', [
                     'checkoutItems' => $checkoutItems,
-                    'activeVouchers' => $activeVouchers,
-                    'addresses' => $addresses,
-                    'bankAccounts' => $bankAccounts
+                    'isGuest' => !Auth::check(),
+                    ...$this->getCheckoutSharedData(),
                 ]);
             }
         }
@@ -120,36 +112,9 @@ class OrderController extends Controller
         // For GET requests without items (like returning from voucher page), 
         // don't redirect to cart - let frontend handle it
         if (empty($selectedItemIds) && $request->isMethod('get')) {
-            // Return empty checkout items - frontend will load from localStorage
-            $activeVouchers = \App\Models\Promo::active()->get()->map(function ($voucher) {
-                return [
-                    'id' => $voucher->id,
-                    'code' => $voucher->code,
-                    'name' => $voucher->name,
-                    'description' => $voucher->description,
-                    'type' => $voucher->type,
-                    'value' => $voucher->value,
-                    'min_purchase' => $voucher->min_purchase,
-                    'max_discount' => $voucher->max_discount,
-                    'usage_limit' => $voucher->usage_limit,
-                    'used_count' => $voucher->used_count,
-                    'status' => $voucher->status,
-                    'start_date' => $voucher->start_date->format('Y-m-d'),
-                    'end_date' => $voucher->end_date->format('Y-m-d'),
-                ];
-            });
-
-            // Get user addresses for checkout
-            $addresses = auth()->user() ? auth()->user()->addresses()->orderBy('is_primary', 'desc')->orderBy('created_at', 'desc')->get() : [];
-
-            // Get active bank accounts for payment
-            $bankAccounts = \App\Models\BankAccount::active()->ordered()->get();
-
             return Inertia::render('Checkout/Index', [
                 'checkoutItems' => [],
-                'activeVouchers' => $activeVouchers,
-                'addresses' => $addresses,
-                'bankAccounts' => $bankAccounts
+                ...$this->getCheckoutSharedData(),
             ]);
         }
         
@@ -186,9 +151,9 @@ class OrderController extends Controller
             }
         } else {
             // If no cart data in request, try to fetch from database for authenticated users
-            if (auth()->check()) {
+            if (Auth::check()) {
                 $cartItems = \App\Models\Cart::with('product')
-                    ->where('user_id', auth()->id())
+                    ->where('user_id', Auth::id())
                     ->whereIn('id', $selectedItemIds)
                     ->get();
                 
@@ -209,136 +174,57 @@ class OrderController extends Controller
                     ];
                 }
             } else {
-                // For guest users, try to extract product IDs from cart item IDs
-                $productIds = [];
-                foreach ($selectedItemIds as $itemId) {
-                    // Extract product ID from cart item ID (format: guest_timestamp_productId_random)
-                    if (preg_match('/guest_\d+_(\d+)_/', $itemId, $matches)) {
-                        $productIds[] = $matches[1];
-                    }
-                }
-                
-                if (!empty($productIds)) {
-                    // Fetch products from database
-                    $products = \App\Models\Product::whereIn('id', $productIds)->get();
-                    
-                    foreach ($selectedItemIds as $itemId) {
-                        // Extract product ID
-                        if (preg_match('/guest_\d+_(\d+)_/', $itemId, $matches)) {
-                            $productId = $matches[1];
-                            $product = $products->find($productId);
-                            
-                            if ($product) {
-                                $checkoutItems[] = [
-                                    'id' => $itemId,
-                                    'quantity' => 1, // Default quantity for guest users
-                                    'product' => [
-                                        'id' => $product->id,
-                                        'name' => $product->name,
-                                        'price' => $product->price,
-                                        'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
-                                        'stock' => $product->stock,
-                                        'is_digital' => $product->is_digital,
-                                        'digital_file_name' => $product->digital_file_name,
-                                        'digital_file_size' => $product->digital_file_size,
-                                    ]
-                                ];
-                            }
+                $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
+                if ($sessionId) {
+                    $cartItems = \App\Models\Cart::with('product')
+                        ->forSession($sessionId)
+                        ->whereIn('id', $selectedItemIds)
+                        ->get();
+
+                    foreach ($cartItems as $item) {
+                        if ($item->product) {
+                            $checkoutItems[] = [
+                                'id' => $item->id,
+                                'quantity' => $item->quantity,
+                                'product' => [
+                                    'id' => $item->product->id,
+                                    'name' => $item->product->name,
+                                    'price' => $item->product->price,
+                                    'image' => $item->product->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg',
+                                    'stock' => $item->product->stock,
+                                    'is_digital' => $item->product->is_digital,
+                                    'digital_file_name' => $item->product->digital_file_name,
+                                    'digital_file_size' => $item->product->digital_file_size,
+                                ]
+                            ];
                         }
                     }
                 }
             }
         }
 
-        // Debug logging
-        \Log::info('Checkout items processed', [
-            'checkoutItems' => $checkoutItems
-        ]);
-
         // If no valid items found, redirect back with error
         if (empty($checkoutItems)) {
             return redirect()->route('cart.index')->with('error', 'Tidak ada item valid untuk checkout');
         }
 
-        // Get active vouchers
-        $activeVouchers = \App\Models\Promo::active()->get()->map(function ($voucher) {
-            return [
-                'id' => $voucher->id,
-                'code' => $voucher->code,
-                'name' => $voucher->name,
-                'description' => $voucher->description,
-                'type' => $voucher->type,
-                'value' => $voucher->value,
-                'min_purchase' => $voucher->min_purchase,
-                'max_discount' => $voucher->max_discount,
-                'usage_limit' => $voucher->usage_limit,
-                'used_count' => $voucher->used_count,
-                'status' => $voucher->status,
-                'start_date' => $voucher->start_date->format('Y-m-d'),
-                'end_date' => $voucher->end_date->format('Y-m-d'),
-            ];
-        });
-
-        // Get user addresses for checkout
-        $addresses = auth()->user() ? auth()->user()->addresses()->orderBy('is_primary', 'desc')->orderBy('created_at', 'desc')->get() : [];
-
-        // Get active bank accounts for payment
-        $bankAccounts = \App\Models\BankAccount::active()->ordered()->get();
-
         return Inertia::render('Checkout/Index', [
             'checkoutItems' => $checkoutItems,
-            'activeVouchers' => $activeVouchers,
-            'addresses' => $addresses,
-            'bankAccounts' => $bankAccounts
+            'isGuest' => !Auth::check(),
+            ...$this->getCheckoutSharedData(),
         ]);
     }
 
     public function vouchers(Request $request)
     {
-        // Get checkout items from session or request
-        $checkoutItems = [];
-        
-        // Try to get from session first
-        if (session()->has('checkout_items')) {
-            $checkoutItems = session('checkout_items');
-        } else {
-            // If no session, try to get from request
-            $selectedItemIds = $request->query('items', []);
-            $cartData = $request->query('cartData', []);
-            
-            if (!empty($cartData)) {
-                $checkoutItems = $cartData;
-            } elseif (!empty($selectedItemIds)) {
-                // Process selected items similar to checkout method
-                if (auth()->check()) {
-                    $cartItems = \App\Models\Cart::with('product')
-                        ->where('user_id', auth()->id())
-                        ->whereIn('id', $selectedItemIds)
-                        ->get();
-                    
-                    foreach ($cartItems as $item) {
-                        $checkoutItems[] = [
-                            'id' => $item->id,
-                            'quantity' => $item->quantity,
-                            'product' => [
-                                'id' => $item->product->id,
-                                'name' => $item->product->name,
-                                'price' => $item->product->price,
-                                'image' => $item->product->image ? asset('storage/' . $item->product->image) : '/images/placeholder-product.svg',
-                                'stock' => $item->product->stock
-                            ]
-                        ];
-                    }
-                }
-            }
-        }
+        return Inertia::render('Checkout/Vouchers', [
+            'checkoutItems' => [],
+            ...$this->getCheckoutSharedData(),
+        ]);
+    }
 
-        // If no checkout items, show empty state (frontend will handle localStorage)
-        if (empty($checkoutItems)) {
-            $checkoutItems = []; // Empty array for frontend to handle
-        }
-
-        // Get active vouchers
+    private function getCheckoutSharedData(): array
+    {
         $activeVouchers = \App\Models\Promo::active()->get()->map(function ($voucher) {
             return [
                 'id' => $voucher->id,
@@ -357,10 +243,20 @@ class OrderController extends Controller
             ];
         });
 
-        return Inertia::render('Checkout/Vouchers', [
-            'checkoutItems' => $checkoutItems,
-            'activeVouchers' => $activeVouchers
-        ]);
+        $addresses = Auth::check()
+            ? Auth::user()->addresses()->orderBy('is_primary', 'desc')->orderBy('created_at', 'desc')->get()
+            : [];
+
+        $bankAccounts = BankAccount::active()->ordered()->get();
+
+        return [
+            'activeVouchers' => $activeVouchers,
+            'addresses' => $addresses,
+            'bankAccounts' => $bankAccounts,
+            'originCityId' => config('shipping.default_origin_city_id', 151),
+            'midtransClientKey' => config('midtrans.client_key'),
+            'midtransSnapUrl' => config('midtrans.snap_url'),
+        ];
     }
 
     public function payment(Request $request)
@@ -384,63 +280,213 @@ class OrderController extends Controller
 
     public function store(Request $request)
     {
-        // Validate request
-        $request->validate([
-            'checkoutItems' => 'required|array',
-            'shipping_address' => 'required|array',
-            'payment_method' => 'required|string',
-            'total' => 'required|numeric'
+        // Log the incoming request to help debug
+        \Log::info('Order store request received', [
+            'payment_method' => $request->payment_method,
+            'has_shipping_method' => $request->has('shipping_method'),
+            'shipping_method_data' => $request->input('shipping_method'),
         ]);
 
-        try {
-            // Generate order number
-            $orderNumber = 'TKK-' . date('Y') . '-' . str_pad(rand(1, 999), 3, '0', STR_PAD_LEFT);
-            
-            // Create order
-            $order = Order::create([
-                'user_id' => auth()->id(),
-                'order_number' => $orderNumber,
-                'status' => 'pending',
-                'total' => $request->total,
-                'shipping_address' => $request->shipping_address,
-                'payment_method' => $request->payment_method,
-                'bank_account' => $request->bankAccount ?? null,
-                'voucher_data' => $request->voucher ?? null,
-                'shipping_method' => $request->shipping_method ?? null,
-                'notes' => $request->shipping_address['notes'] ?? null
-            ]);
+        // Validate request
+        $isGuest = !Auth::check();
+        $validatorRules = [
+            'checkoutItems' => 'required|array|min:1',
+            'checkoutItems.*.product.id' => 'required|integer|exists:products,id',
+            'checkoutItems.*.quantity' => 'required|integer|min:1|max:10000',
+            'shipping_address' => 'required|array',
+            'payment_method' => 'required|string',
+            // Total dari klien hanya dipakai untuk logging; total final dihitung server.
+            'total' => 'nullable|numeric',
+            'shipping_method' => 'nullable|array',
+            'shipping_method.id' => 'required_with:shipping_method|string',
+            'shipping_method.name' => 'nullable|string|max:255',
+            'shipping_method.price' => 'nullable|numeric|min:0|max:100000000',
+        ];
 
-            // Create order items
-            foreach ($request->checkoutItems as $item) {
-                $order->items()->create([
-                    'product_id' => $item['product']['id'],
-                    'quantity' => $item['quantity'],
-                    'price' => $item['product']['price']
+        if ($isGuest) {
+            $validatorRules['guest_name'] = 'required|string|max:255';
+            $validatorRules['guest_email'] = 'required|email|max:255';
+            $validatorRules['guest_phone'] = 'required|string|max:20';
+        }
+
+        $validator = \Validator::make($request->all(), $validatorRules);
+
+        if ($validator->fails()) {
+            \Log::warning('Order validation failed', ['errors' => $validator->errors()->toArray()]);
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data pesanan tidak valid: ' . implode(', ', $validator->errors()->all()),
+                    'errors' => $validator->errors()
+                ], 422);
+            }
+            return back()->withErrors($validator)->withInput();
+        }
+
+        $validated = $validator->validated();
+
+        try {
+            // === Hitung ulang semua harga di server (jangan percaya harga dari klien) ===
+            $requestedItems = collect($validated['checkoutItems'])
+                ->groupBy(fn ($item) => (int) $item['product']['id'])
+                ->map(fn ($items) => $items->sum(fn ($item) => (int) $item['quantity']));
+
+            $products = Product::whereIn('id', $requestedItems->keys())->get()->keyBy('id');
+
+            $orderItems = [];
+            $subtotal = 0;
+            $allDigital = true;
+            foreach ($requestedItems as $productId => $quantity) {
+                $product = $products->get($productId);
+                if (!$product || !$product->is_active) {
+                    return $this->orderError($request, 'Produk tidak tersedia: ' . ($product->name ?? "#{$productId}"), 422);
+                }
+                $price = (int) $product->price;
+                $subtotal += $price * $quantity;
+                $allDigital = $allDigital && (bool) $product->is_digital;
+                $orderItems[] = ['product_id' => $productId, 'quantity' => $quantity, 'price' => $price];
+            }
+
+            // Ongkir: produk digital selalu 0. Untuk fisik, nilai ongkir berasal dari
+            // kalkulator ongkir di checkout (dibatasi >= 0 oleh validasi).
+            $shippingMethod = $validated['shipping_method'] ?? [
+                'id' => 'standard',
+                'name' => 'Standard Delivery',
+                'price' => 0,
+            ];
+            $shippingCost = $allDigital ? 0 : (int) round($shippingMethod['price'] ?? 0);
+            $shippingMethod['price'] = $shippingCost;
+
+            // Voucher: validasi ulang dari kode, hitung diskon di server
+            $voucherData = null;
+            $discount = 0;
+            $voucherInput = $request->input('voucher') ?? $request->input('voucher_data');
+            $promo = null;
+            if (is_array($voucherInput) && !empty($voucherInput['code'])) {
+                $promo = Promo::active()->where('code', strtoupper($voucherInput['code']))->first();
+                if (!$promo || $promo->used_count >= $promo->usage_limit || $subtotal < $promo->min_purchase) {
+                    return $this->orderError($request, 'Voucher tidak valid atau sudah tidak berlaku.', 422);
+                }
+                $discount = $this->calculateVoucherDiscount($promo, $subtotal, $shippingCost);
+                $voucherData = [
+                    'id' => $promo->id,
+                    'code' => $promo->code,
+                    'name' => $promo->name,
+                    'type' => $promo->type,
+                    'value' => $promo->value,
+                    'discount' => $discount,
+                    'isApplied' => true,
+                ];
+            }
+
+            $total = max(0, $subtotal + $shippingCost - $discount);
+
+            if (isset($validated['total']) && (int) round($validated['total']) !== $total) {
+                Log::warning('Order total from client differs from server calculation', [
+                    'client_total' => $validated['total'],
+                    'server_total' => $total,
                 ]);
             }
 
-            // Clear cart items if they exist
-            if (auth()->check()) {
-                // Clear all cart items for the user, not just the checkout items
-                Cart::where('user_id', auth()->id())->delete();
+            // Generate order number (acak, sulit ditebak, praktis tidak bentrok)
+            do {
+                $orderNumber = 'TKK-' . date('Y') . '-' . strtoupper(Str::random(8));
+            } while (Order::where('order_number', $orderNumber)->exists());
+
+            // Prepare order data with defaults
+            $midtransPaymentType = $request->midtrans_payment_type ?? $request->input('midtrans_payment_type');
+
+            $orderData = [
+                'user_id' => Auth::check() ? Auth::id() : null,
+                'guest_name' => $isGuest ? $request->guest_name : null,
+                'guest_email' => $isGuest ? $request->guest_email : null,
+                'guest_phone' => $isGuest ? $request->guest_phone : null,
+                'session_id' => $isGuest ? ($request->header('X-Session-Id') ?: $request->cookie('guest_session_id')) : null,
+                'order_number' => $orderNumber,
+                'status' => 'pending',
+                'total' => $total,
+                'shipping_address' => $validated['shipping_address'],
+                'payment_method' => $validated['payment_method'],
+                'bank_account' => $request->bankAccount ?? $request->input('bank_account'),
+                'voucher_data' => $voucherData,
+                'shipping_method' => $shippingMethod,
+                'midtrans_payment_type' => $midtransPaymentType,
+                'notes' => $request->shipping_address['notes'] ?? $request->input('notes') ?? null
+            ];
+
+            $order = DB::transaction(function () use ($orderData, $orderItems, $promo) {
+                if ($promo) {
+                    // Naikkan pemakaian voucher secara atomik; gagal jika kuota habis
+                    $updated = Promo::where('id', $promo->id)
+                        ->whereColumn('used_count', '<', 'usage_limit')
+                        ->increment('used_count');
+                    if (!$updated) {
+                        throw new \RuntimeException('VOUCHER_EXHAUSTED');
+                    }
+                }
+
+                $order = Order::create($orderData);
+                foreach ($orderItems as $item) {
+                    $order->items()->create($item);
+                }
+
+                return $order;
+            });
+
+            // Clear cart items
+            if (Auth::check()) {
+                Cart::where('user_id', Auth::id())->delete();
+            } else {
+                $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
+                if ($sessionId) {
+                    Cart::forSession($sessionId)->delete();
+                }
+            }
+
+            // If payment method is Midtrans, return JSON with order ID
+            // so frontend can request Snap token
+            if ($request->payment_method === 'midtrans') {
+                return response()->json([
+                    'success' => true,
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'message' => 'Order created, proceeding to payment.',
+                ]);
             }
 
             return redirect()->route('orders.confirmation', ['order' => $order->id])
                 ->with('success', 'Pesanan berhasil dibuat!');
 
         } catch (\Exception $e) {
+            if ($e->getMessage() === 'VOUCHER_EXHAUSTED') {
+                return $this->orderError($request, 'Voucher sudah habis digunakan.', 422);
+            }
+
             \Log::error('Error creating order: ' . $e->getMessage());
+
+            if ($request->payment_method === 'midtrans') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Terjadi kesalahan saat membuat pesanan.',
+                ], 500);
+            }
+            
             return back()->with('error', 'Terjadi kesalahan saat membuat pesanan. Silakan coba lagi.');
         }
     }
 
     public function confirmation($order)
     {
-        // Get actual order from database
-        $orderModel = Order::with(['items.product'])
-            ->where('id', $order)
-            ->where('user_id', auth()->id())
-            ->first();
+        $query = Order::with(['items.product'])->where('id', $order);
+
+        if (Auth::check()) {
+            $query->where('user_id', Auth::id());
+        } else {
+            $sessionId = request()->header('X-Session-Id') ?: request()->cookie('guest_session_id');
+            $query->whereNull('user_id')->where('session_id', $sessionId);
+        }
+
+        $orderModel = $query->first();
 
         if (!$orderModel) {
             abort(404, 'Pesanan tidak ditemukan');
@@ -477,16 +523,26 @@ class OrderController extends Controller
 
     public function show($order)
     {
-        $user = Auth::user();
-        
-        // Get actual order from database
-        $orderModel = Order::with(['items.product', 'rating'])
-            ->where('id', $order)
-            ->where('user_id', $user->id)
-            ->first();
+        $query = Order::with(['items.product', 'rating'])->where('id', $order);
+
+        if (Auth::check()) {
+            $query->where('user_id', Auth::id());
+        } else {
+            $sessionId = request()->header('X-Session-Id') ?: request()->cookie('guest_session_id');
+            $query->whereNull('user_id')->where('session_id', $sessionId);
+        }
+
+        $orderModel = $query->first();
 
         if (!$orderModel) {
             abort(404, 'Pesanan tidak ditemukan');
+        }
+
+        $midtransPaymentType = $orderModel->midtrans_payment_type ?? ($orderModel->midtrans_response['payment_type'] ?? null);
+        
+        // If it's a bank transfer, try to get the specific bank
+        if ($midtransPaymentType === 'bank_transfer' && isset($orderModel->midtrans_response['va_numbers'][0]['bank'])) {
+            $midtransPaymentType = $orderModel->midtrans_response['va_numbers'][0]['bank'] . '_va';
         }
 
         $orderDetails = [
@@ -517,6 +573,16 @@ class OrderController extends Controller
             }),
             'delivered_at' => $orderModel->delivered_at ? $orderModel->delivered_at->format('Y-m-d H:i:s') : null,
             'bank_account' => $orderModel->bank_account ?? null,
+            'snap_token' => $orderModel->snap_token,
+            'midtrans_payment_type' => $midtransPaymentType ?: (function($order) {
+                $type = $order->midtrans_payment_type;
+                $res = $order->midtrans_response;
+                if ($type) return $type;
+                if (isset($res['va_numbers'][0]['bank'])) return $res['va_numbers'][0]['bank'] . '_va';
+                if (isset($res['bill_key'])) return 'echannel';
+                return $res['payment_type'] ?? null;
+            })($orderModel),
+            'payment_name' => $this->getPaymentName($orderModel),
             'rating' => $orderModel->rating ? [
                 'rating' => $orderModel->rating->rating,
                 'comment' => $orderModel->rating->comment,
@@ -525,8 +591,64 @@ class OrderController extends Controller
         ];
 
         return Inertia::render('Orders/Show', [
-            'order' => $orderDetails
+            'order' => $orderDetails,
+            'midtransClientKey' => config('midtrans.client_key'),
+            'midtransSnapUrl' => config('midtrans.snap_url'),
         ]);
+    }
+
+    /**
+     * Get human readable payment name
+     */
+    private function getPaymentName($order)
+    {
+        if ($order->payment_method !== 'midtrans') {
+            return $order->payment_method ?? 'Transfer Bank';
+        }
+
+        $type = $order->midtrans_payment_type;
+        $response = $order->midtrans_response;
+
+        if (!$type) {
+            if (isset($response['va_numbers'][0]['bank'])) {
+                $type = $response['va_numbers'][0]['bank'] . '_va';
+            } elseif (isset($response['bill_key'])) {
+                $type = 'echannel';
+            } elseif (isset($response['payment_type'])) {
+                $type = $response['payment_type'];
+            }
+        }
+
+        if (!$type) return 'Pembayaran Online';
+
+        $mapping = [
+            'credit_card' => 'Kartu Kredit',
+            'gopay' => 'GoPay',
+            'shopeepay' => 'ShopeePay',
+            'qris' => 'QRIS',
+            'bank_transfer' => 'Transfer Bank',
+            'echannel' => 'Mandiri Bill',
+            'bca_va' => 'BCA Virtual Account',
+            'bni_va' => 'BNI Virtual Account',
+            'bri_va' => 'BRI Virtual Account',
+            'permata_va' => 'Permata Virtual Account',
+            'indomaret' => 'Indomaret',
+            'alfamart' => 'Alfamart',
+            'akulaku' => 'Akulaku PayLater',
+        ];
+
+        // Specific VA check from response
+        if ($type === 'bank_transfer' && isset($response['va_numbers'][0]['bank'])) {
+            $bank = strtoupper($response['va_numbers'][0]['bank']);
+            return "Virtual Account $bank";
+        }
+        
+        // Echannel is specifically Mandiri
+        if ($type === 'echannel') {
+            return 'Mandiri Bill Payment';
+        }
+
+        return $mapping[$type] ?? ucwords(str_replace('_', ' ', $type));
     }
 
     public function tracking()
@@ -547,7 +669,37 @@ class OrderController extends Controller
         if (!$order) {
             return back()->with('error', 'Pesanan tidak ditemukan');
         }
-        
+
+        if (Auth::check()) {
+            if ($order->user_id !== Auth::id()) {
+                return back()->with('error', 'Pesanan tidak ditemukan');
+            }
+            return redirect()->route('orders.show', $order->id);
+        }
+
+        if (!$order->isGuest()) {
+            return redirect()->route('login');
+        }
+
+        $email = $request->input('email');
+        $phone = $request->input('phone');
+
+        if (!$email && !$phone) {
+            return back()->with('error', 'Masukkan email atau nomor telepon yang digunakan saat pemesanan');
+        }
+
+        $match = false;
+        if ($email && strtolower($order->guest_email) === strtolower($email)) {
+            $match = true;
+        }
+        if ($phone && $order->guest_phone === $phone) {
+            $match = true;
+        }
+
+        if (!$match) {
+            return back()->with('error', 'Email atau nomor telepon tidak sesuai dengan pesanan');
+        }
+
         return redirect()->route('orders.show', $order->id);
     }
 
@@ -558,92 +710,47 @@ class OrderController extends Controller
     {
         try {
             $user = Auth::user();
-            
-            \Log::info('Mark as delivered request', [
-                'user_id' => $user->id,
-                'order_id' => $order->id,
-                'request_data' => $request->all(),
-                'method' => $request->method(),
-                'url' => $request->url(),
-                'headers' => $request->headers->all()
-            ]);
-            
-            \Log::info('Order found', [
-                'order_id' => $order->id,
-                'order_user_id' => $order->user_id,
-                'current_user_id' => $user->id,
-                'order_status' => $order->status
-            ]);
-            
-            // Check if order belongs to current user
+
             if ($order->user_id !== $user->id) {
-                \Log::warning('Order does not belong to current user', [
-                    'order_user_id' => $order->user_id,
-                    'current_user_id' => $user->id
-                ]);
-                
                 return response()->json([
                     'success' => false,
                     'message' => 'Pesanan tidak ditemukan atau tidak dapat ditandai sebagai diterima'
                 ], 404);
             }
-            
-            // Check if order status is shipped
+
             if ($order->status !== 'shipped') {
-                \Log::warning('Order status is not shipped', [
-                    'order_id' => $order->id,
-                    'status' => $order->status
-                ]);
-                
                 return response()->json([
                     'success' => false,
                     'message' => 'Pesanan tidak dapat ditandai sebagai diterima (status bukan shipped)'
                 ], 400);
             }
-            
-            // Update order
+
             $order->update([
                 'status' => 'delivered',
                 'delivered_at' => now()
             ]);
-            
-            \Log::info('Order marked as delivered successfully', [
-                'order_id' => $order->id,
-                'user_id' => $user->id,
-                'new_status' => $order->status,
-                'delivered_at' => $order->delivered_at
-            ]);
-            
+
             return response()->json([
                 'success' => true,
                 'message' => 'Pesanan berhasil ditandai sebagai diterima'
             ]);
-            
+
         } catch (\Exception $e) {
-            \Log::error('Error marking order as delivered: ' . $e->getMessage(), [
+            \Log::error('Error marking order as delivered', [
                 'order_id' => $order->id ?? null,
                 'user_id' => Auth::user()?->id,
-                'exception' => $e,
-                'trace' => $e->getTraceAsString()
+                'error' => $e->getMessage(),
             ]);
-            
+
             return response()->json([
                 'success' => false,
-                'message' => 'Terjadi kesalahan saat menandai pesanan sebagai diterima: ' . $e->getMessage()
+                'message' => 'Terjadi kesalahan saat menandai pesanan sebagai diterima'
             ], 500);
         }
     }
 
     public function validateVoucher(Request $request)
     {
-        // Log the incoming request
-        \Log::info('Voucher validation request', [
-            'method' => $request->method(),
-            'headers' => $request->headers->all(),
-            'body' => $request->all(),
-            'user_authenticated' => auth()->check()
-        ]);
-
         $request->validate([
             'code' => 'required|string',
             'subtotal' => 'required|numeric|min:0'
@@ -652,21 +759,9 @@ class OrderController extends Controller
         $code = strtoupper($request->input('code'));
         $subtotal = $request->input('subtotal');
 
-        \Log::info('Processing voucher validation', [
-            'code' => $code,
-            'subtotal' => $subtotal
-        ]);
-
-        // Find active voucher
         $voucher = \App\Models\Promo::active()
             ->where('code', $code)
             ->first();
-
-        \Log::info('Voucher lookup result', [
-            'voucher_found' => $voucher ? true : false,
-            'voucher_id' => $voucher ? $voucher->id : null,
-            'voucher_code' => $voucher ? $voucher->code : null
-        ]);
 
         if (!$voucher) {
             return response()->json([
@@ -691,29 +786,15 @@ class OrderController extends Controller
             ]);
         }
 
-        // Calculate discount
-        $discount = 0;
-        $message = '';
-
-        switch ($voucher->type) {
-            case 'percentage':
-                $discount = $subtotal * ($voucher->value / 100);
-                if ($voucher->max_discount && $discount > $voucher->max_discount) {
-                    $discount = $voucher->max_discount;
-                }
-                $message = "Diskon {$voucher->value}% berhasil diterapkan!";
-                break;
-            
-            case 'fixed':
-                $discount = $voucher->value;
-                $message = "Diskon Rp " . number_format($voucher->value, 0, ',', '.') . " berhasil diterapkan!";
-                break;
-            
-            case 'shipping':
-                $discount = 0; // Will be calculated on frontend based on shipping cost
-                $message = "Gratis ongkir berhasil diterapkan!";
-                break;
-        }
+        // Calculate discount (ongkir belum diketahui di tahap ini; untuk tipe
+        // 'shipping' diskon final dihitung ulang di store())
+        $discount = $this->calculateVoucherDiscount($voucher, (int) $subtotal, 0);
+        $message = match ($voucher->type) {
+            'percentage' => "Diskon {$voucher->value}% berhasil diterapkan!",
+            'fixed' => "Diskon Rp " . number_format($voucher->value, 0, ',', '.') . " berhasil diterapkan!",
+            'shipping' => "Gratis ongkir berhasil diterapkan!",
+            default => '',
+        };
 
         $response = [
             'success' => true,
@@ -729,11 +810,35 @@ class OrderController extends Controller
             ]
         ];
 
-        \Log::info('Voucher validation successful', [
-            'response' => $response
-        ]);
-
         return response()->json($response);
+    }
+
+    /**
+     * Hitung diskon voucher di server. Diskon tidak pernah melebihi subtotal + ongkir.
+     */
+    private function calculateVoucherDiscount(Promo $voucher, int $subtotal, int $shippingCost): int
+    {
+        $discount = match ($voucher->type) {
+            'percentage' => (int) floor($subtotal * ($voucher->value / 100)),
+            'fixed' => (int) $voucher->value,
+            'shipping' => $shippingCost,
+            default => 0,
+        };
+
+        if ($voucher->type === 'percentage' && $voucher->max_discount && $discount > $voucher->max_discount) {
+            $discount = (int) $voucher->max_discount;
+        }
+
+        return max(0, min($discount, $subtotal + $shippingCost));
+    }
+
+    private function orderError(Request $request, string $message, int $status)
+    {
+        if ($request->expectsJson() || $request->payment_method === 'midtrans') {
+            return response()->json(['success' => false, 'message' => $message], $status);
+        }
+
+        return back()->with('error', $message)->withInput();
     }
 
     private function generateTrackingTimeline($order)

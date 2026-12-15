@@ -8,7 +8,12 @@ class Slider extends Model
 {
     protected $fillable = [
         'title',
+        'description',
+        'button_text',
+        'button_url',
         'image',
+        'background_color',
+        'text_color',
         'order',
         'is_active',
     ];

@@ -3,7 +3,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { ArrowLeft, Star, Package } from 'lucide-vue-next';
-import Swal from 'sweetalert2';
+import { alertSuccess, alertError } from '@/lib/sweetalert';
+import { getCSRFTokenInfo } from '@/lib/domUtils';
 
 interface OrderItem {
     id: number;
@@ -45,66 +46,51 @@ const setRating = (value: number) => {
     rating.value = value;
 };
 
-const submitRating = async () => {
+const submitRating = async (isRetry: boolean = false) => {
     if (rating.value === 0) {
-        await Swal.fire({
-            title: 'Peringatan',
-            text: 'Silakan berikan rating terlebih dahulu',
-            icon: 'warning',
-            confirmButtonColor: '#3085d6',
-            confirmButtonText: 'OK'
-        });
+        await alertError('Peringatan', 'Silakan berikan rating terlebih dahulu');
         return;
     }
 
     isSubmitting.value = true;
 
     try {
+        const csrfInfo = await getCSRFTokenInfo();
+        
         const response = await fetch(`/rating/${props.order.id}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                [csrfInfo.header]: csrfInfo.value,
                 'Accept': 'application/json',
             },
             body: JSON.stringify({
                 rating: rating.value,
                 comment: comment.value,
                 is_anonymous: isAnonymous.value
-            })
+            }),
+            credentials: 'same-origin'
         });
+
+        if (response.status === 419 && !isRetry) {
+            console.log('Rating: CSRF expired, retrying submission...');
+            await fetch('/cart/count', { credentials: 'same-origin' });
+            return await submitRating(true);
+        }
 
         const data = await response.json();
 
         if (data.success) {
-            await Swal.fire({
-                title: 'Berhasil!',
-                text: 'Terima kasih atas penilaian Anda',
-                icon: 'success',
-                confirmButtonColor: '#3085d6',
-                confirmButtonText: 'OK'
-            });
+            await alertSuccess('Berhasil!', 'Terima kasih atas penilaian Anda');
             
             // Redirect ke halaman order
             window.location.href = `/orders/${props.order.id}`;
         } else {
-            await Swal.fire({
-                title: 'Gagal!',
-                text: data.message || 'Terjadi kesalahan saat menyimpan penilaian',
-                icon: 'error',
-                confirmButtonColor: '#d33',
-                confirmButtonText: 'OK'
-            });
+            await alertError('Gagal!', data.message || 'Terjadi kesalahan saat menyimpan penilaian');
         }
     } catch (error) {
         console.error('Error submitting rating:', error);
-        await Swal.fire({
-            title: 'Gagal!',
-            text: 'Terjadi kesalahan saat menyimpan penilaian',
-            icon: 'error',
-            confirmButtonColor: '#d33',
-            confirmButtonText: 'OK'
-        });
+        await alertError('Gagal!', 'Terjadi kesalahan saat menyimpan penilaian');
     } finally {
         isSubmitting.value = false;
     }
@@ -223,7 +209,7 @@ const submitRating = async () => {
 
                     <!-- Submit Button -->
                     <button
-                        @click="submitRating"
+                        @click="submitRating()"
                         :disabled="isSubmitting || rating === 0"
                         class="w-full flex items-center justify-center space-x-2 px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >

@@ -73,6 +73,7 @@
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Plus, Edit, Trash2 } from 'lucide-vue-next';
+import { alertConfirm } from '@/lib/sweetalert';
 
 interface Category {
     id: number;
@@ -100,8 +101,10 @@ const getStatusText = (status: string) => {
 };
 
 const deleteCategory = (id: number) => {
-    if (confirm('Apakah Anda yakin ingin menghapus kategori ini?')) {
-        router.delete(`/admin/categories/${id}`);
-    }
+    alertConfirm('Hapus Kategori', 'Apakah Anda yakin ingin menghapus kategori ini?').then((result) => {
+        if (result.isConfirmed) {
+            router.delete(`/admin/categories/${id}`);
+        }
+    });
 };
 </script> 

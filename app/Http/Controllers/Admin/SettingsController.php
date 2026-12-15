@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateWhatsAppSettingsRequest;
 use App\Http\Requests\Admin\UpdateAppSettingsRequest;
+use App\Http\Requests\Admin\UpdateMidtransSettingsRequest;
 use App\Services\RajaOngkirService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Artisan;
@@ -31,7 +32,7 @@ class SettingsController extends Controller
                 'enabled' => false,
                 'connected' => false,
                 'account_type' => 'Starter',
-                'message' => 'Error: ' . $e->getMessage()
+                'message' => 'Gagal memuat status RajaOngkir.'
             ];
         }
 
@@ -43,6 +44,14 @@ class SettingsController extends Controller
             'app' => [
                 'name' => config('app.name'),
                 'url' => config('app.url'),
+            ],
+            'midtrans' => [
+                'merchant_id' => config('midtrans.merchant_id'),
+                'client_key' => config('midtrans.client_key'),
+                'server_key' => config('midtrans.server_key'),
+                'is_production' => config('midtrans.is_production'),
+                'is_sanitized' => config('midtrans.is_sanitized'),
+                'is_3ds' => config('midtrans.is_3ds'),
             ],
             'rajaOngkir' => $rajaOngkirStatus
         ]);
@@ -72,30 +81,63 @@ class SettingsController extends Controller
         return redirect()->back()->with('success', 'Pengaturan aplikasi berhasil diperbarui!');
     }
 
+    public function updateMidtrans(UpdateMidtransSettingsRequest $request)
+    {
+        // Update .env file
+        $this->updateEnvironmentFile('MIDTRANS_MERCHANT_ID', $request->merchant_id);
+        $this->updateEnvironmentFile('MIDTRANS_CLIENT_KEY', $request->client_key);
+        $this->updateEnvironmentFile('MIDTRANS_SERVER_KEY', $request->server_key);
+        $this->updateEnvironmentFile('MIDTRANS_IS_PRODUCTION', $request->is_production ? 'true' : 'false');
+        $this->updateEnvironmentFile('MIDTRANS_IS_SANITIZED', $request->is_sanitized ? 'true' : 'false');
+        $this->updateEnvironmentFile('MIDTRANS_IS_3DS', $request->is_3ds ? 'true' : 'false');
+
+        // Clear config cache
+        Artisan::call('config:clear');
+
+        return redirect()->back()->with('success', 'Pengaturan Midtrans berhasil diperbarui!');
+    }
+
+    private const ALLOWED_ENV_KEYS = [
+        'WHATSAPP_NUMBER',
+        'WHATSAPP_BUSINESS_NAME',
+        'APP_NAME',
+        'APP_URL',
+        'MIDTRANS_MERCHANT_ID',
+        'MIDTRANS_CLIENT_KEY',
+        'MIDTRANS_SERVER_KEY',
+        'MIDTRANS_IS_PRODUCTION',
+        'MIDTRANS_IS_SANITIZED',
+        'MIDTRANS_IS_3DS',
+    ];
+
     private function updateEnvironmentFile($key, $value)
     {
-        $path = base_path('.env');
-        
-        if (file_exists($path)) {
-            $content = file_get_contents($path);
-            
-            // Escape special characters
-            $value = str_replace('"', '\\"', $value);
-            
-            // Check if key exists
-            if (strpos($content, $key . '=') !== false) {
-                // Update existing key
-                $content = preg_replace(
-                    '/^' . $key . '=.*/m',
-                    $key . '="' . $value . '"',
-                    $content
-                );
-            } else {
-                // Add new key
-                $content .= "\n" . $key . '="' . $value . '"';
-            }
-            
-            file_put_contents($path, $content);
+        if (!in_array($key, self::ALLOWED_ENV_KEYS, true)) {
+            Log::warning('Attempted to update disallowed .env key', ['key' => $key]);
+            return;
         }
+
+        $path = base_path('.env');
+
+        if (!file_exists($path)) {
+            return;
+        }
+
+        $content = file_get_contents($path);
+
+        $value = str_replace(["\r", "\n"], '', $value);
+        $value = str_replace('"', '\\"', $value);
+
+        if (strpos($content, $key . '=') !== false) {
+            $content = preg_replace(
+                '/^' . preg_quote($key, '/') . '=.*/m',
+                $key . '="' . $value . '"',
+                $content
+            );
+        } else {
+            $content .= "\n" . $key . '="' . $value . '"';
+        }
+
+        file_put_contents($path, $content);
     }
 } 

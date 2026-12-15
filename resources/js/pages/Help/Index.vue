@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { 
     ArrowLeft, 
@@ -62,7 +63,12 @@ const getIcon = (iconName: string) => {
 
 <template>
     <StoreLayout>
-        <Head title="Bantuan - Daeng Digital Printing" />
+        <SEO 
+            title="Bantuan - Daeng Digital Printing"
+            description="Pusat bantuan Daeng Digital Printing. Temukan jawaban untuk pertanyaan Anda tentang pemesanan, pengiriman, pembayaran, dan layanan cetak kami."
+            keywords="bantuan, customer service, FAQ, pusat bantuan, digital printing makassar"
+            url="https://daengdigitalprinting.com/help"
+        />
         
         <div class="min-h-screen bg-gray-50">
             <!-- Header -->

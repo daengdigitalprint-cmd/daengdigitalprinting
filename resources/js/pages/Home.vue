@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import ProductCard from '@/components/ProductCard.vue';
+import { alertError } from '@/lib/sweetalert';
 
 import { ArrowRight } from 'lucide-vue-next';
 import FlashSaleSection from '@/components/FlashSaleSection.vue';
@@ -82,7 +84,65 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const page = usePage();
+const appName = computed(() => page.props.name);
 
+const homeStructuredData = computed(() => [
+    {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "Daeng Digital Printing",
+        "url": "https://daengdigitalprinting.com",
+        "logo": "https://daengdigitalprinting.com/images/logo.png",
+        "description": "Percetakan digital terpercaya di Makassar. Cetak spanduk, banner, brosur, kartu nama, dan berbagai produk cetak berkualitas.",
+        "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Makassar",
+            "addressRegion": "Sulawesi Selatan",
+            "addressCountry": "ID"
+        },
+        "contactPoint": {
+            "@type": "ContactPoint",
+            "contactType": "customer service",
+            "availableLanguage": "Indonesian"
+        },
+        "sameAs": []
+    },
+    {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Daeng Digital Printing",
+        "url": "https://daengdigitalprinting.com",
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "https://daengdigitalprinting.com/products?search={search_term_string}"
+            },
+            "query-input": "required name=search_term_string"
+        }
+    },
+    {
+        "@context": "https://schema.org",
+        "@type": "LocalBusiness",
+        "name": "Daeng Digital Printing",
+        "image": "https://daengdigitalprinting.com/images/logo.png",
+        "url": "https://daengdigitalprinting.com",
+        "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Makassar",
+            "addressRegion": "Sulawesi Selatan",
+            "addressCountry": "ID"
+        },
+        "priceRange": "$$",
+        "openingHoursSpecification": {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+            "opens": "08:00",
+            "closes": "17:00"
+        }
+    }
+]);
 
 // Infinite scroll state
 const additionalProducts = ref<Product[]>(props.additionalProducts || []);
@@ -119,7 +179,7 @@ const loadMoreProducts = async () => {
         hasMoreProducts.value = false;
         // Show error message to user
         setTimeout(() => {
-            alert('Terjadi kesalahan saat memuat produk. Silakan coba lagi.');
+        alertError('Gagal Memuat', 'Terjadi kesalahan saat memuat produk. Silakan coba lagi.');
         }, 100);
     } finally {
         isLoading.value = false;
@@ -279,8 +339,8 @@ const handleImageError = (event: Event) => {
     const parent = img.parentElement;
     if (parent) {
         parent.innerHTML = `
-            <div class="w-full h-full bg-gradient-to-r from-blue-600 to-blue-700 flex items-center justify-center">
-                <div class="text-center text-white">
+            <div class="w-full h-full bg-white flex items-center justify-center">
+                <div class="text-center text-gray-500">
                     <div class="text-6xl mb-4">🎨</div>
                     <h3 class="text-2xl font-bold">${img.alt || 'Banner'}</h3>
                 </div>
@@ -368,10 +428,13 @@ const setupCategoryTouchScrolling = () => {
 
 <template>
     <StoreLayout>
-        <Head title="Daeng Digital Printing - Toko Online Terpercaya">
-            <meta name="description" content="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk murah Makassar, banner murah, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!" />
-            <meta name="keywords" content="cetak spanduk makassar, cetak banner makassar, cetak x banner makassar, banner wisuda makassar, spanduk makassar murah, digital printing makassar" />
-        </Head>
+        <SEO 
+            description="Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk, banner, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau. Pesan sekarang, cepat & terpercaya!"
+            keywords="cetak spanduk makassar, cetak banner makassar, cetak x banner makassar, banner wisuda makassar, spanduk makassar murah, digital printing makassar"
+            :structuredData="homeStructuredData"
+        />
+
+        <h1 class="sr-only">Daeng Digital Printing - Percetakan Digital Terpercaya di Makassar</h1>
         
         <!-- Desktop Layout -->
         <div class="hidden lg:block">
@@ -381,8 +444,7 @@ const setupCategoryTouchScrolling = () => {
                 
                 <div class="grid grid-cols-3 gap-4">
                     <!-- Large Banner - Main Slider -->
-                    <div class="col-span-2 bg-gradient-to-r from-blue-600 to-blue-700 rounded-3xl overflow-hidden relative h-[400px]">
-                        <div class="absolute inset-0 bg-black bg-opacity-20"></div>
+                    <div class="col-span-2 bg-white rounded-3xl overflow-hidden relative h-[400px]">
                         
                         <!-- Slider Container -->
                         <div 
@@ -405,8 +467,8 @@ const setupCategoryTouchScrolling = () => {
                                             class="w-full h-full object-cover"
                                             @error="handleImageError"
                                         />
-                                        <div v-else class="w-full h-full bg-gradient-to-r from-blue-600 to-blue-700 flex items-center justify-center">
-                                            <div class="text-center text-white">
+                                        <div v-else class="w-full h-full bg-white flex items-center justify-center">
+                                            <div class="text-center text-gray-500">
                                                 <div class="text-6xl mb-4">🎨</div>
                                                 <h3 class="text-2xl font-bold">{{ slider.title }}</h3>
                                             </div>
@@ -767,7 +829,7 @@ const setupCategoryTouchScrolling = () => {
                         <div class="flex-1">
                             <h3 class="text-4xl font-bold mb-4">Rasakan Mudahnya Print Online</h3>
                             <p class="text-xl mb-8 text-gray-600">
-                                Ingin order print dimanapun, kapanpun<br>dengan mudah & cepat hanya di Daeng Digital Printing
+                                Ingin order print dimanapun, kapanpun<br>dengan mudah & cepat hanya di {{ appName }}
                             </p>
                             <button class="bg-gray-800 text-white px-8 py-4 rounded-lg font-semibold hover:bg-gray-900 transition-colors text-lg">
                                 Order Sekarang
@@ -848,12 +910,12 @@ const setupCategoryTouchScrolling = () => {
             <!-- Footer - Desktop -->
             <footer class="bg-gradient-to-r from-gray-100 to-gray-200 text-gray-800 mt-16">
                 <div class="max-w-7xl mx-auto px-6 py-12">
-                    <div class="grid grid-cols-4 gap-8">
+                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8">
                         <!-- Download App -->
                         <div>
                             <img 
                                 src="/logo.png" 
-                                alt="Daeng Digital Printing" 
+                                :alt="appName" 
                                 class="w-16 h-16 object-contain mb-3"
                             />
                             <p class="text-sm text-gray-600 leading-tight">
@@ -865,8 +927,8 @@ const setupCategoryTouchScrolling = () => {
                         <div>
                             <h4 class="text-lg font-semibold mb-4">My Account</h4>
                             <ul class="space-y-2">
-                                <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</a></li>
-                                <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</a></li>
+                                <li><Link href="/account" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</Link></li>
+                                <li><Link href="/orders" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</Link></li>
                             </ul>
                         </div>
                         
@@ -879,6 +941,16 @@ const setupCategoryTouchScrolling = () => {
                                 <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Large Sticker</a></li>
                                 <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Produk Pilihan</a></li>
                                 <li><a href="#" class="text-gray-600 hover:text-gray-800 transition-colors">Merchandise</a></li>
+                            </ul>
+                        </div>
+
+                        <!-- Special Services -->
+                        <div>
+                            <h4 class="text-lg font-semibold mb-4">LAYANAN POPULER</h4>
+                            <ul class="space-y-2">
+                                <li><Link href="/cetak-spanduk-online-makassar" class="text-gray-600 hover:text-gray-800 transition-colors">Cetak Spanduk Makassar</Link></li>
+                                <li><Link href="/banner-wisuda-makassar" class="text-gray-600 hover:text-gray-800 transition-colors">Banner Wisuda Makassar</Link></li>
+                                <li><Link href="/cetak-brosur-murah-makassar" class="text-gray-600 hover:text-gray-800 transition-colors">Cetak Brosur Makassar</Link></li>
                             </ul>
                         </div>
                         

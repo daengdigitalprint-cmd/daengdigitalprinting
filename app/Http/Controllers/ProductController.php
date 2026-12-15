@@ -50,6 +50,12 @@ class ProductController extends Controller
             'products' => $products,
             'categories' => $categories,
             'filters' => $request->only(['search', 'category'])
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Produk Percetakan - ' . config('app.name'),
+                'description' => 'Jelajahi produk percetakan digital kami. Cetak spanduk, banner, brosur, kartu nama, dan berbagai produk cetak lainnya dengan kualitas terbaik.',
+                'url' => route('products.index'),
+            ]
         ]);
     }
 
@@ -90,12 +96,7 @@ class ProductController extends Controller
             'weight' => $product->product_details['dimensions'] ?? '1 kg',
             'dimensions' => $product->product_details['dimensions'] ?? '10 x 10 x 10 cm',
             'warranty' => $product->product_details['warranty'] ?? '1 tahun',
-            'seller' => [
-                'name' => 'Daeng Digital Printing',
-                'rating' => 4.9,
-                'location' => 'Makasar',
-                'responseTime' => '5 menit'
-            ],
+            'seller' => config('store.seller'),
             'productDetails' => $product->product_details ?? [],
             'specifications' => $product->specifications ?? [],
             'shopee_link' => $product->shopee_link,
@@ -150,6 +151,15 @@ class ProductController extends Controller
                 'number' => \App\Helpers\WhatsAppHelper::getWhatsAppNumber(),
                 'business_name' => \App\Helpers\WhatsAppHelper::getBusinessName(),
                 'product_inquiry_url' => \App\Helpers\WhatsAppHelper::generateProductInquiryUrl($product, 1)
+            ]
+        ])->withViewData([
+            'meta' => [
+                'title' => $product->name,
+                'description' => substr(strip_tags($product->description), 0, 160),
+                'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
+                'url' => route('products.show', $product->slug),
+                'type' => 'product',
+                'price' => $product->price,
             ]
         ]);
     }

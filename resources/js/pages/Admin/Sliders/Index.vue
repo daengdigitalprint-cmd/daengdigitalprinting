@@ -68,12 +68,15 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import { alertConfirm } from '@/lib/sweetalert';
 
 defineProps<{ sliders: any[] }>();
 
 const deleteSlider = (id: number) => {
-  if (confirm('Yakin hapus slider ini?')) {
-    router.delete(`/admin/sliders/${id}`);
-  }
+  alertConfirm('Hapus Slider', 'Yakin ingin menghapus slider ini?').then((result) => {
+    if (result.isConfirmed) {
+      router.delete(`/admin/sliders/${id}`);
+    }
+  });
 };
-</script> 
+</script>

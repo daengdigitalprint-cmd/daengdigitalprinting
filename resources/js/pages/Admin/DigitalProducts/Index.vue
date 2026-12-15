@@ -189,6 +189,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Plus, FileText } from 'lucide-vue-next';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { formatPrice } from '@/lib/utils';
+import { alertConfirm } from '@/lib/sweetalert';
 
 interface Product {
   id: number;
@@ -263,9 +264,11 @@ const clearFilters = () => {
 };
 
 const deleteProduct = (productId: number) => {
-  if (confirm('Apakah Anda yakin ingin menghapus produk ini?')) {
-    router.delete(route('admin.digital-products.destroy', productId));
-  }
+  alertConfirm('Hapus Produk Digital', 'Apakah Anda yakin ingin menghapus produk ini?').then((result) => {
+    if (result.isConfirmed) {
+      router.delete(route('admin.digital-products.destroy', productId));
+    }
+  });
 };
 
 
@@ -286,4 +289,4 @@ watch(() => filters.value.search, () => {
     handleSearch();
   }, 300);
 });
-</script> 
+</script>

@@ -21,19 +21,9 @@ use App\Http\Controllers\AssetController;
 use App\Http\Controllers\NotFoundController;
 
 // ============================================================================
-// BUILD ASSETS ROUTES - HIGHEST PRIORITY - MUST BE FIRST
+// BUILD ASSETS ROUTES
 // ============================================================================
 
-// Specific routes for the exact files that are failing
-Route::get('build/assets/app-Cijgvrkk.css', [AssetController::class, 'serveAsset'])
-    ->defaults('file', 'app-Cijgvrkk.css')
-    ->name('assets.app.css');
-
-Route::get('build/assets/app-bgMWC41-.js', [AssetController::class, 'serveAsset'])
-    ->defaults('file', 'app-bgMWC41-.js')
-    ->name('assets.app.js');
-
-// Generic asset serving routes
 Route::prefix('build/assets')->group(function () {
     Route::get('{file}', [AssetController::class, 'serveAsset'])
         ->where('file', '.*')
@@ -46,6 +36,17 @@ Route::prefix('build/assets')->group(function () {
 
 // Custom 404 page route
 Route::get('/404', [NotFoundController::class, 'index'])->name('404');
+
+// Sitemap & SEO routes
+Route::get('/sitemap.xml', [App\Http\Controllers\SitemapController::class, 'index'])->name('sitemap.index');
+Route::get('/sitemap-pages.xml', [App\Http\Controllers\SitemapController::class, 'pages'])->name('sitemap.pages');
+Route::get('/sitemap-products.xml', [App\Http\Controllers\SitemapController::class, 'products'])->name('sitemap.products');
+Route::get('/sitemap-categories.xml', [App\Http\Controllers\SitemapController::class, 'categories'])->name('sitemap.categories');
+Route::get('/sitemap-blogs.xml', [App\Http\Controllers\SitemapController::class, 'blogs'])->name('sitemap.blogs');
+Route::get('/sitemap-blog-categories.xml', [App\Http\Controllers\SitemapController::class, 'blogCategories'])->name('sitemap.blog-categories');
+Route::get('/sitemap-digital-products.xml', [App\Http\Controllers\SitemapController::class, 'digitalProducts'])->name('sitemap.digital-products');
+Route::get('/sitemap-promos.xml', [App\Http\Controllers\SitemapController::class, 'promos'])->name('sitemap.promos');
+Route::get('/robots.txt', [App\Http\Controllers\SitemapController::class, 'robots'])->name('robots.txt');
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
@@ -64,6 +65,11 @@ Route::get('/api/shipping/districts', [ShippingController::class, 'getDistricts'
 Route::get('/api/shipping/subdistricts', [ShippingController::class, 'getSubdistricts']);
 Route::post('/api/shipping/calculate', [ShippingController::class, 'calculateShipping']);
 Route::get('/api/shipping/couriers', [ShippingController::class, 'getCouriers']);
+Route::get('/api/shipping/provider', [ShippingController::class, 'getShippingProvider']);
+
+// api.co.id shipping routes
+Route::post('/api/shipping/calculate-apicoid', [ShippingController::class, 'calculateShippingApiCoId']);
+Route::get('/api/shipping/villages', [ShippingController::class, 'searchVillages']);
 
 // Category routes
 Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
@@ -107,21 +113,30 @@ Route::post('/checkout/validate-voucher', [OrderController::class, 'validateVouc
 // Voucher routes (public access)
 Route::get('/checkout/vouchers', [OrderController::class, 'vouchers'])->name('checkout.vouchers');
 
-// Cart routes (public access for viewing, auth required for actions)
+// Cart routes (public access - supports both guest and authenticated)
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
 Route::get('/cart/count', [CartController::class, 'count'])->name('cart.count');
+Route::post('/cart', [CartController::class, 'store'])->name('cart.store');
+Route::put('/cart/{cart}', [CartController::class, 'update'])->name('cart.update');
+Route::delete('/cart/{cart}', [CartController::class, 'destroy'])->name('cart.destroy');
 
-// Cart routes (requires authentication)
+// Cart merge (authenticated - called after login to merge guest cart)
+Route::post('/cart/merge', [CartController::class, 'mergeGuestCart'])->name('cart.merge')->middleware('auth');
+
+// Guest order tracking (public - no auth required)
+Route::get('/orders/tracking', [OrderController::class, 'tracking'])->name('orders.tracking');
+Route::post('/orders/search', [OrderController::class, 'searchOrder'])->name('orders.search');
+
+// Order store (public - guest checkout)
+Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+Route::post('/checkout/store', [OrderController::class, 'store'])->name('checkout.store');
+
+// Authenticated user routes
 Route::middleware(['ajax.auth'])->group(function () {
-    Route::post('/cart', [CartController::class, 'store'])->name('cart.store');
-    Route::put('/cart/{cart}', [CartController::class, 'update'])->name('cart.update');
-    Route::delete('/cart/{cart}', [CartController::class, 'destroy'])->name('cart.destroy');
-    
-    // Order routes
+    // Order routes (authenticated)
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::get('/orders/{order}/confirmation', [OrderController::class, 'confirmation'])->name('orders.confirmation');
-    Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
     Route::post('/orders/{order}/mark-delivered', [OrderController::class, 'markAsDelivered'])->name('orders.mark-delivered');
     
     // Rating routes
@@ -134,10 +149,6 @@ Route::middleware(['ajax.auth'])->group(function () {
     // Help routes
     Route::get('/help', [HelpController::class, 'index'])->name('help.index');
     
-    // Order tracking routes
-    Route::get('/orders/tracking', [OrderController::class, 'tracking'])->name('orders.tracking');
-    Route::post('/orders/search', [OrderController::class, 'searchOrder'])->name('orders.search');
-    
     // Shipping pages
     Route::get('/shipping/options', function () {
         return Inertia::render('Shipping/Options');
@@ -149,11 +160,6 @@ Route::middleware(['ajax.auth'])->group(function () {
     Route::post('/shipping/calculate', [ShippingController::class, 'calculateShipping'])->name('shipping.calculate');
     Route::get('/shipping/options', [ShippingController::class, 'getShippingOptions'])->name('shipping.options');
     Route::post('/shipping/track', [ShippingController::class, 'trackShipment'])->name('shipping.track');
-    
-
-    
-    // Payment routes
-    Route::post('/checkout/store', [OrderController::class, 'store'])->name('checkout.store');
     
     // Digital Product routes (requires authentication)
     Route::get('/digital-products/download/{product}', [DigitalProductController::class, 'download'])->name('digital.download');
@@ -177,7 +183,16 @@ Route::middleware(['ajax.auth'])->group(function () {
     // Product likes
     Route::post('/products/{product}/like', [ProductLikeController::class, 'toggle'])->name('products.like');
     Route::get('/liked-products', [ProductLikeController::class, 'index'])->name('liked-products.index');
+
+    // Midtrans Payment (authenticated)
+    Route::post('/midtrans/create-transaction', [App\Http\Controllers\MidtransController::class, 'createTransaction'])->name('midtrans.create-transaction');
+    Route::get('/midtrans/finish', [App\Http\Controllers\MidtransController::class, 'finish'])->name('midtrans.finish');
+    Route::get('/midtrans/unfinish', [App\Http\Controllers\MidtransController::class, 'unfinish'])->name('midtrans.unfinish');
+    Route::get('/midtrans/error', [App\Http\Controllers\MidtransController::class, 'error'])->name('midtrans.error');
 });
+
+// Midtrans Notification Webhook (public - no auth required)
+Route::post('/midtrans/notification', [App\Http\Controllers\MidtransController::class, 'notification'])->name('midtrans.notification');
 
 // Settings routes (requires authentication)
 Route::middleware(['auth'])->group(function () {
@@ -203,53 +218,9 @@ require __DIR__.'/blog.php';
 // Admin routes
 require __DIR__.'/admin.php';
 
-// SEO Sitemap routes
-Route::get('/sitemap.xml', [App\Http\Controllers\SitemapController::class, 'index'])->name('sitemap.index');
-Route::get('/sitemap-pages.xml', [App\Http\Controllers\SitemapController::class, 'pages'])->name('sitemap.pages');
-Route::get('/sitemap-products.xml', [App\Http\Controllers\SitemapController::class, 'products'])->name('sitemap.products');
-Route::get('/sitemap-categories.xml', [App\Http\Controllers\SitemapController::class, 'categories'])->name('sitemap.categories');
-Route::get('/sitemap-blogs.xml', [App\Http\Controllers\SitemapController::class, 'blogs'])->name('sitemap.blogs');
-Route::get('/sitemap-blog-categories.xml', [App\Http\Controllers\SitemapController::class, 'blogCategories'])->name('sitemap.blog-categories');
-Route::get('/sitemap-digital-products.xml', [App\Http\Controllers\SitemapController::class, 'digitalProducts'])->name('sitemap.digital-products');
-Route::get('/sitemap-promos.xml', [App\Http\Controllers\SitemapController::class, 'promos'])->name('sitemap.promos');
+// No content here, just removing the duplicates
 
-// Robots.txt route
-Route::get('/robots.txt', [App\Http\Controllers\SitemapController::class, 'robots'])->name('robots.txt');
-
-// ============================================================================
-// FALLBACK ROUTES - MUST BE LAST
-// ============================================================================
-
-// Fallback route for any missed asset requests
 Route::fallback(function () {
-    $path = request()->path();
-    
-    // Check if this is an asset request
-    if (str_starts_with($path, 'build/assets/')) {
-        $file = str_replace('build/assets/', '', $path);
-        $assetPath = public_path("build/assets/{$file}");
-        
-        if (file_exists($assetPath)) {
-            $extension = pathinfo($file, PATHINFO_EXTENSION);
-            $mimeTypes = [
-                'css' => 'text/css; charset=utf-8',
-                'js' => 'application/javascript; charset=utf-8',
-                'svg' => 'image/svg+xml',
-                'woff' => 'font/woff',
-                'woff2' => 'font/woff2',
-            ];
-            
-            $mimeType = $mimeTypes[$extension] ?? 'application/octet-stream';
-            
-            return response()->file($assetPath, [
-                'Content-Type' => $mimeType,
-                'Cache-Control' => 'public, max-age=31536000',
-                'X-Asset-Served-By' => 'Laravel-Fallback'
-            ]);
-        }
-    }
-    
-    // Default 404 for non-asset requests - redirect to custom 404 page
     return redirect()->route('404');
 });
 

@@ -1,14 +1,10 @@
 <template>
   <StoreLayout>
-    <Head>
-      <title>Banner Wisuda Makassar Murah & Unik - Template Terbaik</title>
-      <meta name="description" content="Banner wisuda Makassar murah dengan desain unik dan berkualitas tinggi. Pilih dari berbagai template menarik untuk wisuda Anda. Harga terjangkau, kualitas premium.">
-      <meta name="keywords" content="banner wisuda makassar, banner wisuda makassar murah, banner makassar unik, banner wisuda, template banner wisuda, jasa banner makassar">
-      <meta property="og:title" content="Banner Wisuda Makassar Murah & Unik - Template Terbaik">
-      <meta property="og:description" content="Banner wisuda Makassar murah dengan desain unik dan berkualitas tinggi. Pilih dari berbagai template menarik untuk wisuda Anda.">
-      <meta property="og:type" content="website">
-      <meta property="og:url" content="https://daengdigitalprinting.com/banner-wisuda-makassar">
-    </Head>
+    <SEO 
+      title="Banner Wisuda Makassar Murah & Unik - Template Terbaik"
+      description="Banner wisuda Makassar murah dengan desain unik dan berkualitas tinggi. Pilih dari berbagai template menarik untuk wisuda Anda. Harga terjangkau, kualitas premium."
+      keywords="banner wisuda makassar, banner wisuda makassar murah, banner makassar unik, banner wisuda, template banner wisuda, jasa banner makassar"
+    />
 
     <div class="min-h-screen bg-white">
       <div class="container mx-auto px-4 py-8">
@@ -172,8 +168,13 @@
 </template>
 
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
+import { Head, usePage } from '@inertiajs/vue3'
 import StoreLayout from '@/layouts/StoreLayout.vue'
+import SEO from '@/components/SEO.vue'
+import { computed } from 'vue'
+
+const page = usePage()
+const appName = computed(() => page.props.name)
 
 const templates = [
   {

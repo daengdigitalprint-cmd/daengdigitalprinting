@@ -59,6 +59,13 @@ laravel.log
 *.sqlite
 *.db
 
+# Temporary & debug files
+tmp_*
+find_*.php
+cron_maintenance.txt
+error_log
+*.txt
+
 # Backup files
 *.bak
 *.backup
@@ -96,3 +103,5 @@ production_*.sh
 *.zip
 sstoko.zip
 DGDigitalPrint.zip
+# Pengaturan ongkir dari panel admin (berisi API key)
+/storage/app/shipping_settings.php

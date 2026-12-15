@@ -285,7 +285,7 @@ import { ref, reactive, computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Upload } from 'lucide-vue-next';
-import Swal from 'sweetalert2';
+import { alertSuccess, alertError } from '@/lib/sweetalert';
 
 interface Category {
     id: number;
@@ -404,23 +404,13 @@ const submitForm = () => {
     router.post('/admin/products', formData, {
         onSuccess: () => {
             isSubmitting.value = false;
-            Swal.fire({
-                icon: 'success',
-                title: 'Berhasil',
-                text: 'Produk berhasil ditambahkan!',
-                timer: 1800,
-                showConfirmButton: false
-            }).then(() => {
+            alertSuccess('Berhasil', 'Produk berhasil ditambahkan!').then(() => {
                 window.location.href = '/admin/products';
             });
         },
         onError: () => {
             isSubmitting.value = false;
-            Swal.fire({
-                icon: 'error',
-                title: 'Gagal',
-                text: 'Terjadi kesalahan saat menyimpan data',
-            });
+            alertError('Gagal', 'Terjadi kesalahan saat menyimpan data');
         }
     });
 };

@@ -208,6 +208,7 @@
 import { ref, computed, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import { alertConfirm } from '@/lib/sweetalert';
 import { Plus, Edit, Trash2 } from 'lucide-vue-next';
 
 interface Product {
@@ -327,8 +328,10 @@ const formatPrice = (price: number) => {
 };
 
 const deleteProduct = (id: number) => {
-    if (confirm('Yakin hapus produk ini?')) {
-        router.delete(`/admin/products/${id}`);
-    }
+    alertConfirm('Hapus Produk', 'Apakah Anda yakin ingin menghapus produk ini?').then((result) => {
+        if (result.isConfirmed) {
+            router.delete(`/admin/products/${id}`);
+        }
+    });
 };
 </script> 

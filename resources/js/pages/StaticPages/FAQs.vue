@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+
+const page = usePage();
+const appName = computed(() => page.props.name);
 
 const openFaq = ref<number | null>(null);
 
@@ -11,8 +15,8 @@ const toggleFaq = (index: number) => {
 
 const faqs = [
     {
-        question: "Bagaimana cara berbelanja di Daeng Digital Printing?",
-        answer: "Untuk berbelanja di Daeng Digital Printing, Anda dapat browsing produk, menambahkan ke keranjang, dan melakukan checkout. Anda juga bisa berbelanja melalui WhatsApp atau Shopee jika tersedia."
+        question: computed(() => `Bagaimana cara berbelanja di ${appName.value}?`),
+        answer: computed(() => `Untuk berbelanja di ${appName.value}, Anda dapat browsing produk, menambahkan ke keranjang, dan melakukan checkout. Anda juga bisa berbelanja melalui WhatsApp atau Shopee jika tersedia.`)
     },
     {
         question: "Apa saja metode pembayaran yang tersedia?",
@@ -28,7 +32,7 @@ const faqs = [
     },
     {
         question: "Bagaimana cara melacak pesanan saya?",
-        answer: "Setelah pesanan dikirim, Anda akan menerima nomor resi melalui email atau WhatsApp. Anda bisa melacak pesanan melalui website kurir atau di halaman 'Pesanan Saya' di akun Daeng Digital Printing."
+        answer: computed(() => `Setelah pesanan dikirim, Anda akan menerima nomor resi melalui email atau WhatsApp. Anda bisa melacak pesanan melalui website kurir atau di halaman 'Pesanan Saya' di akun ${appName.value}.`)
     },
     {
         question: "Apakah ada biaya pengiriman gratis?",
@@ -39,12 +43,12 @@ const faqs = [
         answer: "Jika produk rusak atau salah, segera hubungi customer service kami dalam 24 jam setelah barang diterima dengan menyertakan foto bukti. Kami akan segera memproses penggantian atau refund."
     },
     {
-        question: "Apakah Daeng Digital Printing menjual produk original?",
-        answer: "Ya, semua produk yang dijual di Daeng Digital Printing adalah original dan bergaransi resmi. Kami hanya bekerjasama dengan supplier dan distributor resmi untuk menjamin kualitas produk."
+        question: computed(() => `Apakah ${appName.value} menjual produk original?`),
+        answer: computed(() => `Ya, semua produk yang dijual di ${appName.value} adalah original dan bergaransi resmi. Kami hanya bekerjasama dengan supplier dan distributor resmi untuk menjamin kualitas produk.`)
     },
     {
         question: "Bagaimana cara menghubungi customer service?",
-        answer: "Anda dapat menghubungi customer service kami melalui WhatsApp di +62 812 3456 7890, email di support@Daeng Digital Printing.com, atau melalui live chat di website. Kami siap membantu Senin-Jumat pukul 09:00-18:00 WIB."
+        answer: computed(() => `Anda dapat menghubungi customer service kami melalui WhatsApp di +62 851 5920 5506, email di daengdigitalprint@gmail.com, atau melalui live chat di website. Kami siap membantu setiap hari pukul 08:00-22:00 WITA.`)
     },
     {
         question: "Apakah bisa pesan dalam jumlah banyak (grosir)?",
@@ -52,7 +56,7 @@ const faqs = [
     },
     {
         question: "Bagaimana cara bergabung menjadi reseller?",
-        answer: "Untuk menjadi reseller Daeng Digital Printing, Anda bisa mendaftar melalui program reseller kami. Hubungi tim partnership di partnership@Daeng Digital Printing.com untuk informasi lebih lanjut tentang syarat dan keuntungan menjadi reseller."
+        answer: computed(() => `Untuk menjadi reseller ${appName.value}, Anda bisa mendaftar melalui program reseller kami. Hubungi tim kami di daengdigitalprint@gmail.com untuk informasi lebih lanjut tentang syarat dan keuntungan menjadi reseller.`)
     },
     {
         question: "Apakah ada program loyalitas atau poin reward?",
@@ -65,7 +69,7 @@ const faqs = [
     <StoreLayout>
         <SEO 
             title="Pertanyaan yang Sering Diajukan (FAQ)"
-            description="Temukan jawaban untuk pertanyaan umum tentang berbelanja di Daeng Digital Printing, termasuk metode pembayaran, pengiriman, pengembalian, dan layanan pelanggan."
+            :description="`Temukan jawaban untuk pertanyaan umum tentang berbelanja di ${appName}, termasuk metode pembayaran, pengiriman, pengembalian, dan layanan pelanggan.`"
             keywords="FAQ, pertanyaan umum, customer service, bantuan belanja online"
         />
         
@@ -74,7 +78,7 @@ const faqs = [
                 <!-- Header -->
                 <div class="text-center mb-12">
                     <h1 class="text-4xl font-bold text-gray-900 mb-4">Pertanyaan yang Sering Diajukan</h1>
-                    <p class="text-xl text-gray-600">Temukan jawaban untuk pertanyaan umum tentang berbelanja di Daeng Digital Printing</p>
+                    <p class="text-xl text-gray-600">Temukan jawaban untuk pertanyaan umum tentang berbelanja di {{ appName }}</p>
                 </div>
 
                 <!-- FAQ Content -->
@@ -135,7 +139,7 @@ const faqs = [
                     </p>
                     <div class="flex flex-col sm:flex-row gap-4 justify-center">
                         <a 
-                            href="https://wa.me/6281234567890" 
+                            href="https://wa.me/6285159205506" 
                             target="_blank"
                             class="bg-white text-green-600 px-6 py-3 rounded-lg font-semibold hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
                         >
@@ -145,7 +149,7 @@ const faqs = [
                             WhatsApp Support
                         </a>
                         <a 
-                            href="mailto:support@Daeng Digital Printing.com"
+                            href="mailto:daengdigitalprint@gmail.com"
                             class="bg-white text-blue-600 px-6 py-3 rounded-lg font-semibold hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
                         >
                             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">

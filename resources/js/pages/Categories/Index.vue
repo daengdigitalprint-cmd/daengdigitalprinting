@@ -1,6 +1,11 @@
 <template>
   <StoreLayout>
-    <Head title="Kategori - Daeng Digital Printing" />
+    <SEO 
+      title="Kategori Produk - Daeng Digital Printing"
+      description="Temukan kategori produk cetak lengkap di Daeng Digital Printing Makassar. Print on Paper, Kalender, Stiker, Merchandise, dan lainnya."
+      keywords="kategori produk cetak, print on paper, kalender, stiker, merchandise, makassar"
+      url="https://daengdigitalprinting.com/categories"
+    />
     
     <!-- Mobile Layout -->
     <div class="lg:hidden">
@@ -103,7 +108,8 @@
 </template>
 
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 
 interface Category {

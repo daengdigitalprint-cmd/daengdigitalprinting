@@ -32,11 +32,20 @@
                     
                     <Link 
                         href="/admin/orders" 
-                        class="flex items-center px-3 py-3 text-sm font-medium rounded-lg transition-colors"
+                        class="flex items-center justify-between px-3 py-3 text-sm font-medium rounded-lg transition-colors"
                         :class="isActive('/admin/orders') ? 'bg-green-100 text-green-700' : 'text-gray-700 hover:bg-gray-50'"
                     >
-                        <ShoppingCart class="w-5 h-5 mr-3" />
-                        Pesanan
+                        <span class="flex items-center">
+                            <ShoppingCart class="w-5 h-5 mr-3" />
+                            Pesanan
+                        </span>
+                        <span 
+                            v-if="activeOrderCount > 0"
+                            class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[11px] font-bold rounded-full"
+                            :class="isActive('/admin/orders') ? 'bg-green-600 text-white' : 'bg-red-500 text-white animate-pulse'"
+                        >
+                            {{ activeOrderCount > 99 ? '99+' : activeOrderCount }}
+                        </span>
                     </Link>
                     
                     <Link 
@@ -195,6 +204,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { router } from '@inertiajs/vue3';
 import ZiggyLoader from '@/components/ZiggyLoader.vue';
+import { alertConfirm } from '@/lib/sweetalert';
 import {
     LayoutDashboard,
     Package,
@@ -239,6 +249,12 @@ const userName = computed(() => {
     return (page.props as any).auth?.user?.name || 'Admin';
 });
 
+const activeOrderCount = computed(() => {
+    const counts = (page.props as any).orderCounts;
+    if (!counts) return 0;
+    return (counts.pending || 0) + (counts.processing || 0);
+});
+
 const userInitials = computed(() => {
     const name = userName.value;
     return name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2);
@@ -254,7 +270,15 @@ const currentDate = computed(() => {
 });
 
 const logout = () => {
-    router.post('/admin/logout');
+    alertConfirm(
+        'Logout?',
+        'Apakah Anda yakin ingin keluar dari panel admin?',
+        'Ya, Keluar'
+    ).then((result) => {
+        if (result.isConfirmed) {
+            router.post('/admin/logout');
+        }
+    });
 };
 
 // Close user menu on escape key

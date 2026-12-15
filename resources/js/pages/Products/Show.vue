@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
+import SEO from '@/components/SEO.vue';
 import {
     Star,
     ShoppingCart,
@@ -10,7 +11,7 @@ import {
     Star as StarIcon
 } from 'lucide-vue-next';
 import { useCart } from '@/composables/useCart';
-import { showLoginRequiredForCart, showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';
+import { showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';
 
 interface Product {
     id: number;
@@ -164,63 +165,38 @@ const decrementQuantity = () => {
 
 const addToCartHandler = async () => {
     try {
-        console.log('Adding to cart:', props.product.id, quantity.value);
         const result = await addToCart(props.product.id, quantity.value);
-        console.log('Add to cart result:', result);
         
         if (result.success) {
-            // Produk berhasil ditambahkan ke keranjang
             showSuccessMessage(
-                'Produk Ditambahkan ke Keranjang! 🛒', 
-                `${props.product.name} berhasil ditambahkan ke keranjang dengan jumlah ${quantity.value}. 
-                
-Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
+                'Berhasil!', 
+                `${props.product.name} telah masuk ke keranjang.`
             );
         } else {
-            if (result.message && result.message.includes('login')) {
-                showLoginRequiredForCart();
-            } else {
-                // Gagal menambahkan produk
-                showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-            }
+            showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
         }
-    } catch (error) {
-        console.error('Error in addToCartHandler:', error);
+    } catch {
         showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
     }
 };
 
 const buyNow = async () => {
     try {
-        console.log('Buy now for product:', props.product.id, quantity.value);
         const result = await addToCart(props.product.id, quantity.value);
-        console.log('Buy now result:', result);
         
         if (result.success) {
-            // Produk berhasil ditambahkan ke keranjang
             showSuccessMessage(
-                'Produk Ditambahkan ke Keranjang! 🛒', 
-                `${props.product.name} berhasil ditambahkan ke keranjang dengan jumlah ${quantity.value}. 
-                
-Mengalihkan ke halaman keranjang...
-                
-Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
+                'Berhasil!', 
+                'Pesanan diproses, mengalihkan ke keranjang...'
             );
             
-            // Tunggu sebentar agar user bisa membaca pesan
             setTimeout(() => {
                 router.visit('/cart');
             }, 2000);
         } else {
-            if (result.message && result.message.includes('login')) {
-                showLoginRequiredForCart();
-            } else {
-                // Gagal menambahkan produk
-                showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-            }
+            showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
         }
-    } catch (error) {
-        console.error('Error in buyNow:', error);
+    } catch {
         showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
     }
 };
@@ -301,11 +277,103 @@ const displayedReviews = computed(() => {
 const averageRating = computed(() => {
     return props.product.rating || 0;
 });
+
+// JSON-LD Schema Markup for SEO
+const jsonLd = computed(() => {
+    const schema: any = {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        'name': props.product.name,
+        'description': props.product.description?.substring(0, 500),
+        'image': props.product.image,
+        'sku': `DDP-${props.product.id}`,
+        'brand': {
+            '@type': 'Brand',
+            'name': props.product.brand || 'Daeng Digital Printing'
+        },
+        'offers': {
+            '@type': 'Offer',
+            'url': typeof window !== 'undefined' ? window.location.href : '',
+            'priceCurrency': 'IDR',
+            'price': props.product.price,
+            'availability': props.product.stock > 0
+                ? 'https://schema.org/InStock'
+                : 'https://schema.org/OutOfStock',
+            'seller': {
+                '@type': 'Organization',
+                'name': 'Daeng Digital Printing'
+            }
+        }
+    };
+
+    if (averageRating.value > 0) {
+        schema.aggregateRating = {
+            '@type': 'AggregateRating',
+            'ratingValue': averageRating.value.toFixed(1),
+            'reviewCount': props.product.reviewCount || 1,
+            'bestRating': '5',
+            'worstRating': '1'
+        };
+    }
+
+    if (props.product.reviews && props.product.reviews.length > 0) {
+        schema.review = props.product.reviews.slice(0, 5).map((r: any) => ({
+            '@type': 'Review',
+            'author': { '@type': 'Person', 'name': r.user },
+            'reviewRating': {
+                '@type': 'Rating',
+                'ratingValue': r.rating,
+                'bestRating': '5'
+            },
+            'reviewBody': r.comment,
+            'datePublished': r.date
+        }));
+    }
+
+    return [schema, {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        'itemListElement': [
+            {
+                '@type': 'ListItem',
+                'position': 1,
+                'name': 'Beranda',
+                'item': 'https://daengdigitalprinting.com'
+            },
+            {
+                '@type': 'ListItem',
+                'position': 2,
+                'name': 'Produk',
+                'item': 'https://daengdigitalprinting.com/products'
+            },
+            {
+                '@type': 'ListItem',
+                'position': 3,
+                'name': props.product.category || 'Kategori',
+                'item': `https://daengdigitalprinting.com/products?category=${encodeURIComponent(props.product.category || '')}`
+            },
+            {
+                '@type': 'ListItem',
+                'position': 4,
+                'name': props.product.name,
+                'item': typeof window !== 'undefined' ? window.location.href : `https://daengdigitalprinting.com/products/${props.product.slug}`
+            }
+        ]
+    }];
+});
 </script>
 
 <template>
     <StoreLayout>
-        <Head :title="`${product.name} - Daeng Digital Printing`" />
+        <SEO 
+            :title="product.name"
+            :description="product.description?.substring(0, 160)"
+            :image="product.image"
+            :url="`https://daengdigitalprinting.com/products/${product.slug}`"
+            type="product"
+            :price="product.price"
+            :structuredData="jsonLd"
+        />
 
         <!-- Mobile Layout -->
         <div class="lg:hidden bg-white">
@@ -354,6 +422,7 @@ const averageRating = computed(() => {
                         :src="allImages[activeImageIndex]"
                         :alt="product.name"
                         class="w-full h-full object-cover"
+                        loading="lazy"
                         @touchstart="handleTouchStart"
                         @touchmove="handleTouchMove"
                         @touchend="handleTouchEnd"
@@ -627,6 +696,7 @@ const averageRating = computed(() => {
                                             :src="relatedProduct.image"
                                             :alt="relatedProduct.name"
                                             class="w-full h-full object-cover"
+                                            loading="lazy"
                                         />
                                         <div v-if="relatedProduct.discount" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-1.5 py-0.5 rounded font-bold">
                                             {{ relatedProduct.discount }}%
@@ -653,13 +723,9 @@ const averageRating = computed(() => {
                                                  const result = await addToCart(relatedProduct.id, 1);
                                                  if (result.success) {
                                                      showSuccessMessage(
-                                                         'Produk Ditambahkan ke Keranjang! 🛒', 
-                                                         `${relatedProduct.name} berhasil ditambahkan ke keranjang. 
-                                                         
-Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
+                                                         'Berhasil!', 
+                                                         `${relatedProduct.name} masuk ke keranjang.`
                                                      );
-                                                 } else if (result.message && result.message.includes('login')) {
-                                                     showLoginRequiredForCart();
                                                  } else {
                                                      showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
                                                  }
@@ -889,16 +955,12 @@ Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubun
                                              const result = await addToCart(relatedProduct.id, 1);
                                              if (result.success) {
                                                  showSuccessMessage(
-                                                     'Produk Ditambahkan ke Keranjang! 🛒', 
-                                                     `${relatedProduct.name} berhasil ditambahkan ke keranjang. 
-                                                     
-Jika Anda ingin melakukan pemesanan langsung, klik icon WhatsApp untuk menghubungi kami.`
-                                                 );
-                                             } else if (result.message && result.message.includes('login')) {
-                                                 showLoginRequiredForCart();
-                                             } else {
-                                                 showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-                                             }
+                                                    'Berhasil!', 
+                                                    `${relatedProduct.name} masuk ke keranjang.`
+                                                );
+                                            } else {
+                                                showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
+                                            }
                                          } catch (error) {
                                              console.error('Error adding related product to cart:', error);
                                              showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');

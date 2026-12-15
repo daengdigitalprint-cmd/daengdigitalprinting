@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
+import { toast, alertSuccess } from '@/lib/sweetalert';
 import CheckoutLayout from '@/layouts/CheckoutLayout.vue';
 import { 
     ArrowLeft, 
@@ -102,7 +103,10 @@ const getStatusIcon = (status: string) => {
 
 const downloadInvoice = () => {
     // Simulate download
-    alert('Invoice akan diunduh...');
+    toast.fire({
+        icon: 'info',
+        title: 'Invoice akan diunduh...'
+    });
 };
 
 const shareOrder = async () => {
@@ -116,7 +120,10 @@ const shareOrder = async () => {
         } else {
             // Fallback: copy to clipboard
             await navigator.clipboard.writeText(window.location.href);
-            alert('Link berhasil disalin!');
+            toast.fire({
+                icon: 'success',
+                title: 'Link berhasil disalin!'
+            });
         }
     } catch (error) {
         console.error('Error sharing order:', error);
@@ -128,7 +135,10 @@ const shareOrder = async () => {
             textArea.select();
             document.execCommand('copy');
             document.body.removeChild(textArea);
-            alert('Link berhasil disalin!');
+            toast.fire({
+                icon: 'success',
+                title: 'Link berhasil disalin!'
+            });
         } catch (fallbackError) {
             console.error('Fallback copy also failed:', fallbackError);
         }
@@ -166,158 +176,195 @@ onMounted(() => {
     <CheckoutLayout>
         <Head title="Konfirmasi Pembayaran - Daeng Digital Printing" />
 
-        <div class="px-3 py-4">
-            <!-- Header -->
-            <div class="mb-4">
-                <button
-                    @click="goBack"
-                    class="inline-flex items-center text-gray-600 hover:text-gray-900 mb-2"
-                >
-                    <ArrowLeft class="w-4 h-4 mr-2" />
-                    Kembali ke Pembayaran
-                </button>
-                <h1 class="text-xl font-bold text-gray-900">Konfirmasi Pembayaran</h1>
-            </div>
-
-            <!-- Status Card -->
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-3 mb-4">
-                <div class="flex items-center space-x-3 mb-3">
-                    <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
-                        <CheckCircle class="w-6 h-6 text-green-600" />
+        <div class="bg-gray-50 min-h-screen">
+            <!-- Top Promotional Banner -->
+            <div class="bg-gradient-to-r from-red-800 to-orange-700 px-4 py-4 lg:py-8">
+                <div class="max-w-7xl mx-auto flex items-center justify-between">
+                    <div class="flex-1">
+                        <h1 class="text-white font-bold text-xl lg:text-3xl">Konfirmasi Pembayaran</h1>
+                        <p class="text-white text-sm lg:text-lg opacity-90 mt-1">Selesaikan pembayaran Anda untuk memproses pesanan</p>
                     </div>
-                    <div>
-                        <h2 class="text-sm font-semibold text-gray-900">Pesanan Berhasil Dibuat</h2>
-                        <p class="text-xs text-gray-600">Pembayaran sedang diproses</p>
-                    </div>
-                </div>
-
-                <!-- Order Details -->
-                <div class="space-y-2 mb-3">
-                    <div class="flex justify-between">
-                        <span class="text-gray-600 text-xs">No. Pesanan</span>
-                        <span class="font-medium text-xs">{{ paymentConfirmation.orderNumber }}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600 text-xs">Metode Pembayaran</span>
-                        <span class="font-medium text-xs capitalize">{{ paymentConfirmation.paymentMethod.replace('_', ' ') }}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600 text-xs">Total Pembayaran</span>
-                        <span class="font-bold text-green-600 text-sm">{{ formatPrice(paymentConfirmation.total) }}</span>
-                    </div>
-                </div>
-
-                <!-- Status Badge -->
-                <div class="flex items-center space-x-2">
-                    <component 
-                        :is="getStatusIcon(paymentConfirmation.status)" 
-                        class="w-4 h-4"
-                        :class="getStatusColor(paymentConfirmation.status).split(' ')[0]"
-                    />
-                    <span 
-                        class="text-xs font-medium px-2 py-1 rounded-full"
-                        :class="getStatusColor(paymentConfirmation.status)"
-                    >
-                        {{ getStatusText(paymentConfirmation.status) }}
-                    </span>
-                </div>
-            </div>
-
-            <!-- Payment Instructions -->
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-3 mb-4">
-                <h2 class="text-sm font-semibold text-gray-900 mb-3">Instruksi Pembayaran</h2>
-                
-                <div class="space-y-2 mb-3">
-                    <div
-                        v-for="(instruction, index) in paymentConfirmation.instructions"
-                        :key="index"
-                        class="flex items-start space-x-2"
-                    >
-                        <div class="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <span class="text-xs font-bold text-green-600">{{ index + 1 }}</span>
-                        </div>
-                        <p class="text-xs text-gray-700">{{ instruction }}</p>
-                    </div>
-                </div>
-
-                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                    <div class="flex items-start space-x-2">
-                        <Clock class="w-4 h-4 text-blue-600 mt-0.5" />
-                        <div>
-                            <h4 class="text-xs font-medium text-blue-800">Estimasi Waktu</h4>
-                            <p class="text-xs text-blue-700 mt-1">
-                                Pembayaran akan diproses dalam {{ paymentConfirmation.estimatedTime }}
-                            </p>
+                    <div class="relative hidden sm:block">
+                        <div class="w-16 h-16 lg:w-20 lg:h-20 bg-yellow-400 rounded-full flex items-center justify-center shadow-lg transform rotate-12">
+                            <span class="text-2xl lg:text-3xl text-red-600 font-bold">💰</span>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Upload Proof -->
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-3 mb-4">
-                <h2 class="text-sm font-semibold text-gray-900 mb-3">Upload Bukti Transfer</h2>
-                
-                <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
-                    <div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2">
-                        <Download class="w-6 h-6 text-gray-400" />
-                    </div>
-                    <p class="text-xs text-gray-600 mb-2">Upload bukti transfer Anda</p>
-                    <button class="bg-green-600 text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-green-700 transition-colors">
-                        Pilih File
-                    </button>
-                    <p class="text-xs text-gray-500 mt-2">JPG, PNG, PDF (Max 5MB)</p>
-                </div>
-            </div>
-
-            <!-- Contact Support -->
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-3 mb-4">
-                <h2 class="text-sm font-semibold text-gray-900 mb-3">Butuh Bantuan?</h2>
-                
-                <div class="space-y-2">
-                    <div class="flex items-center space-x-2">
-                        <Mail class="w-4 h-4 text-gray-400" />
-                        <span class="text-xs text-gray-600">support@Daeng Digital Printing.com</span>
-                    </div>
-                    <div class="flex items-center space-x-2">
-                        <Phone class="w-4 h-4 text-gray-400" />
-                        <span class="text-xs text-gray-600">+62 21 1234 5678</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Action Buttons -->
-            <div class="space-y-2">
-                <div class="grid grid-cols-2 gap-2">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <!-- Header -->
+                <div class="mb-6 flex items-center justify-between">
                     <button
-                        @click="downloadInvoice"
-                        class="bg-gray-100 text-gray-700 py-2 px-3 rounded-lg font-medium hover:bg-gray-200 transition-colors flex items-center justify-center space-x-2 text-xs"
+                        @click="goBack"
+                        class="inline-flex items-center text-gray-600 hover:text-red-600 transition-colors font-medium"
                     >
-                        <Download class="w-4 h-4" />
-                        <span>Invoice</span>
+                        <ArrowLeft class="w-4 h-4 mr-2" />
+                        Kembali ke Pembayaran
                     </button>
-                    <button
-                        @click="shareOrder"
-                        class="bg-gray-100 text-gray-700 py-2 px-3 rounded-lg font-medium hover:bg-gray-200 transition-colors flex items-center justify-center space-x-2 text-xs"
-                    >
-                        <Share2 class="w-4 h-4" />
-                        <span>Bagikan</span>
-                    </button>
+                    
+                    <div class="hidden lg:flex items-center space-x-2 text-sm text-gray-500">
+                        <span>Checkout</span>
+                        <span>/</span>
+                        <span class="text-red-600 font-semibold">Konfirmasi Pembayaran</span>
+                    </div>
                 </div>
 
-                <button
-                    @click="goToOrders"
-                    class="w-full bg-green-600 text-white py-2 px-3 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center justify-center space-x-2 text-sm"
-                >
-                    <Package class="w-4 h-4" />
-                    <span>Lihat Pesanan</span>
-                </button>
+                <div class="grid lg:grid-cols-3 gap-8 items-start">
+                    <!-- Main Content (Left) -->
+                    <div class="lg:col-span-2 space-y-6">
+                        <!-- Status & Order Summary -->
+                        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 overflow-hidden relative">
+                            <div class="absolute top-0 right-0 w-32 h-32 bg-red-50 rounded-bl-full -mr-16 -mt-16 opacity-50"></div>
+                            
+                            <div class="flex flex-col lg:flex-row items-center lg:items-start space-y-4 lg:space-y-0 lg:space-x-6 relative z-10">
+                                <div class="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                                    <component :is="getStatusIcon(paymentConfirmation.status)" class="w-10 h-10 text-red-600" />
+                                </div>
+                                <div class="flex-1 text-center lg:text-left">
+                                    <h2 class="text-3xl font-black text-gray-900 mb-2">{{ getStatusText(paymentConfirmation.status) }}</h2>
+                                    <p class="text-gray-600 mb-6 text-lg">Pesanan ID: <span class="font-bold text-red-600">{{ paymentConfirmation.orderNumber }}</span></p>
+                                    
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+                                        <div class="flex flex-col p-4 bg-gray-50 rounded-xl">
+                                            <span class="text-xs font-bold text-gray-400 uppercase">Metode Pembayaran</span>
+                                            <span class="font-bold text-gray-900 text-lg capitalize">{{ paymentConfirmation.paymentMethod.replace('_', ' ') }}</span>
+                                        </div>
+                                        <div class="flex flex-col p-4 bg-red-50 rounded-xl border border-red-100">
+                                            <span class="text-xs font-bold text-red-400 uppercase">Total Tagihan</span>
+                                            <span class="font-black text-red-700 text-2xl">{{ formatPrice(paymentConfirmation.total) }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
 
-                <button
-                    @click="goToHome"
-                    class="w-full text-center text-gray-600 hover:text-gray-800 transition-colors text-xs"
-                >
-                    Kembali ke Beranda
-                </button>
+                        <!-- Payment Instructions -->
+                        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                            <div class="px-8 py-5 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
+                                <h3 class="text-xl font-bold text-gray-900">Instruksi Pembayaran</h3>
+                                <div class="flex items-center space-x-2 text-blue-600 bg-blue-50 px-3 py-1 rounded-lg">
+                                    <Clock class="w-4 h-4" />
+                                    <span class="text-sm font-bold">{{ paymentConfirmation.estimatedTime }}</span>
+                                </div>
+                            </div>
+                            
+                            <div class="p-8">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                    <div class="space-y-4">
+                                        <div
+                                            v-for="(instruction, index) in paymentConfirmation.instructions"
+                                            :key="index"
+                                            class="flex items-start space-x-4 p-4 rounded-xl transition-colors hover:bg-gray-50"
+                                        >
+                                            <div class="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center flex-shrink-0 font-black text-red-600">
+                                                {{ index + 1 }}
+                                            </div>
+                                            <p class="text-gray-700 font-medium leading-relaxed">{{ instruction }}</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="bg-red-50 rounded-2xl p-6 border border-red-100 flex flex-col justify-center text-center">
+                                        <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                                            <AlertCircle class="w-8 h-8 text-red-600" />
+                                        </div>
+                                        <h4 class="text-lg font-bold text-red-900 mb-2">Penting!</h4>
+                                        <p class="text-red-700 text-sm leading-relaxed">
+                                            Mohon lakukan pembayaran sesuai nominal hingga 3 digit terakhir untuk mempercepat proses verifikasi otomatis oleh sistem kami.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sidebar (Right) -->
+                    <div class="space-y-6">
+                        <!-- Upload Proof Section -->
+                        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                            <div class="px-6 py-4 bg-gray-50 border-b border-gray-100">
+                                <div class="flex items-center space-x-3">
+                                    <Download class="w-6 h-6 text-red-600" />
+                                    <h3 class="text-lg font-bold text-gray-900">Bukti Transfer</h3>
+                                </div>
+                            </div>
+                            
+                            <div class="p-6">
+                                <div class="border-4 border-dashed border-gray-100 rounded-2xl p-8 text-center bg-gray-50 hover:bg-red-50/30 hover:border-red-200 transition-all cursor-pointer group">
+                                    <div class="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm group-hover:scale-110 transition-transform">
+                                        <Download class="w-8 h-8 text-red-400" />
+                                    </div>
+                                    <h4 class="text-gray-900 font-bold mb-1">Klik untuk Upload</h4>
+                                    <p class="text-sm text-gray-500 mb-6">JPG, PNG, atau PDF (Max. 5MB)</p>
+                                    <button class="w-full bg-red-600 text-white py-3 rounded-xl font-bold hover:bg-red-700 transition-shadow shadow-md">
+                                        Pilih File
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="space-y-3">
+                            <div class="grid grid-cols-2 gap-3">
+                                <button
+                                    @click="downloadInvoice"
+                                    class="bg-white text-gray-700 py-3 rounded-xl font-bold hover:bg-gray-50 transition-all border border-gray-200 flex items-center justify-center space-x-2"
+                                >
+                                    <Download class="w-5 h-5" />
+                                    <span>Invoice</span>
+                                </button>
+                                <button
+                                    @click="shareOrder"
+                                    class="bg-white text-gray-700 py-3 rounded-xl font-bold hover:bg-gray-50 transition-all border border-gray-200 flex items-center justify-center space-x-2"
+                                >
+                                    <Share2 class="w-5 h-5" />
+                                    <span>Bagikan</span>
+                                </button>
+                            </div>
+
+                            <button
+                                @click="goToOrders"
+                                class="w-full bg-red-700 text-white py-4 rounded-xl font-black hover:bg-red-800 transition-all shadow-lg flex items-center justify-center space-x-3 text-lg"
+                            >
+                                <Package class="w-6 h-6" />
+                                <span>Lacak Pesanan Saya</span>
+                            </button>
+
+                            <button
+                                @click="goToHome"
+                                class="w-full bg-white text-gray-600 py-4 rounded-xl font-bold hover:bg-gray-50 transition-all border border-gray-100 flex items-center justify-center space-x-3"
+                            >
+                                <Home class="w-5 h-5" />
+                                <span>Kembali ke Beranda</span>
+                            </button>
+                        </div>
+
+                        <!-- Contact Support -->
+                        <div class="bg-blue-50 rounded-2xl p-6 border border-blue-100">
+                            <h4 class="text-lg font-bold text-blue-900 mb-4">Butuh Bantuan?</h4>
+                            <div class="space-y-4">
+                                <div class="flex items-center space-x-4">
+                                    <div class="w-10 h-10 bg-white rounded-lg flex items-center justify-center shadow-sm">
+                                        <Mail class="w-5 h-5 text-blue-600" />
+                                    </div>
+                                    <div>
+                                        <p class="text-xs font-bold text-blue-400 uppercase tracking-widest">Email</p>
+                                        <p class="text-gray-900 font-semibold text-sm">support@daengdigital.com</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center space-x-4">
+                                    <div class="w-10 h-10 bg-white rounded-lg flex items-center justify-center shadow-sm">
+                                        <Phone class="w-5 h-5 text-blue-600" />
+                                    </div>
+                                    <div>
+                                        <p class="text-xs font-bold text-blue-400 uppercase tracking-widest">WhatsApp</p>
+                                        <p class="text-gray-900 font-semibold text-sm">+62 812-3456-7890</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </CheckoutLayout>

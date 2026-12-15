@@ -263,7 +263,7 @@ import {
   Star,
   Trash2
 } from 'lucide-vue-next';
-import Swal from 'sweetalert2';
+import { alertConfirm, alertSuccess } from '@/lib/sweetalert';
 
 interface Author {
   id: number;
@@ -347,20 +347,15 @@ const updateStatus = () => {
 };
 
 const confirmDelete = () => {
-  Swal.fire({
-    title: 'Hapus Blog?',
-    text: `Apakah Anda yakin ingin menghapus blog "${props.blog.title}"?`,
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonColor: '#dc2626',
-    cancelButtonColor: '#6b7280',
-    confirmButtonText: 'Ya, Hapus',
-    cancelButtonText: 'Batal'
-  }).then((result) => {
+  alertConfirm(
+    'Hapus Blog?',
+    `Apakah Anda yakin ingin menghapus blog "${props.blog.title}"?`,
+    'Ya, Hapus'
+  ).then((result) => {
     if (result.isConfirmed) {
       router.delete(`/admin/blogs/${props.blog.id}`, {
         onSuccess: () => {
-          Swal.fire('Terhapus!', 'Blog berhasil dihapus.', 'success');
+          alertSuccess('Terhapus!', 'Blog berhasil dihapus.');
         }
       });
     }

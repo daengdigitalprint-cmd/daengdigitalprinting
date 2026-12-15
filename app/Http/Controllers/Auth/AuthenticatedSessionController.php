@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\Cart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,9 +14,6 @@ use Inertia\Response;
 
 class AuthenticatedSessionController extends Controller
 {
-    /**
-     * Show the login page.
-     */
     public function create(Request $request): Response
     {
         return Inertia::render('auth/Login', [
@@ -24,26 +22,21 @@ class AuthenticatedSessionController extends Controller
         ]);
     }
 
-    /**
-     * Handle an incoming authentication request.
-     */
     public function store(LoginRequest $request): RedirectResponse
     {
         $request->authenticate();
 
         $request->session()->regenerate();
 
-        // Check if user is admin and redirect accordingly
-        if (auth()->user()->is_admin) {
+        $this->mergeGuestCart($request);
+
+        if (Auth::user()->is_admin) {
             return redirect()->intended(route('admin.dashboard', absolute: false));
         }
 
         return redirect()->intended(route('home', absolute: false));
     }
 
-    /**
-     * Destroy an authenticated session.
-     */
     public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('web')->logout();
@@ -52,5 +45,29 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    private function mergeGuestCart(Request $request): void
+    {
+        $sessionId = $request->cookie('guest_session_id');
+        if (!$sessionId) {
+            return;
+        }
+
+        $guestItems = Cart::forSession($sessionId)->get();
+        $userId = Auth::id();
+
+        foreach ($guestItems as $item) {
+            $existing = Cart::where('user_id', $userId)
+                ->where('product_id', $item->product_id)
+                ->first();
+
+            if ($existing) {
+                $existing->update(['quantity' => $existing->quantity + $item->quantity]);
+                $item->delete();
+            } else {
+                $item->update(['user_id' => $userId, 'session_id' => null]);
+            }
+        }
     }
 }
