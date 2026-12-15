@@ -391,7 +391,7 @@ onMounted(() => {
             <!-- Bilah checkout (HP), menempel di atas menu bawah -->
             <div
                 v-if="!isEmpty"
-                class="lg:hidden fixed inset-x-0 bottom-[54px] z-40 max-w-md mx-auto bg-white border-t border-gray-200 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
+                class="lg:hidden fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 max-w-md mx-auto bg-white border-t border-gray-200 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
             >
                 <div class="flex items-center gap-3">
                     <div class="flex-1 min-w-0">

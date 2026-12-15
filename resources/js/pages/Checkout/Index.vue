@@ -2238,7 +2238,7 @@ const goToVouchers = () => {
                             </div>
 
                             <template v-if="!showMidtransEmbedded">
-                                <div class="fixed bottom-[52px] left-0 right-0 bg-white border-t border-gray-200 p-3 lg:static lg:border-none lg:p-0 lg:bg-transparent z-[45] lg:shadow-none">
+                                <div class="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 bg-white border-t border-gray-200 p-3 lg:static lg:border-none lg:p-0 lg:bg-transparent z-[45] lg:shadow-none">
                                     <div class="flex items-center justify-between lg:hidden mb-2">
                                         <span class="text-gray-500 text-sm font-medium">
                                             Total Pembayaran

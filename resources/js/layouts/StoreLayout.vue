@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, onUnmounted, nextTick } from 'vue';
+import { ref, onMounted, computed, onUnmounted, nextTick, watch } from 'vue';
 import { Head, Link, usePage, router } from '@inertiajs/vue3';
 import {
     ShoppingCart,
@@ -12,13 +12,27 @@ import {
     LogOut,
     MessageCircle,
     X,
-    Headphones
+    Headphones,
+    Home,
+    Tag,
 } from 'lucide-vue-next';
 import { Menu as HeadlessMenu, MenuButton as HeadlessMenuButton, MenuItems as HeadlessMenuItems, MenuItem as HeadlessMenuItem } from '@headlessui/vue';
 import { useCart } from '@/composables/useCart';
+import { toast } from '@/lib/sweetalert';
 
 const { totalItems: cartCount, loadCart } = useCart();
 const page = usePage();
+
+// Pesan berhasil/gagal dari server (redirect()->with(...)) tampil sebagai toast
+watch(
+    () => page.props.flash as { success?: string | null; error?: string | null } | undefined,
+    (flash) => {
+        if (typeof window === 'undefined' || !flash) return;
+        if (flash.error) toast.fire({ icon: 'error', title: flash.error, timer: 5000 });
+        else if (flash.success) toast.fire({ icon: 'success', title: flash.success });
+    },
+    { immediate: true },
+);
 
 // Ensure cartCount is always a number
 const safeCartCount = computed(() => {
@@ -88,8 +102,27 @@ const isActive = (path: string) => {
 
 
 
-// Search functionality
+// Search functionality: isi ulang kata kunci saat berada di hasil pencarian
 const searchQuery = ref('');
+watch(
+    () => page.url,
+    (url) => {
+        const query = url.startsWith('/products') ? new URLSearchParams(url.split('?')[1] || '').get('search') : null;
+        searchQuery.value = query || '';
+    },
+    { immediate: true },
+);
+
+// Header HP menempel, kecuali di halaman yang punya header menempel sendiri
+const stickyMobileHeader = computed(() => page.component !== 'Products/Show');
+
+const bottomNavItems = [
+    { href: '/', label: 'Beranda', icon: Home },
+    { href: '/promo', label: 'Promo', icon: Tag },
+    { href: '/liked-products', label: 'Favorit', icon: Heart },
+    { href: '/cart', label: 'Keranjang', icon: ShoppingCart },
+    { href: '/account', label: 'Akun', icon: User },
+];
 
 const handleSearch = () => {
     try {
@@ -421,123 +454,91 @@ onUnmounted(() => {
              </div>
          </header>
 
-    <!-- Mobile Top Bar -->
-    <div class="lg:hidden max-w-md mx-auto">
-        <!-- Top Bar -->
-         <div class="bg-white text-gray-800 shadow-sm border-b border-gray-200">
-            <div class="px-3 py-2">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center space-x-3 flex-1">
-                                                                                                   <img 
-                              src="/logo.png" 
-                              :alt="$page.props.name" 
-                              class="w-16 h-16 object-contain flex-shrink-0"
-                              @error="(event) => { 
-                                  try { 
-                                      const target = event.target as HTMLImageElement; 
-                                      if (target) target.style.display = 'none'; 
-                                  } catch (error) {
-                                      console.warn('StoreLayout: Error handling mobile image error:', error);
-                                  }
-                              }"
-                          />
-                        
-                        <!-- Search Bar -->
-                        <div class="relative flex-1 max-w-xs ml-1 pr-2">
-                            <input
-                                v-model="searchQuery"
-                                type="text"
-                                placeholder="Cari produk..."
-                                @keypress="handleKeyPress"
-                                class="w-full pl-8 pr-16 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm bg-gray-50 text-gray-800 placeholder-gray-500"
-                            />
-                            <Search class="absolute left-2.5 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                            <button
-                                @click="handleSearch"
-                                class="absolute right-3 top-1/2 transform -translate-y-1/2 bg-red-600 text-white px-2 py-0.5 rounded text-xs hover:bg-red-700 transition-colors"
-                            >
-                                Cari
-                            </button>
-                        </div>
-                    </div>
-                    <div class="flex items-center">
-                        <Link
-                            href="/orders/tracking"
-                            aria-label="Lacak pesanan"
-                            class="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
-                        >
-                            <Truck class="w-4 h-4 text-gray-600" />
-                        </Link>
-                        <Link
-                            href="/cart"
-                                                         class="relative p-1.5 hover:bg-gray-100 rounded-full transition-colors -ml-2"
-                        >
-                            <ShoppingCart class="w-4 h-4 text-gray-600" />
-                                                    <span
-                            v-if="safeCartCount > 0"
-                            class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center"
-                        >
-                            {{ safeCartCount }}
-                        </span>
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        </div>
+    <!-- Header HP: menempel di atas agar kolom cari selalu terjangkau.
+         Halaman detail produk punya header menempel sendiri, jadi di sana tidak. -->
+    <div
+        :class="[
+            'lg:hidden max-w-md mx-auto bg-white border-b border-gray-200 sm:border-x',
+            stickyMobileHeader ? 'sticky top-0 z-40' : '',
+        ]"
+    >
+        <div class="flex items-center gap-2 h-14 px-3">
+            <Link href="/" :aria-label="`${$page.props.name} - Beranda`" class="flex-shrink-0 flex items-center h-11 -ml-1 px-1">
+                <img
+                    src="/logo.png"
+                    :alt="$page.props.name"
+                    width="66"
+                    height="32"
+                    class="h-8 w-auto object-contain"
+                    @error="(event) => { const t = event.target as HTMLImageElement | null; if (t) t.style.display = 'none'; }"
+                />
+            </Link>
 
+            <form role="search" class="relative flex-1 min-w-0" action="/products" method="get" @submit.prevent="handleSearch">
+                <Search class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
+                <input
+                    v-model="searchQuery"
+                    type="search"
+                    name="search"
+                    enterkeyhint="search"
+                    autocomplete="off"
+                    aria-label="Cari produk"
+                    placeholder="Cari produk..."
+                    class="w-full h-10 pl-9 pr-3 rounded-full border border-gray-200 bg-gray-100 text-base text-gray-800 placeholder-gray-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                />
+            </form>
+
+            <Link
+                href="/orders/tracking"
+                aria-label="Lacak pesanan"
+                :class="[
+                    'flex-shrink-0 flex flex-col items-center justify-center w-11 h-11 -mr-1 rounded-xl transition-colors',
+                    isActive('/orders/tracking') ? 'text-red-600' : 'text-gray-600 hover:bg-gray-100',
+                ]"
+            >
+                <Truck class="w-5 h-5" aria-hidden="true" />
+                <span class="text-[11px] font-medium leading-tight" aria-hidden="true">Lacak</span>
+            </Link>
+        </div>
     </div>
 
         <!-- Main Content (sekali untuk semua ukuran layar) -->
-        <main class="min-h-screen pb-16 max-w-md mx-auto lg:pb-0 lg:max-w-none">
+        <main class="min-h-screen pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-w-md mx-auto bg-white sm:border-x sm:border-gray-200 lg:border-x-0 lg:bg-transparent lg:pb-0 lg:max-w-none">
             <slot />
         </main>
 
-        <!-- Bottom Navigation (HP) -->
-        <div class="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 max-w-md mx-auto">
-            <div class="flex items-center justify-around py-1">
-                <Link href="/" class="flex flex-col items-center space-y-0.5 py-1">
-                                         <div :class="isActive('/') ? 'w-5 h-5 bg-red-600 rounded-full flex items-center justify-center' : 'w-5 h-5'">
-                        <svg :class="isActive('/') ? 'w-3 h-3 text-white' : 'w-5 h-5 text-gray-400'" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
-                        </svg>
-                    </div>
-                                            <span :class="isActive('/') ? 'text-xs text-red-600 font-medium' : 'text-xs text-gray-500'">Home</span>
-                </Link>
-
-                <Link href="/promo" class="flex flex-col items-center space-y-0.5 py-1">
-                                            <svg :class="isActive('/promo') ? 'w-5 h-5 text-red-600' : 'w-5 h-5 text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/>
-                    </svg>
-                                            <span :class="isActive('/promo') ? 'text-xs text-red-600 font-medium' : 'text-xs text-gray-500'">Promo</span>
-                </Link>
-
-                <Link href="/liked-products" class="flex flex-col items-center space-y-0.5 py-1">
-                                            <Heart :class="isActive('/liked-products') ? 'w-5 h-5 text-red-600' : 'w-5 h-5 text-gray-400'" />
-                                            <span :class="isActive('/liked-products') ? 'text-xs text-red-600 font-medium' : 'text-xs text-gray-500'">Favorit</span>
-                </Link>
-
-                <Link href="/cart" class="flex flex-col items-center space-y-0.5 py-1">
-                    <div class="relative">
-                        <svg :class="isActive('/cart') ? 'w-5 h-5 text-red-600' : 'w-5 h-5 text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
-                        </svg>
-                        <span
-                            v-if="safeCartCount > 0"
-                            class="absolute -top-1.5 -right-2 bg-red-600 text-white text-[11px] leading-none font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center"
-                        >
-                            {{ safeCartCount > 99 ? '99+' : safeCartCount }}
+        <!-- Menu bawah (HP) -->
+        <nav
+            aria-label="Menu utama"
+            class="lg:hidden fixed bottom-0 inset-x-0 z-50 max-w-md mx-auto bg-white border-t border-gray-200 sm:border-x pb-[env(safe-area-inset-bottom)]"
+        >
+            <ul class="grid grid-cols-5">
+                <li v-for="item in bottomNavItems" :key="item.href">
+                    <Link
+                        :href="item.href"
+                        :aria-current="isActive(item.href) ? 'page' : undefined"
+                        :class="[
+                            'flex flex-col items-center justify-center gap-0.5 h-14 w-full transition-colors',
+                            isActive(item.href) ? 'text-red-600' : 'text-gray-500 hover:text-gray-700',
+                        ]"
+                    >
+                        <span class="relative">
+                            <component :is="item.icon" class="w-6 h-6" :stroke-width="isActive(item.href) ? 2.25 : 1.75" aria-hidden="true" />
+                            <span
+                                v-if="item.href === '/cart' && safeCartCount > 0"
+                                class="absolute -top-1.5 -right-2.5 bg-red-600 text-white text-[11px] leading-none font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center border-2 border-white"
+                            >
+                                {{ safeCartCount > 99 ? '99+' : safeCartCount }}
+                            </span>
                         </span>
-                    </div>
-                                            <span :class="isActive('/cart') ? 'text-xs text-red-600 font-medium' : 'text-xs text-gray-500'">Keranjang</span>
-                </Link>
-                <Link href="/account" class="flex flex-col items-center space-y-0.5 py-1">
-                                         <svg :class="isActive('/account') ? 'w-5 h-5 text-red-600' : 'w-5 h-5 text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                    </svg>
-                                         <span :class="isActive('/account') ? 'text-xs text-red-600 font-medium' : 'text-xs text-gray-500'">Akun</span>
-                </Link>
-            </div>
-        </div>
+                        <span :class="['text-[11px] leading-tight', isActive(item.href) ? 'font-semibold' : 'font-medium']">
+                            {{ item.label }}
+                            <span v-if="item.href === '/cart' && safeCartCount > 0" class="sr-only">({{ safeCartCount }} item)</span>
+                        </span>
+                    </Link>
+                </li>
+            </ul>
+        </nav>
     </div>
     
     <!-- Floating WhatsApp Chat Button -->
