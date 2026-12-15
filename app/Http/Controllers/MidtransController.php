@@ -35,6 +35,22 @@ class MidtransController extends Controller
             ], 400);
         }
 
+        // Pesanan batal atau lewat batas bayar tidak boleh dibayar lagi:
+        // stoknya sudah/akan dikembalikan oleh orders:expire-unpaid
+        if ($order->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan ini sudah dibatalkan. Silakan buat pesanan baru.',
+            ], 422);
+        }
+        $deadline = $order->paymentDeadline();
+        if ($deadline && $deadline->isPast()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Batas waktu pembayaran pesanan ini sudah lewat. Silakan buat pesanan baru.',
+            ], 422);
+        }
+
         try {
             // Always get fresh token if specific payment_type is requested to ensure it's applied
             $snapToken = $this->getSnapToken($order, $request->payment_type);
@@ -117,6 +133,23 @@ class MidtransController extends Controller
                 'transaction_status' => $transactionStatus,
             ]);
             return response()->json(['message' => 'OK']);
+        }
+
+        // Pesanan yang sudah dibatalkan (mis. lewat batas bayar) tidak boleh
+        // hidup lagi lewat notifikasi pending/challenge. Pembayaran yang
+        // benar-benar masuk tetap dicatat agar uang pembeli tidak hilang.
+        if ($order->status === 'cancelled' && !$isPaidStatus) {
+            Log::info('Midtrans notification ignored for cancelled order', [
+                'order_id' => $orderId,
+                'transaction_status' => $transactionStatus,
+            ]);
+            return response()->json(['message' => 'OK']);
+        }
+        if ($order->status === 'cancelled' && $isPaidStatus) {
+            Log::warning('Midtrans payment received for a cancelled order; order reopened, check stock', [
+                'order_id' => $orderId,
+                'order_number' => $order->order_number,
+            ]);
         }
 
         // Update midtrans response data
@@ -338,6 +371,16 @@ class MidtransController extends Controller
             'error' => route('midtrans.error'),
         ],
     ];
+
+    // Kode bayar Midtrans ikut kedaluwarsa di batas bayar toko, supaya
+    // pembeli tidak bisa membayar pesanan yang sudah dibatalkan otomatis
+    if ($deadline = $order->paymentDeadline()) {
+        $params['expiry'] = [
+            'start_time' => now()->format('Y-m-d H:i:s O'),
+            'unit' => 'minute',
+            'duration' => max(1, (int) floor(now()->diffInMinutes($deadline))),
+        ];
+    }
 
     // Add enabled payments if paymentType is specified
     if ($paymentType) {

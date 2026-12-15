@@ -688,34 +688,14 @@ class OrderController extends Controller
         $discount = (int) data_get($orderModel->voucher_data, 'discount', 0);
 
         // Batas bayar = saat pesanan dibatalkan otomatis (orders:expire-unpaid)
-        $deadline = null;
-        $isExpired = false;
-        if (!$isPaid && $orderModel->status !== 'cancelled') {
-            $hours = (int) config('store.unpaid_order_hours.' . ($orderModel->payment_method === 'midtrans' ? 'midtrans' : 'bank_transfer'), 24);
-            $deadline = $orderModel->created_at->copy()->addHours($hours);
-            $isExpired = $deadline->isPast();
-        }
+        $deadline = $orderModel->paymentDeadline();
+        $isExpired = (bool) $deadline?->isPast();
 
         // Nomor pembayaran Midtrans (Virtual Account / Mandiri Bill), bila sudah ada
-        $response = (array) ($orderModel->midtrans_response ?? []);
-        $paymentCode = null;
-        if ($orderModel->payment_method === 'midtrans' && !$isPaid) {
-            if ($va = data_get($response, 'va_numbers.0.va_number')) {
-                $paymentCode = ['label' => 'Nomor Virtual Account ' . strtoupper((string) data_get($response, 'va_numbers.0.bank')), 'value' => (string) $va];
-            } elseif ($va = data_get($response, 'permata_va_number')) {
-                $paymentCode = ['label' => 'Nomor Virtual Account Permata', 'value' => (string) $va];
-            } elseif ($billKey = data_get($response, 'bill_key')) {
-                $paymentCode = ['label' => 'Kode Bayar Mandiri (Biller ' . data_get($response, 'biller_code') . ')', 'value' => (string) $billKey];
-            }
-        }
-
-        // Jenis pembayaran Midtrans untuk logo (VA disimpan sebagai bank_transfer)
-        $midtransType = $orderModel->midtrans_payment_type;
-        if ($midtransType === 'bank_transfer' && data_get($response, 'va_numbers.0.bank')) {
-            $midtransType = data_get($response, 'va_numbers.0.bank') . '_va';
-        } elseif (!$midtransType && data_get($response, 'bill_key')) {
-            $midtransType = 'echannel';
-        }
+        $paymentCode = $orderModel->payment_method === 'midtrans' && !$isPaid
+            ? $this->midtransPaymentCode($orderModel)
+            : null;
+        $midtransType = $this->midtransDisplayType($orderModel);
 
         $whatsappNumber = $this->storeWhatsappNumber();
 
@@ -770,13 +750,8 @@ class OrderController extends Controller
             abort(404, 'Pesanan tidak ditemukan');
         }
 
-        $response = $orderModel->midtrans_response ?? [];
-        $midtransPaymentType = $orderModel->midtrans_payment_type ?: ($response['payment_type'] ?? null);
-        if ($midtransPaymentType === 'bank_transfer' && isset($response['va_numbers'][0]['bank'])) {
-            $midtransPaymentType = $response['va_numbers'][0]['bank'] . '_va';
-        } elseif (!$midtransPaymentType && isset($response['bill_key'])) {
-            $midtransPaymentType = 'echannel';
-        }
+        $midtransPaymentType = $this->midtransDisplayType($orderModel);
+        $deadline = $orderModel->paymentDeadline();
 
         $isPaid = (bool) $orderModel->paid_at
             || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
@@ -822,6 +797,9 @@ class OrderController extends Controller
             'snap_token' => $orderModel->snap_token,
             'midtrans_payment_type' => $midtransPaymentType,
             'payment_name' => $this->getPaymentName($orderModel),
+            'payment_code' => $orderModel->payment_method === 'midtrans' && !$isPaid ? $this->midtransPaymentCode($orderModel) : null,
+            'payment_deadline_label' => $this->localDateLabel($deadline),
+            'is_expired' => (bool) $deadline?->isPast(),
             'notes' => $orderModel->notes,
             'rating' => $orderModel->rating ? [
                 'rating' => $orderModel->rating->rating,
@@ -834,6 +812,7 @@ class OrderController extends Controller
             'order' => $orderDetails,
             'isGuest' => !Auth::check(),
             'whatsappNumber' => $this->storeWhatsappNumber(),
+            'storeEmail' => config('store.contact.email') ?: null,
             'midtransClientKey' => config('midtrans.client_key'),
             'midtransSnapUrl' => config('midtrans.snap_url'),
         ])->withViewData([

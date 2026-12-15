@@ -90,6 +90,45 @@ trait FormatsOrderDetails
     }
 
     /** Nomor WhatsApp toko dalam format wa.me (62xxx), atau null. */
+    /**
+     * Nomor pembayaran Midtrans yang sudah dibuat (Virtual Account / Mandiri Bill)
+     * untuk pesanan yang belum dibayar.
+     */
+    private function midtransPaymentCode($order): ?array
+    {
+        $response = (array) ($order->midtrans_response ?? []);
+
+        if ($va = data_get($response, 'va_numbers.0.va_number')) {
+            return ['label' => 'Nomor Virtual Account ' . strtoupper((string) data_get($response, 'va_numbers.0.bank')), 'value' => (string) $va];
+        }
+        if ($va = data_get($response, 'permata_va_number')) {
+            return ['label' => 'Nomor Virtual Account Permata', 'value' => (string) $va];
+        }
+        if ($billKey = data_get($response, 'bill_key')) {
+            return ['label' => 'Kode Bayar Mandiri (Biller ' . data_get($response, 'biller_code') . ')', 'value' => (string) $billKey];
+        }
+
+        return null;
+    }
+
+    /**
+     * Jenis pembayaran Midtrans untuk logo/nama (VA disimpan sebagai bank_transfer).
+     */
+    private function midtransDisplayType($order): ?string
+    {
+        $response = (array) ($order->midtrans_response ?? []);
+        $type = $order->midtrans_payment_type ?: ($response['payment_type'] ?? null);
+
+        if ($type === 'bank_transfer' && data_get($response, 'va_numbers.0.bank')) {
+            return data_get($response, 'va_numbers.0.bank') . '_va';
+        }
+        if ((!$type || $type === 'echannel') && data_get($response, 'bill_key')) {
+            return 'echannel';
+        }
+
+        return $type;
+    }
+
     private function storeWhatsappNumber(): ?string
     {
         $number = preg_replace('/\D+/', '', (string) config('store.contact.whatsapp'));

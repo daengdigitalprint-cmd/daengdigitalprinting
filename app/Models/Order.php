@@ -78,6 +78,23 @@ class Order extends Model
     }
 
     /**
+     * Batas bayar: saat pesanan belum dibayar dibatalkan otomatis
+     * (orders:expire-unpaid). Null bila sudah dibayar atau dibatalkan.
+     */
+    public function paymentDeadline(): ?\Illuminate\Support\Carbon
+    {
+        $isPaid = (bool) $this->paid_at
+            || in_array($this->status, ['processing', 'shipped', 'delivered', 'completed'], true);
+        if ($isPaid || $this->status === 'cancelled' || !$this->created_at) {
+            return null;
+        }
+
+        $hours = (int) config('store.unpaid_order_hours.' . ($this->payment_method === 'midtrans' ? 'midtrans' : 'bank_transfer'), 24);
+
+        return $this->created_at->copy()->addHours($hours);
+    }
+
+    /**
      * Pesanan yang pembayarannya sudah diterima dan tidak dibatalkan
      * (dipakai untuk hak unduh produk digital).
      */

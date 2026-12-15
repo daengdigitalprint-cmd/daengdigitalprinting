@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
-import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, User, Star, CreditCard, Copy, Check, MessageCircle, Wallet, Download } from 'lucide-vue-next';
+import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, User, Star, CreditCard, Copy, Check, MessageCircle, Wallet, Download, AlertTriangle, Mail, RefreshCw, HelpCircle } from 'lucide-vue-next';
 import { alertConfirm, alertError } from '@/lib/sweetalert';
 import { shouldRedirectToSnap, snapRedirectUrl } from '@/lib/midtrans';
 
@@ -48,6 +48,9 @@ interface Order {
     } | null;
     midtrans_payment_type?: string | null;
     payment_name?: string;
+    payment_code?: { label: string; value: string } | null;
+    payment_deadline_label?: string | null;
+    is_expired?: boolean;
     notes?: string | null;
 }
 
@@ -55,6 +58,7 @@ interface Props {
     order: Order;
     isGuest: boolean;
     whatsappNumber: string | null;
+    storeEmail?: string | null;
     midtransClientKey?: string;
     midtransSnapUrl?: string;
 }
@@ -79,6 +83,9 @@ const isMidtrans = computed(() => props.order.payment_method === 'midtrans');
 const isBankTransfer = computed(() => props.order.payment_method === 'bank_transfer');
 const isCancelled = computed(() => props.order.status === 'cancelled');
 const needsPayment = computed(() => props.order.status === 'pending' && !props.order.is_paid);
+// Lewat batas bayar: pesanan akan dibatalkan otomatis, jangan minta bayar lagi
+const isExpired = computed(() => needsPayment.value && !!props.order.is_expired);
+const canPay = computed(() => needsPayment.value && !isExpired.value);
 const isDelivered = computed(() => ['delivered', 'completed'].includes(props.order.status));
 const totalQuantity = computed(() => props.order.items.reduce((sum, item) => sum + item.quantity, 0));
 const address = computed(() => props.order.shipping_address || {});
@@ -102,11 +109,30 @@ const loadMidtransSnap = () => {
     document.head.appendChild(script);
 };
 
+// Midtrans: status berubah setelah notifikasi pembayaran tiba. Muat ulang
+// data pesanan berkala (maks. ~3 menit) supaya pembeli tidak perlu refresh.
+const isRefreshing = ref(false);
+let pollTimer: ReturnType<typeof setInterval> | undefined;
+let pollCount = 0;
+const refreshStatus = () => {
+    if (isRefreshing.value) return;
+    isRefreshing.value = true;
+    router.reload({ only: ['order'], onFinish: () => { isRefreshing.value = false; } });
+};
+
 onMounted(() => {
-    if (needsPayment.value && isMidtrans.value) {
-        loadMidtransSnap();
-    }
+    if (!(canPay.value && isMidtrans.value)) return;
+    loadMidtransSnap();
+    pollTimer = setInterval(() => {
+        pollCount++;
+        if (!canPay.value || pollCount > 18) {
+            clearInterval(pollTimer);
+            return;
+        }
+        if (document.visibilityState === 'visible') refreshStatus();
+    }, 10000);
 });
+onUnmounted(() => clearInterval(pollTimer));
 
 const payNow = async () => {
     if (isPaying.value) return;
@@ -201,6 +227,9 @@ const formatPrice = (price: number) => {
 const statusInfo = computed(() => {
     switch (props.order.status) {
         case 'pending':
+            if (isExpired.value) {
+                return { text: 'Batas Pembayaran Terlewat', hint: `Batas bayar berakhir ${props.order.payment_deadline_label}. Pesanan ini akan dibatalkan otomatis.`, icon: AlertTriangle, color: 'text-red-700 bg-red-100' };
+            }
             return isBankTransfer.value
                 ? { text: 'Menunggu Pembayaran', hint: 'Sudah transfer? Kirim bukti transfer agar admin segera memverifikasi.', icon: Clock, color: 'text-yellow-700 bg-yellow-100' }
                 : { text: 'Menunggu Pembayaran', hint: 'Selesaikan pembayaran agar pesanan diproses.', icon: Clock, color: 'text-yellow-700 bg-yellow-100' };
@@ -272,6 +301,13 @@ const proofWhatsappUrl = computed(() =>
 const helpWhatsappUrl = computed(() =>
     whatsappUrl(`Halo, saya ingin bertanya tentang pesanan ${props.order.order_number}.`)
 );
+
+// Cadangan bila nomor WhatsApp toko belum diisi
+const mailUrl = (subject: string, body: string) =>
+    props.storeEmail ? `mailto:${props.storeEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : null;
+const proofEmailUrl = computed(() =>
+    mailUrl(`Bukti transfer pesanan ${props.order.order_number}`, `Halo, saya mengirim bukti transfer untuk pesanan ${props.order.order_number} sebesar ${formatPrice(props.order.total)}. Foto bukti transfer saya lampirkan.`)
+);
 </script>
 
 <template>
@@ -285,8 +321,8 @@ const helpWhatsappUrl = computed(() =>
             <div class="bg-white border-b border-gray-100 py-3 px-4 sm:px-6">
                 <div class="max-w-7xl mx-auto flex items-center gap-3">
                     <Link
-                        :href="isGuest ? '/' : '/orders'"
-                        :aria-label="isGuest ? 'Kembali ke beranda' : 'Kembali ke daftar pesanan'"
+                        :href="isGuest ? '/orders/tracking' : '/orders'"
+                        :aria-label="isGuest ? 'Kembali ke Lacak Pesanan' : 'Kembali ke daftar pesanan'"
                         class="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center flex-shrink-0 text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors"
                     >
                         <ArrowLeft class="w-4 h-4" />
@@ -305,11 +341,19 @@ const helpWhatsappUrl = computed(() =>
                     <div class="lg:col-span-8 bg-white rounded-2xl border border-gray-100 overflow-hidden">
                         <div class="p-4 sm:p-6 flex items-start gap-4">
                             <div class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0" :class="statusInfo.color">
-                                <component :is="statusInfo.icon" class="w-6 h-6" />
+                                <component :is="statusInfo.icon" class="w-6 h-6" aria-hidden="true" />
                             </div>
                             <div class="min-w-0">
                                 <p class="text-lg font-black text-gray-900 leading-tight">{{ statusInfo.text }}</p>
                                 <p v-if="statusInfo.hint" class="text-sm text-gray-600 mt-1">{{ statusInfo.hint }}</p>
+                                <template v-if="isExpired">
+                                    <p class="text-sm text-gray-600 mt-1">Jangan membayar pesanan ini; silakan buat pesanan baru. Sudah terlanjur membayar? Hubungi kami dengan menyertakan nomor pesanan.</p>
+                                    <div class="flex flex-wrap gap-2 mt-3">
+                                        <Link href="/products" class="inline-flex items-center h-10 px-4 rounded-xl bg-red-700 text-white text-sm font-semibold hover:bg-red-800">Belanja Lagi</Link>
+                                        <Link href="/help" class="inline-flex items-center h-10 px-4 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50">Hubungi Kami</Link>
+                                    </div>
+                                </template>
+                                <p v-else-if="canPay && order.payment_deadline_label" class="text-sm text-amber-800 mt-1">Bayar sebelum <strong>{{ order.payment_deadline_label }}</strong>.</p>
                                 <p class="text-xs text-gray-400 mt-2">Dipesan {{ order.created_at_label }}</p>
                                 <p v-if="order.paid_at_label" class="text-xs text-gray-400">Dibayar {{ order.paid_at_label }}</p>
                                 <p v-if="order.delivered_at_label" class="text-xs text-gray-400">Diterima {{ order.delivered_at_label }}</p>
@@ -324,7 +368,7 @@ const helpWhatsappUrl = computed(() =>
                                     :class="index <= currentStep ? 'bg-red-600' : 'bg-gray-200'"
                                 ></div>
                                 <span
-                                    class="text-[11px] sm:text-xs font-semibold"
+                                    class="text-xs font-semibold"
                                     :class="index === currentStep ? 'text-red-700' : index < currentStep ? 'text-gray-700' : 'text-gray-400'"
                                 >{{ step }}</span>
                             </li>
@@ -374,7 +418,7 @@ const helpWhatsappUrl = computed(() =>
 
                     <!-- Pembayaran (di HP tampil tepat setelah status) -->
                     <div class="lg:col-span-4 lg:row-span-2 space-y-6 lg:sticky lg:top-24">
-                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden" :class="needsPayment ? 'border-2 border-red-200' : ''">
+                        <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden" :class="canPay ? 'border-2 border-red-200' : ''">
                             <div class="px-4 sm:px-6 py-4 border-b border-gray-50 bg-gray-50/30">
                                 <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center">
                                     <Wallet class="w-4 h-4 mr-2 text-red-600" />
@@ -415,7 +459,24 @@ const helpWhatsappUrl = computed(() =>
                                 </div>
 
                                 <!-- Belum bayar: Midtrans -->
-                                <div v-if="needsPayment && isMidtrans" class="space-y-2">
+                                <div v-if="canPay && isMidtrans" class="space-y-2">
+                                    <!-- Nomor VA / kode bayar yang sudah dibuat Midtrans -->
+                                    <div v-if="order.payment_code" class="bg-amber-50 rounded-xl p-4 border border-amber-100 mb-2">
+                                        <p class="text-xs text-amber-800">{{ order.payment_code.label }}</p>
+                                        <div class="flex items-center justify-between gap-3">
+                                            <p class="text-lg font-mono font-black text-amber-950 break-all">{{ order.payment_code.value }}</p>
+                                            <button
+                                                type="button"
+                                                aria-label="Salin nomor pembayaran"
+                                                @click="copyText('code', order.payment_code.value)"
+                                                class="inline-flex flex-shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 bg-white text-sm font-semibold text-amber-900"
+                                            >
+                                                <Check v-if="copied === 'code'" class="w-4 h-4 text-green-600" />
+                                                <Copy v-else class="w-4 h-4" />
+                                                {{ copied === 'code' ? 'Tersalin' : 'Salin' }}
+                                            </button>
+                                        </div>
+                                    </div>
                                     <button
                                         type="button"
                                         @click="payNow"
@@ -424,13 +485,22 @@ const helpWhatsappUrl = computed(() =>
                                     >
                                         <CreditCard v-if="!isPaying" class="w-5 h-5" />
                                         <span v-else class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                                        <span>Bayar Sekarang</span>
+                                        <span>{{ order.payment_code ? 'Lihat Cara Bayar' : 'Bayar Sekarang' }}</span>
                                     </button>
-                                    <p class="text-xs text-gray-500 text-center">Status diperbarui otomatis setelah pembayaran berhasil.</p>
+                                    <button
+                                        type="button"
+                                        :disabled="isRefreshing"
+                                        @click="refreshStatus"
+                                        class="w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                                    >
+                                        <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': isRefreshing }" aria-hidden="true" />
+                                        Saya sudah bayar, cek status
+                                    </button>
+                                    <p class="text-xs text-gray-500 text-center">Setelah membayar, status di halaman ini diperbarui otomatis dalam beberapa menit.</p>
                                 </div>
 
                                 <!-- Belum bayar: transfer manual -->
-                                <div v-if="needsPayment && isBankTransfer && order.bank_account" class="space-y-4">
+                                <div v-if="canPay && isBankTransfer && order.bank_account" class="space-y-4">
                                     <div class="bg-amber-50 rounded-xl p-4 border border-amber-100 space-y-3">
                                         <div>
                                             <p class="text-xs text-amber-800">Transfer tepat sebesar</p>
@@ -438,11 +508,12 @@ const helpWhatsappUrl = computed(() =>
                                                 <p class="text-lg font-black text-amber-950">{{ formatPrice(order.total) }}</p>
                                                 <button
                                                     type="button"
+                                                    aria-label="Salin jumlah transfer"
                                                     @click="copyText('total', String(order.total))"
-                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-white text-xs font-semibold text-amber-900"
+                                                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 bg-white text-sm font-semibold text-amber-900"
                                                 >
-                                                    <Check v-if="copied === 'total'" class="w-3.5 h-3.5 text-green-600" />
-                                                    <Copy v-else class="w-3.5 h-3.5" />
+                                                    <Check v-if="copied === 'total'" class="w-4 h-4 text-green-600" />
+                                                    <Copy v-else class="w-4 h-4" />
                                                     {{ copied === 'total' ? 'Tersalin' : 'Salin' }}
                                                 </button>
                                             </div>
@@ -453,11 +524,12 @@ const helpWhatsappUrl = computed(() =>
                                                 <p class="text-lg font-mono font-black text-amber-950 break-all">{{ order.bank_account.account_number }}</p>
                                                 <button
                                                     type="button"
+                                                    aria-label="Salin nomor rekening"
                                                     @click="copyText('account', order.bank_account.account_number)"
-                                                    class="inline-flex flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-white text-xs font-semibold text-amber-900"
+                                                    class="inline-flex flex-shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 bg-white text-sm font-semibold text-amber-900"
                                                 >
-                                                    <Check v-if="copied === 'account'" class="w-3.5 h-3.5 text-green-600" />
-                                                    <Copy v-else class="w-3.5 h-3.5" />
+                                                    <Check v-if="copied === 'account'" class="w-4 h-4 text-green-600" />
+                                                    <Copy v-else class="w-4 h-4" />
                                                     {{ copied === 'account' ? 'Tersalin' : 'Salin' }}
                                                 </button>
                                             </div>
@@ -474,17 +546,27 @@ const helpWhatsappUrl = computed(() =>
                                         <MessageCircle class="w-5 h-5" />
                                         Kirim Bukti Transfer via WhatsApp
                                     </a>
+                                    <a
+                                        v-else-if="proofEmailUrl"
+                                        :href="proofEmailUrl"
+                                        class="w-full inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-black text-white font-bold py-3 px-4 rounded-xl text-sm"
+                                    >
+                                        <Mail class="w-5 h-5" />
+                                        Kirim Bukti Transfer via Email
+                                    </a>
+                                    <p v-if="!proofWhatsappUrl && storeEmail" class="text-xs text-gray-500 text-center">Kirim ke {{ storeEmail }}</p>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Bantuan -->
-                        <div v-if="helpWhatsappUrl" class="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6 flex items-center justify-between gap-3">
+                        <div class="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6 flex items-center justify-between gap-3">
                             <div>
                                 <p class="text-sm font-bold text-gray-900">Ada pertanyaan tentang pesanan ini?</p>
                                 <p class="text-xs text-gray-500">Hubungi kami dan sebutkan nomor pesanan.</p>
                             </div>
                             <a
+                                v-if="helpWhatsappUrl"
                                 :href="helpWhatsappUrl"
                                 target="_blank"
                                 rel="noopener"
@@ -493,6 +575,14 @@ const helpWhatsappUrl = computed(() =>
                                 <MessageCircle class="w-4 h-4 text-green-600" />
                                 Hubungi
                             </a>
+                            <Link
+                                v-else
+                                href="/help"
+                                class="inline-flex flex-shrink-0 items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                            >
+                                <HelpCircle class="w-4 h-4 text-red-600" />
+                                Bantuan
+                            </Link>
                         </div>
                     </div>
 
