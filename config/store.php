@@ -23,12 +23,17 @@ return [
         'location' => 'Makassar',
     ],
 
+    // Kontak toko untuk pembeli. Kosongkan (null) bila belum ada: kontak
+    // kosong atau nomor contoh tidak ditampilkan di halaman mana pun.
     'contact' => [
-        'whatsapp' => env('WHATSAPP_NUMBER', '+62 812-3456-7890'),
-        'email' => 'support@daengdigitalprinting.com',
-        'phone' => '021-1234-5678',
-        'hours' => 'Senin - Jumat: 08:00 - 17:00 WITA',
-        'address' => 'Makassar, Sulawesi Selatan',
+        'whatsapp' => env('WHATSAPP_NUMBER'),
+        'email' => env('STORE_EMAIL', 'support@daengdigitalprinting.com'),
+        'phone' => env('STORE_PHONE'),
+        'hours' => env('STORE_HOURS', 'Senin - Jumat: 08:00 - 17:00 WITA'),
+        'address' => env('STORE_ADDRESS', 'Makassar, Sulawesi Selatan'),
     ],
+
+    // Nomor contoh dari template; dianggap belum diisi.
+    'placeholder_numbers' => ['6281234567890', '62812345678901', '628123456789', '02112345678'],
 
 ];

@@ -11,7 +11,8 @@ import {
     ShoppingBag,
     LogOut,
     MessageCircle,
-    X
+    X,
+    Headphones
 } from 'lucide-vue-next';
 import { Menu as HeadlessMenu, MenuButton as HeadlessMenuButton, MenuItems as HeadlessMenuItems, MenuItem as HeadlessMenuItem } from '@headlessui/vue';
 import { useCart } from '@/composables/useCart';
@@ -353,6 +354,18 @@ onUnmounted(() => {
                                      >
                                          <Truck class="w-4 h-4 mr-3" />
                                          Lacak Pesanan
+                                     </Link>
+                                 </HeadlessMenuItem>
+                                 <HeadlessMenuItem v-slot="slotProps">
+                                     <Link
+                                         href="/help"
+                                         :class="[
+                                             (slotProps && slotProps.active) ? 'bg-gray-100' : '',
+                                             'flex items-center px-4 py-2 text-sm text-gray-700'
+                                         ]"
+                                     >
+                                         <Headphones class="w-4 h-4 mr-3" />
+                                         Bantuan
                                      </Link>
                                  </HeadlessMenuItem>
                                                                    <HeadlessMenuItem v-slot="slotProps">

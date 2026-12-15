@@ -97,6 +97,11 @@ trait FormatsOrderDetails
             $number = '62' . substr($number, 1);
         }
 
-        return $number ?: null;
+        // Nomor contoh dari template tidak boleh dipakai (bisa milik orang lain)
+        if (!$number || in_array($number, (array) config('store.placeholder_numbers', []), true)) {
+            return null;
+        }
+
+        return $number;
     }
 }

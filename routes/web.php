@@ -101,6 +101,8 @@ Route::get('/about-us', [StaticPageController::class, 'aboutUs'])->name('about-u
 Route::get('/how-to-order', [StaticPageController::class, 'howToOrder'])->name('how-to-order');
 Route::get('/shipping-info', [StaticPageController::class, 'shipping'])->name('shipping-info');
 Route::get('/faqs', [StaticPageController::class, 'faqs'])->name('faqs');
+// Pusat bantuan terbuka untuk semua pembeli, termasuk tamu
+Route::get('/help', [HelpController::class, 'index'])->name('help.index');
 Route::get('/privacy-policy', [StaticPageController::class, 'privacyPolicy'])->name('privacy-policy');
 
 // Banner Wisuda Makassar route
@@ -163,7 +165,6 @@ Route::middleware(['ajax.auth'])->group(function () {
     Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');
     
     // Help routes
-    Route::get('/help', [HelpController::class, 'index'])->name('help.index');
     
     // Shipping routes
     Route::get('/shipping/provinces', [ShippingController::class, 'getProvinces'])->name('shipping.provinces');
