@@ -1,155 +1,132 @@
-<template>
-  <Head title="Riwayat Download" />
-  
-  <StoreLayout>
-    <div class="container mx-auto px-4 py-8">
-      <div class="max-w-4xl mx-auto">
-        <!-- Header -->
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold text-gray-900 mb-2">Riwayat Download</h1>
-          <p class="text-gray-600">Kelola dan pantau download produk digital Anda</p>
-        </div>
-
-        <!-- Downloads List -->
-        <div v-if="downloads.length > 0" class="space-y-4">
-          <div
-            v-for="download in downloads"
-            :key="download.id"
-            class="bg-white border border-gray-200 rounded-lg p-6 hover:shadow-md transition-shadow"
-          >
-            <div class="flex items-start space-x-4">
-              <!-- Product Image -->
-              <div class="flex-shrink-0">
-                <div class="w-16 h-16 bg-gray-200 rounded-lg overflow-hidden">
-                  <img
-                    v-if="download.product.image"
-                    :src="download.product.image"
-                    :alt="download.product.name"
-                    class="w-full h-full object-cover"
-                  />
-                  <div v-else class="w-full h-full flex items-center justify-center bg-gray-100">
-                    <FileText class="w-8 h-8 text-gray-400" />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Product Info -->
-              <div class="flex-1 min-w-0">
-                <h3 class="text-lg font-semibold text-gray-900 mb-1">
-                  {{ download.product.name }}
-                </h3>
-                <p class="text-sm text-gray-600 mb-2">
-                  Order: {{ download.order_number }}
-                </p>
-                
-                <div class="flex items-center space-x-6 text-sm text-gray-500">
-                  <div class="flex items-center">
-                    <Download class="w-4 h-4 mr-1" />
-                    <span>{{ download.download_count }}x download</span>
-                  </div>
-                  <div class="flex items-center">
-                    <Clock class="w-4 h-4 mr-1" />
-                    <span v-if="download.last_downloaded_at">
-                      Terakhir: {{ formatDate(download.last_downloaded_at) }}
-                    </span>
-                    <span v-else>Belum didownload</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Status and Actions -->
-              <div class="flex-shrink-0 flex flex-col items-end space-y-2">
-                <div class="flex items-center">
-                  <div
-                    v-if="download.is_valid"
-                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800"
-                  >
-                    <CheckCircle class="w-3 h-3 mr-1" />
-                    Aktif
-                  </div>
-                  <div
-                    v-else
-                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800"
-                  >
-                    <XCircle class="w-3 h-3 mr-1" />
-                    Expired
-                  </div>
-                </div>
-
-                <button
-                  v-if="download.is_valid"
-                  @click="downloadFile(download.product.id)"
-                  class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded text-blue-700 bg-blue-100 hover:bg-blue-200 transition-colors"
-                >
-                  <Download class="w-3 h-3 mr-1" />
-                  Download
-                </button>
-                <span
-                  v-else
-                  class="text-xs text-gray-500"
-                >
-                  Tidak dapat didownload
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Empty State -->
-        <div v-else class="text-center py-12">
-          <Download class="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <h3 class="text-lg font-medium text-gray-900 mb-2">Belum ada riwayat download</h3>
-          <p class="text-gray-600 mb-6">Anda belum memiliki produk digital yang didownload.</p>
-          <Link
-            :href="route('digital-products.index')"
-            class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 transition-colors"
-          >
-            <ShoppingBag class="w-4 h-4 mr-2" />
-            Jelajahi Produk Digital
-          </Link>
-        </div>
-      </div>
-    </div>
-  </StoreLayout>
-</template>
-
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
-import { FileText, Download, Clock, CheckCircle, XCircle, ShoppingBag } from 'lucide-vue-next';
+import { Head, Link } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
+import { ArrowLeft, Download, FileText, MessageCircle, ShoppingBag } from 'lucide-vue-next';
 
-interface Product {
-  id: number;
-  name: string;
-  image?: string;
+interface DigitalItem {
+    id: number;
+    name: string;
+    image: string | null;
+    file_name: string | null;
+    file_size: string | null;
+    instructions: string | null;
+    order_id: number;
+    order_number: string;
+    purchased_at_label: string | null;
+    download_count: number;
+    downloads_left: number | null;
+    last_downloaded_label: string | null;
+    expires_at_label: string | null;
+    status: 'ready' | 'limit' | 'expired' | 'unavailable';
+    download_url: string | null;
 }
 
-interface Download {
-  id: number;
-  product: Product;
-  download_count: number;
-  last_downloaded_at?: string;
-  is_valid: boolean;
-  order_number?: string;
-}
+const props = defineProps<{
+    products: DigitalItem[];
+    whatsappNumber: string | null;
+}>();
 
-interface Props {
-  downloads: Download[];
-}
-
-const props = defineProps<Props>();
-
-const downloadFile = (productId: number) => {
-  window.open(route('digital.download', productId), '_blank');
+const statusText: Record<Exclude<DigitalItem['status'], 'ready'>, string> = {
+    limit: 'Batas unduh sudah habis.',
+    expired: 'Masa unduh sudah berakhir.',
+    unavailable: 'File sedang tidak tersedia.',
 };
 
-const formatDate = (dateString: string) => {
-  return new Date(dateString).toLocaleDateString('id-ID', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const helpUrl = (item: DigitalItem) => {
+    if (!props.whatsappNumber) return null;
+    const text = `Halo, saya perlu bantuan mengunduh ${item.name} (pesanan ${item.order_number}).`;
+    return `https://wa.me/${props.whatsappNumber}?text=${encodeURIComponent(text)}`;
 };
-</script> 
+</script>
+
+<template>
+    <StoreLayout>
+        <Head title="Produk Digital Saya - Daeng Digital Printing">
+            <meta name="robots" content="noindex, nofollow" />
+        </Head>
+
+        <div class="min-h-screen bg-gray-50 pb-12">
+            <div class="bg-white border-b border-gray-200">
+                <div class="max-w-3xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+                    <Link href="/account" aria-label="Kembali ke Akun" class="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-gray-600 hover:bg-gray-100">
+                        <ArrowLeft class="w-5 h-5" />
+                    </Link>
+                    <h1 class="text-lg font-bold text-gray-900">Produk Digital Saya</h1>
+                </div>
+            </div>
+
+            <div class="max-w-3xl mx-auto px-4 sm:px-6 py-4">
+                <div v-if="props.products.length === 0" class="bg-white rounded-2xl border border-gray-200 text-center py-12 px-4">
+                    <FileText class="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                    <p class="text-gray-900 font-semibold mb-1">Belum ada produk digital</p>
+                    <p class="text-sm text-gray-500 mb-5">Produk digital yang sudah dibayar akan muncul di sini dan bisa langsung diunduh.</p>
+                    <Link href="/digital-products" class="inline-flex items-center gap-2 px-5 py-2.5 bg-red-600 text-white font-semibold rounded-xl hover:bg-red-700">
+                        <ShoppingBag class="w-4 h-4" /> Lihat Produk Digital
+                    </Link>
+                </div>
+
+                <ul v-else class="space-y-3">
+                    <li v-for="item in props.products" :key="item.id" class="bg-white rounded-2xl border border-gray-200 p-4">
+                        <div class="flex gap-3">
+                            <div class="w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100 flex items-center justify-center">
+                                <img v-if="item.image" :src="item.image" alt="" class="w-full h-full object-cover" loading="lazy" />
+                                <FileText v-else class="w-7 h-7 text-gray-400" />
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <p class="font-bold text-gray-900 line-clamp-2">{{ item.name }}</p>
+                                <p v-if="item.file_name" class="text-sm text-gray-600 truncate">
+                                    {{ item.file_name }}<span v-if="item.file_size"> · {{ item.file_size }}</span>
+                                </p>
+                                <p class="text-sm text-gray-500">
+                                    <Link :href="`/orders/${item.order_id}`" class="hover:text-red-700 underline-offset-2 hover:underline">{{ item.order_number }}</Link>
+                                    <span v-if="item.purchased_at_label"> · {{ item.purchased_at_label }}</span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                            <dt class="text-gray-500">Sudah diunduh</dt>
+                            <dd class="text-gray-900 text-right">{{ item.download_count }}×</dd>
+                            <template v-if="item.downloads_left !== null">
+                                <dt class="text-gray-500">Sisa unduhan</dt>
+                                <dd class="text-gray-900 text-right">{{ item.downloads_left }}×</dd>
+                            </template>
+                            <template v-if="item.expires_at_label">
+                                <dt class="text-gray-500">Bisa diunduh sampai</dt>
+                                <dd class="text-gray-900 text-right">{{ item.expires_at_label }}</dd>
+                            </template>
+                            <template v-if="item.last_downloaded_label">
+                                <dt class="text-gray-500">Terakhir diunduh</dt>
+                                <dd class="text-gray-900 text-right">{{ item.last_downloaded_label }}</dd>
+                            </template>
+                        </dl>
+
+                        <p v-if="item.instructions" class="mt-3 text-sm text-gray-700 bg-gray-50 rounded-xl p-3 whitespace-pre-line">{{ item.instructions }}</p>
+
+                        <div class="mt-3">
+                            <a
+                                v-if="item.download_url"
+                                :href="item.download_url"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700"
+                            >
+                                <Download class="w-4 h-4" /> Unduh File
+                            </a>
+                            <div v-else class="flex flex-col sm:flex-row sm:items-center gap-2">
+                                <p class="text-sm text-amber-800 bg-amber-50 rounded-xl px-3 py-2 flex-1">{{ statusText[item.status as Exclude<DigitalItem['status'], 'ready'>] }}</p>
+                                <a
+                                    v-if="helpUrl(item)"
+                                    :href="helpUrl(item)!"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                                >
+                                    <MessageCircle class="w-4 h-4" /> Hubungi Kami
+                                </a>
+                            </div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </StoreLayout>
+</template>

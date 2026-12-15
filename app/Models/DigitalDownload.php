@@ -57,21 +57,38 @@ class DigitalDownload extends Model
      */
     public function isValid()
     {
-        if ($this->is_expired) {
-            return false;
+        return $this->invalidReason() === null;
+    }
+
+    /**
+     * Alasan unduhan tidak bisa dipakai: 'expired', 'limit', 'unavailable',
+     * atau null bila masih bisa diunduh.
+     */
+    public function invalidReason(): ?string
+    {
+        $product = $this->product;
+
+        if (!$product || !$product->is_digital) {
+            return 'unavailable';
         }
 
-        // Cek apakah produk digital masih valid
-        if (!$this->product->isDigitalValid()) {
-            return false;
+        if ($this->is_expired || !$product->isDigitalValid()) {
+            return 'expired';
         }
 
-        // Cek batas download jika ada
-        if ($this->product->digital_download_limit && $this->download_count >= $this->product->digital_download_limit) {
-            return false;
+        if ($this->downloadsLeft() === 0) {
+            return 'limit';
         }
 
-        return true;
+        return null;
+    }
+
+    /** Sisa kuota unduh, atau null bila tidak dibatasi. */
+    public function downloadsLeft(): ?int
+    {
+        $limit = (int) ($this->product?->digital_download_limit ?? 0);
+
+        return $limit > 0 ? max(0, $limit - (int) $this->download_count) : null;
     }
 
     /**

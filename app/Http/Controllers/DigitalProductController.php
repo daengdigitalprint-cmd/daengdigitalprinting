@@ -13,6 +13,8 @@ use Inertia\Response;
 
 class DigitalProductController extends Controller
 {
+    use \App\Http\Controllers\Concerns\FormatsOrderDetails;
+
     /**
      * Tampilkan daftar produk digital
      */
@@ -110,85 +112,129 @@ class DigitalProductController extends Controller
     }
 
     /**
-     * Download file digital
+     * Unduh file produk digital. Boleh untuk pemilik akun pesanan atau tamu
+     * yang sudah terverifikasi (Order::scopeAccessibleBy), hanya bila pesanan
+     * sudah dibayar dan tidak dibatalkan.
      */
-    public function download(Request $request, Product $product)
+    public function download(Request $request, $productId)
     {
-        // Cek apakah user sudah login
-        if (!Auth::check()) {
-            return redirect()->route('login');
-        }
+        $product = Product::findOrFail($productId);
+        abort_unless($product->is_digital, 404);
 
-        // Cek apakah produk digital
-        if (!$product->is_digital) {
-            abort(404);
+        $orderQuery = Order::accessibleBy($request)
+            ->paid()
+            ->whereHas('items', fn ($q) => $q->where('product_id', $product->id))
+            ->latest('id');
+        if ($request->filled('order')) {
+            $orderQuery->whereKey((int) $request->query('order'));
         }
-
-        // Cek apakah file tersedia
-        if (!$product->hasDigitalFile()) {
-            abort(404, 'File tidak tersedia');
-        }
-
-        // Cek apakah user sudah membeli produk ini
-        $order = Order::where('user_id', Auth::id())
-            ->whereHas('items', function ($query) use ($product) {
-                $query->where('product_id', $product->id);
-            })
-            // Sudah dibayar: diproses, dikirim, diterima, atau selesai
-            ->whereIn('status', ['processing', 'shipped', 'delivered', 'completed'])
-            ->first();
+        $order = $orderQuery->first();
 
         if (!$order) {
-            abort(403, 'Anda belum membeli produk ini');
+            if (!Auth::check()) {
+                return redirect()->guest(route('login'));
+            }
+            abort(403, 'Produk ini belum Anda beli atau pembayarannya belum diterima.');
         }
 
-        // Cek atau buat record download
-        $download = DigitalDownload::firstOrCreate([
-            'user_id' => Auth::id(),
-            'product_id' => $product->id,
-            'order_id' => $order->id,
-        ]);
+        $path = $product->digitalFileFullPath();
+        abort_unless($path, 404, 'File produk belum tersedia. Silakan hubungi kami lewat WhatsApp.');
 
-        // Cek apakah download masih valid
-        if (!$download->isValid()) {
-            abort(403, 'Download tidak valid atau sudah expired');
+        // Satu catatan per pesanan & produk, agar batas unduh dihitung per pembelian
+        $download = DigitalDownload::firstOrCreate(
+            ['order_id' => $order->id, 'product_id' => $product->id],
+            ['user_id' => $order->user_id]
+        );
+        $download->setRelation('product', $product);
+
+        $reason = $download->invalidReason();
+        if ($reason) {
+            abort(403, match ($reason) {
+                'limit' => 'Batas unduh untuk produk ini sudah habis. Silakan hubungi kami bila perlu mengunduh lagi.',
+                'expired' => 'Masa unduh produk ini sudah berakhir. Silakan hubungi kami.',
+                default => 'Produk ini tidak bisa diunduh.',
+            });
         }
 
-        // Increment download count
         $download->incrementDownload();
 
-        // Return file untuk download
-        $filePath = storage_path('app/' . $product->digital_file_path);
-        
-        return response()->download($filePath, $product->digital_file_name);
+        return response()->download($path, $product->digital_file_name ?: basename($path));
     }
 
     /**
-     * Tampilkan halaman download history
+     * Produk Digital Saya: semua produk digital dari pesanan akun yang sudah
+     * dibayar (termasuk yang belum pernah diunduh), dengan tombol unduh.
      */
     public function downloadHistory(): Response
     {
-        $downloads = DigitalDownload::with(['product', 'order'])
-            ->where('user_id', Auth::id())
-            ->latest()
+        $orders = Order::where('user_id', Auth::id())
+            ->paid()
+            ->whereHas('items.product', fn ($q) => $q->where('is_digital', true))
+            ->with(['items.product'])
+            ->latest('id')
+            ->get();
+
+        $records = DigitalDownload::whereIn('order_id', $orders->pluck('id'))
             ->get()
-            ->map(function ($download) {
-                return [
-                    'id' => $download->id,
-                    'product' => [
-                        'id' => $download->product->id,
-                        'name' => $download->product->name,
-                        'image' => $download->product->image ? asset('storage/' . $download->product->image) : null,
-                    ],
-                    'download_count' => $download->download_count,
-                    'last_downloaded_at' => $download->last_downloaded_at,
-                    'is_valid' => $download->isValid(),
-                    'order_number' => $download->order->order_number ?? null,
+            ->keyBy(fn ($d) => $d->order_id . '-' . $d->product_id);
+
+        $products = [];
+        foreach ($orders as $order) {
+            foreach ($order->items as $item) {
+                $product = $item->product;
+                // Satu baris per produk, dari pesanan terbaru
+                if (!$product || !$product->is_digital || isset($products[$product->id])) {
+                    continue;
+                }
+
+                $download = $records->get($order->id . '-' . $product->id)
+                    ?? new DigitalDownload(['download_count' => 0]);
+                $download->setRelation('product', $product);
+
+                $hasFile = $product->hasDigitalFile();
+                $reason = $hasFile ? $download->invalidReason() : 'unavailable';
+
+                $products[$product->id] = [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'image' => $product->image ? asset('storage/' . $product->image) : null,
+                    'file_name' => $product->digital_file_name,
+                    'file_size' => $this->fileSizeLabel($product->digital_file_size),
+                    'instructions' => $product->digital_instructions,
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'purchased_at_label' => $this->localDateLabel($order->paid_at ?? $order->created_at),
+                    'download_count' => (int) $download->download_count,
+                    'downloads_left' => $download->downloadsLeft(),
+                    'last_downloaded_label' => $this->localDateLabel($download->last_downloaded_at),
+                    'expires_at_label' => $this->localDateLabel($product->digital_expires_at),
+                    'status' => $reason ?? 'ready',
+                    'download_url' => $reason === null
+                        ? route('digital.download', ['product' => $product->id, 'order' => $order->id])
+                        : null,
                 ];
-            });
+            }
+        }
 
         return Inertia::render('DigitalProducts/DownloadHistory', [
-            'downloads' => $downloads,
+            'products' => array_values($products),
+            'whatsappNumber' => $this->storeWhatsappNumber(),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Produk Digital Saya - ' . config('app.name'),
+                'description' => 'Unduh produk digital yang sudah Anda beli di ' . config('app.name') . '.',
+                'url' => route('digital.download-history'),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
+    }
+
+    private function fileSizeLabel($size): ?string
+    {
+        if ($size === null || $size === '') {
+            return null;
+        }
+
+        return is_numeric($size) ? \Illuminate\Support\Number::fileSize((int) $size, 1) : (string) $size;
     }
 }

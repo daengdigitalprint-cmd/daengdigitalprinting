@@ -2,7 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, onMounted, ref } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
-import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, User, Star, CreditCard, Copy, Check, MessageCircle, Wallet } from 'lucide-vue-next';
+import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, User, Star, CreditCard, Copy, Check, MessageCircle, Wallet, Download } from 'lucide-vue-next';
 import { alertConfirm, alertError } from '@/lib/sweetalert';
 import { shouldRedirectToSnap, snapRedirectUrl } from '@/lib/midtrans';
 
@@ -14,6 +14,8 @@ interface OrderItem {
     quantity: number;
     price: number;
     subtotal: number;
+    is_digital?: boolean;
+    download_url?: string | null;
 }
 
 interface Order {
@@ -518,6 +520,15 @@ const helpWhatsappUrl = computed(() =>
                                         </h3>
                                         <p class="text-xs sm:text-sm text-gray-500 mt-1">{{ item.quantity }} × {{ formatPrice(item.price) }}</p>
                                         <p class="text-sm sm:text-base font-black text-gray-900 mt-1">{{ formatPrice(item.subtotal) }}</p>
+                                        <!-- Produk digital: unduh setelah dibayar -->
+                                        <a
+                                            v-if="item.download_url"
+                                            :href="item.download_url"
+                                            class="mt-2 inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700"
+                                        >
+                                            <Download class="w-4 h-4" /> Unduh File
+                                        </a>
+                                        <p v-else-if="item.is_digital && !order.is_paid" class="mt-2 text-xs sm:text-sm text-gray-500">File bisa diunduh setelah pembayaran diterima.</p>
                                     </div>
                                 </div>
                             </div>

@@ -119,7 +119,7 @@ const menuItems = [
         section: 'Belanja',
         items: [
             { id: 'liked-products', title: 'Produk Favorit', description: 'Produk yang Anda sukai', icon: Heart, href: '/liked-products' },
-            { id: 'digital-downloads', title: 'Download Digital', description: 'Riwayat download produk digital', icon: Download, href: '/digital-products/download-history' },
+            { id: 'digital-downloads', title: 'Produk Digital Saya', description: 'Unduh produk digital yang sudah dibeli', icon: Download, href: '/digital-products/download-history' },
         ],
     },
     {

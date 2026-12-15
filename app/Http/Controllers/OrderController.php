@@ -671,18 +671,6 @@ class OrderController extends Controller
     }
 
 
-    /** Nomor WhatsApp toko dalam format wa.me (62xxx), atau null. */
-    private function storeWhatsappNumber(): ?string
-    {
-        $number = preg_replace('/\D+/', '', (string) config('store.contact.whatsapp'));
-        if (str_starts_with($number, '0')) {
-            $number = '62' . substr($number, 1);
-        }
-
-        return $number ?: null;
-    }
-
-
     public function show($order)
     {
         // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
@@ -700,8 +688,13 @@ class OrderController extends Controller
             $midtransPaymentType = 'echannel';
         }
 
-        $items = $orderModel->items->map(function ($item) {
+        $isPaid = (bool) $orderModel->paid_at
+            || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
+        $canDownload = $isPaid && $orderModel->status !== 'cancelled';
+
+        $items = $orderModel->items->map(function ($item) use ($canDownload, $orderModel) {
             $product = $item->product;
+            $isDigital = (bool) ($product?->is_digital);
             return [
                 'id' => $item->id,
                 'product_name' => $product->name ?? 'Produk tidak tersedia',
@@ -710,11 +703,13 @@ class OrderController extends Controller
                 'quantity' => (int) $item->quantity,
                 'price' => (int) $item->price,
                 'subtotal' => (int) $item->quantity * (int) $item->price,
+                'is_digital' => $isDigital,
+                // Tombol unduh hanya untuk produk digital yang sudah dibayar
+                'download_url' => $isDigital && $canDownload && $product->hasDigitalFile()
+                    ? route('digital.download', ['product' => $product->id, 'order' => $orderModel->id])
+                    : null,
             ];
         })->values();
-
-        $isPaid = (bool) $orderModel->paid_at
-            || in_array($orderModel->status, ['processing', 'shipped', 'delivered', 'completed'], true);
 
         $orderDetails = [
             'id' => $orderModel->id,

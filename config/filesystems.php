@@ -38,6 +38,16 @@ return [
             'report' => false,
         ],
 
+        // File produk digital (tidak bisa diakses langsung lewat URL;
+        // hanya diunduh lewat DigitalProductController@download)
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'visibility' => 'private',
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

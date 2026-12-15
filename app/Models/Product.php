@@ -183,7 +183,32 @@ class Product extends Model
      */
     public function hasDigitalFile()
     {
-        return $this->is_digital && $this->digital_file_path && file_exists(storage_path('app/' . $this->digital_file_path));
+        return $this->digitalFileFullPath() !== null;
+    }
+
+    /**
+     * Lokasi file digital di server, atau null bila tidak ada. File diunggah
+     * admin ke disk "private" (storage/app/private); lokasi lama
+     * storage/app/... tetap dicek agar file lama tidak hilang.
+     */
+    public function digitalFileFullPath(): ?string
+    {
+        if (!$this->is_digital || !$this->digital_file_path) {
+            return null;
+        }
+
+        $path = ltrim($this->digital_file_path, '/');
+        if (str_contains($path, '..')) {
+            return null;
+        }
+
+        foreach ([Storage::disk('private')->path($path), storage_path('app/' . $path)] as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /**

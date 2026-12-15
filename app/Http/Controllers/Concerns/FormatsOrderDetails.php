@@ -88,4 +88,15 @@ trait FormatsOrderDetails
 
         return $mapping[$type] ?? ucwords(str_replace('_', ' ', $type));
     }
+
+    /** Nomor WhatsApp toko dalam format wa.me (62xxx), atau null. */
+    private function storeWhatsappNumber(): ?string
+    {
+        $number = preg_replace('/\D+/', '', (string) config('store.contact.whatsapp'));
+        if (str_starts_with($number, '0')) {
+            $number = '62' . substr($number, 1);
+        }
+
+        return $number ?: null;
+    }
 }

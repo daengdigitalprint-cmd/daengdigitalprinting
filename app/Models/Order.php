@@ -78,6 +78,17 @@ class Order extends Model
     }
 
     /**
+     * Pesanan yang pembayarannya sudah diterima dan tidak dibatalkan
+     * (dipakai untuk hak unduh produk digital).
+     */
+    public function scopePaid($query)
+    {
+        return $query->where('status', '!=', 'cancelled')
+            ->where(fn ($q) => $q->whereNotNull('paid_at')
+                ->orWhereIn('status', ['processing', 'shipped', 'delivered', 'completed']));
+    }
+
+    /**
      * Batasi ke order yang boleh dilihat oleh request saat ini:
      * - user login: order miliknya, plus order tamu yang sudah diverifikasi
      *   lewat /orders/search di session ini (mis. dipesan sebelum login);

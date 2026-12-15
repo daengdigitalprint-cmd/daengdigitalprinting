@@ -86,7 +86,15 @@ Route::get('/promo', [PromoController::class, 'index'])->name('promo.index');
 
 // Digital Product routes
 Route::get('/digital-products', [DigitalProductController::class, 'index'])->name('digital-products.index');
-Route::get('/digital-products/{product:slug}', [DigitalProductController::class, 'show'])->name('digital-products.show');
+// "download-history" dan "download" bukan slug produk (rute itu didaftarkan di bawah)
+Route::get('/digital-products/{product:slug}', [DigitalProductController::class, 'show'])
+    ->where('product', '(?!download-history$|download$)[^/]+')
+    ->name('digital-products.show');
+// Unduh file: pemilik akun atau tamu yang sudah terverifikasi (lihat Order::scopeAccessibleBy)
+Route::get('/digital-products/download/{product}', [DigitalProductController::class, 'download'])
+    ->whereNumber('product')
+    ->middleware('throttle:30,1')
+    ->name('digital.download');
 
 // Static Pages routes
 Route::get('/about-us', [StaticPageController::class, 'aboutUs'])->name('about-us');
@@ -163,7 +171,6 @@ Route::middleware(['ajax.auth'])->group(function () {
     Route::post('/shipping/calculate', [ShippingController::class, 'calculateShipping'])->name('shipping.calculate');
     
     // Digital Product routes (requires authentication)
-    Route::get('/digital-products/download/{product}', [DigitalProductController::class, 'download'])->name('digital.download');
     Route::get('/digital-products/download-history', [DigitalProductController::class, 'downloadHistory'])->name('digital.download-history');
     
     // Payment confirmation routes
