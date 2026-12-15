@@ -185,6 +185,29 @@ class ApiCoIdShippingService
             return $cached;
         }
 
+        // Dua permintaan ongkir yang sama dan bersamaan (mis. pembeli
+        // mengganti alamat dua kali) cukup memanggil api.co.id sekali: yang
+        // kedua menunggu hasil yang pertama lalu membacanya dari cache.
+        $lock = Cache::lock('lock_' . $cacheKey, 25);
+        try {
+            $lock->block(20);
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+            $lock = null; // terlalu lama: hitung sendiri
+        }
+
+        try {
+            if ($lock && ($cached = Cache::get($cacheKey))) {
+                return $cached;
+            }
+
+            return $this->requestCost($cacheKey, $originVillageCode, $destinationVillageCode, $weight);
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    private function requestCost(string $cacheKey, $originVillageCode, $destinationVillageCode, $weight): array
+    {
         try {
             Log::info('ApiCoIdShippingService: Calculating cost', [
                 'origin' => $originVillageCode,
@@ -194,7 +217,7 @@ class ApiCoIdShippingService
 
             $response = Http::withHeaders([
                 'x-api-co-id' => $this->apiKey,
-            ])->timeout(30)->get($this->baseUrl . '/expedition/shipping-cost', [
+            ])->connectTimeout(5)->timeout(20)->get($this->baseUrl . '/expedition/shipping-cost', [
                 'origin_village_code' => $originVillageCode,
                 'destination_village_code' => $destinationVillageCode,
                 'weight' => $weight,
@@ -237,8 +260,10 @@ class ApiCoIdShippingService
                         'total_couriers' => count($costs),
                     ];
 
-                    // Cache successful results
-                    Cache::put($cacheKey, $result, $this->cacheDuration);
+                    // Hanya hasil yang berisi tarif yang disimpan
+                    if ($costs) {
+                        Cache::put($cacheKey, $result, (int) config('shipping.cost_cache_duration', 43200));
+                    }
 
                     return $result;
                 }
@@ -287,6 +312,7 @@ class ApiCoIdShippingService
                 'message' => 'Terjadi kesalahan: ' . $e->getMessage(),
             ];
         }
+    
     }
 
     /**
@@ -323,7 +349,7 @@ class ApiCoIdShippingService
         try {
             $response = Http::withHeaders([
                 'x-api-co-id' => $this->apiKey,
-            ])->timeout(15)->get($this->baseUrl . '/regional/indonesia/villages', [
+            ])->connectTimeout(5)->timeout(10)->get($this->baseUrl . '/regional/indonesia/villages', [
                 'search' => $search,
             ]);
 
@@ -345,7 +371,9 @@ class ApiCoIdShippingService
                         'total' => count($villages),
                     ];
 
-                    Cache::put($cacheKey, $result, 86400);
+                    if ($villages) {
+                        Cache::put($cacheKey, $result, 86400);
+                    }
                     return $result;
                 }
             }
@@ -401,12 +429,7 @@ class ApiCoIdShippingService
      */
     public function getProvinces()
     {
-        $cacheKey = 'apicoid_provinces';
-        return Cache::remember($cacheKey, 86400, function () {
-            $response = Http::withHeaders(['x-api-co-id' => $this->apiKey])
-                ->get($this->baseUrl . '/regional/indonesia/provinces');
-            return $this->parseRegionalResponse($response);
-        });
+        return $this->rememberRegion('apicoid_provinces', '/regional/indonesia/provinces', []);
     }
 
     /**
@@ -414,13 +437,7 @@ class ApiCoIdShippingService
      */
     public function getCities($provinceId)
     {
-        $cacheKey = 'apicoid_cities_' . $provinceId;
-        return Cache::remember($cacheKey, 86400, function () use ($provinceId) {
-            Log::info('ApiCoId: Fetching regencies for province code: ' . $provinceId);
-            $response = Http::withHeaders(['x-api-co-id' => $this->apiKey])
-                ->get($this->baseUrl . '/regional/indonesia/regencies', ['province_code' => $provinceId]);
-            return $this->parseRegionalResponse($response);
-        });
+        return $this->rememberRegion('apicoid_cities_' . $provinceId, '/regional/indonesia/regencies', ['province_code' => $provinceId]);
     }
 
     /**
@@ -428,13 +445,7 @@ class ApiCoIdShippingService
      */
     public function getDistricts($cityId)
     {
-        $cacheKey = 'apicoid_districts_' . $cityId;
-        return Cache::remember($cacheKey, 86400, function () use ($cityId) {
-            Log::info('ApiCoId: Fetching districts for regency code: ' . $cityId);
-            $response = Http::withHeaders(['x-api-co-id' => $this->apiKey])
-                ->get($this->baseUrl . '/regional/indonesia/districts', ['regency_code' => $cityId]);
-            return $this->parseRegionalResponse($response);
-        });
+        return $this->rememberRegion('apicoid_districts_' . $cityId, '/regional/indonesia/districts', ['regency_code' => $cityId]);
     }
 
     /**
@@ -442,13 +453,38 @@ class ApiCoIdShippingService
      */
     public function getVillages($districtId)
     {
-        $cacheKey = 'apicoid_villages_dist_' . $districtId;
-        return Cache::remember($cacheKey, 86400, function () use ($districtId) {
-            Log::info('ApiCoId: Fetching villages for district code: ' . $districtId);
+        return $this->rememberRegion('apicoid_villages_dist_' . $districtId, '/regional/indonesia/villages', ['district_code' => $districtId]);
+    }
+
+    /**
+     * Data wilayah dari api.co.id, disimpan 24 jam. Hasil kosong atau gagal
+     * tidak disimpan (sebelumnya ikut tersimpan seharian sehingga dropdown
+     * kosong), dan permintaan dibatasi 10 detik (sebelumnya bawaan 30 detik).
+     */
+    private function rememberRegion(string $cacheKey, string $endpoint, array $query): array
+    {
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && $cached) {
+            return $cached;
+        }
+
+        try {
             $response = Http::withHeaders(['x-api-co-id' => $this->apiKey])
-                ->get($this->baseUrl . '/regional/indonesia/villages', ['district_code' => $districtId]);
-            return $this->parseRegionalResponse($response);
-        });
+                ->connectTimeout(5)
+                ->timeout(10)
+                ->get($this->baseUrl . $endpoint, $query);
+            $data = $this->parseRegionalResponse($response);
+        } catch (\Exception $e) {
+            Log::warning('ApiCoId: regional request failed: ' . $e->getMessage(), ['endpoint' => $endpoint]);
+            return [];
+        }
+
+        if (is_array($data) && $data) {
+            Cache::put($cacheKey, $data, 86400);
+            return $data;
+        }
+
+        return [];
     }
 
     /**

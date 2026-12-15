@@ -34,6 +34,9 @@ $defaults = [
     'fallback_shipping_methods' => true,
     'test_mode' => false,
     'cache_duration' => 3600,
+    // Lama tarif ongkir api.co.id disimpan (detik). Tarif jarang berubah dalam
+    // sehari; ongkir yang belum tersimpan butuh 4-6 detik dari api.co.id.
+    'cost_cache_duration' => (int) env('SHIPPING_COST_CACHE_SECONDS', 43200),
     'max_weight' => 30,
     'insurance_enabled' => false,
     'insurance_rate' => 0.5,

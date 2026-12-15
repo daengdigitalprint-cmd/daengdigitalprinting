@@ -344,8 +344,14 @@ const totalWeightGrams = computed(() => checkoutItems.value.reduce((weight: numb
 
 const NO_SHIPPING_MESSAGE = 'Ongkir belum bisa dihitung untuk alamat ini. Silakan coba lagi beberapa saat lagi atau hubungi kami lewat WhatsApp.';
 
-// Tarif kurir toko (dihitung server, diberi quote_id)
+// Tarif kurir toko (dihitung server, diberi quote_id). Hasilnya hanya
+// bergantung pada berat, jadi diingat sebentar (quote_id berlaku 6 jam)
+// alih-alih diambil ulang setiap kali ongkir dihitung.
+const STORE_COURIER_CACHE_MS = 30 * 60 * 1000;
+const storeCourierCache = new Map<number, { at: number; methods: any[] }>();
 const fetchStoreCourierMethods = async (weightKg: number): Promise<any[]> => {
+    const cached = storeCourierCache.get(weightKg);
+    if (cached && Date.now() - cached.at < STORE_COURIER_CACHE_MS) return cached.methods;
     try {
         const csrfInfo = await getCSRFTokenInfo();
         const response = await fetch('/api/store-couriers/shipping-methods', {
@@ -360,7 +366,10 @@ const fetchStoreCourierMethods = async (weightKg: number): Promise<any[]> => {
         });
         if (!response.ok) return [];
         const data = await response.json();
-        return (data.success && Array.isArray(data.methods) ? data.methods : []).map((method: any) => ({ ...method, icon: Store }));
+        if (!data.success) return [];
+        const methods = (Array.isArray(data.methods) ? data.methods : []).map((method: any) => ({ ...method, icon: Store }));
+        storeCourierCache.set(weightKg, { at: Date.now(), methods });
+        return methods;
     } catch (error) {
         console.error('Error loading store couriers:', error);
         return [];
@@ -681,6 +690,11 @@ watch(form, saveFormData, { deep: true });
 // watcher kelurahan mengirim alamat tanpa city_id sehingga pilihan kurir bisa
 // terhapus. Sekarang satu watcher dengan jeda singkat dan alamat lengkap.
 let shippingReloadTimer: ReturnType<typeof setTimeout> | undefined;
+// Saat alamat tersimpan sedang diisikan ke form, ongkir sudah dihitung oleh
+// selectAddress; watcher tidak perlu menghitung ulang setiap wilayah terisi
+// (sebelumnya ongkir dihitung 4 kali per pilihan alamat).
+let savedAddressFills = 0;
+let addressFillSeq = 0;
 
 const objectId = (value: any) => (value && typeof value === 'object' ? value.id : null);
 
@@ -700,7 +714,7 @@ watch(
         selectedDestinationVillage.value?.code ?? null,
     ]),
     (current, previous) => {
-        if (current === previous || isAllDigital.value || !objectId(form.value.city)) return;
+        if (current === previous || savedAddressFills > 0 || isAllDigital.value || !objectId(form.value.city)) return;
         clearTimeout(shippingReloadTimer);
         shippingReloadTimer = setTimeout(() => loadShippingMethods(shippingAddressFromForm()), 300);
     }
@@ -989,109 +1003,96 @@ const selectAddress = async (address: Address) => {
     form.value.phone = address.phone;
     form.value.address = address.address;
     form.value.postalCode = address.postal_code;
-    
-    // Only load shipping methods if not all products are digital
-    if (!isAllDigital.value) {
-        // Alamat yang dibuat lewat modal api.co.id menyimpan kode kelurahan
-        // (10 digit) di subdistrict_id: pakai langsung tanpa mencari ulang.
-        const savedVillageCode = address.subdistrict_id ? String(address.subdistrict_id) : '';
-        if (shippingProvider.value === 'api_co_id' && /^\d{10}$/.test(savedVillageCode)) {
-            selectedDestinationVillage.value = { code: savedVillageCode, name: address.subdistrict_name || '' };
-            villageSearchQuery.value = address.subdistrict_name || '';
-            villageSearchResults.value = [];
-            showVillageDropdown.value = false;
-        } else if (shippingProvider.value === 'api_co_id' && address.subdistrict_name) {
-            // Alamat lama: cari kelurahan berdasarkan nama
-            villageSearchQuery.value = address.subdistrict_name;
-            isSearchingVillages.value = true;
-            try {
-                const results = await searchVillagesApi(address.subdistrict_name);
-                villageSearchResults.value = results;
-                if (results.length > 0) {
-                    showVillageDropdown.value = true;
-                    // If we find an exact match, auto-select it
-                    const exactMatch = results.find(v => 
-                        (v.name || v.village_name || '').toLowerCase() === address.subdistrict_name!.toLowerCase() &&
-                        (v.city_name || v.city || '').toLowerCase().includes((address.city_name || '').toLowerCase())
-                    );
-                    if (exactMatch) {
-                        selectedDestinationVillage.value = exactMatch;
-                        showVillageDropdown.value = false;
-                    }
-                }
-            } catch (err) {
-                console.error('Error auto-searching village:', err);
-            } finally {
-                isSearchingVillages.value = false;
-            }
-        }
-        await loadShippingMethods(address);
-    }
-    
-    // Always populate province, city, district, and subdistrict fields
-    // First, try to populate with string values as fallback
-    form.value.province = address.province_name || '';
-    form.value.city = address.city_name || '';
-    form.value.district = address.district_name || '';
-    form.value.subdistrict = address.subdistrict_name || '';
-    
-    // Then try to map with RajaOngkir data if available
-    if (address.province_id && address.province_name) {
-        try {
-            // Find province object from loaded provinces
-            const provinceObj = provinces.value.find((p: any) => String(p.id) === String(address.province_id));
-            if (provinceObj) {
-                form.value.province = provinceObj;
-                
-                // Load cities for this province
+
+    clearTimeout(shippingReloadTimer);
+    // Pilihan alamat yang lebih baru membatalkan pengisian wilayah yang lama
+    const fillSeq = ++addressFillSeq;
+    savedAddressFills++;
+    try {
+        let shippingTask: Promise<void> = Promise.resolve();
+        // Only load shipping methods if not all products are digital
+        if (!isAllDigital.value) {
+            // Alamat yang dibuat lewat modal api.co.id menyimpan kode kelurahan
+            // (10 digit) di subdistrict_id: pakai langsung tanpa mencari ulang.
+            const savedVillageCode = address.subdistrict_id ? String(address.subdistrict_id) : '';
+            if (shippingProvider.value === 'api_co_id' && /^\d{10}$/.test(savedVillageCode)) {
+                selectedDestinationVillage.value = { code: savedVillageCode, name: address.subdistrict_name || '' };
+                villageSearchQuery.value = address.subdistrict_name || '';
+                villageSearchResults.value = [];
+                showVillageDropdown.value = false;
+            } else if (shippingProvider.value === 'api_co_id' && address.subdistrict_name) {
+                // Alamat lama: cari kelurahan berdasarkan nama
+                villageSearchQuery.value = address.subdistrict_name;
+                isSearchingVillages.value = true;
                 try {
-                    await loadCities(provinceObj.id);
-                    
-                    // Find city object from loaded cities
-                    if (address.city_id && address.city_name) {
-                        const cityObj = cities.value.find((c: any) => String(c.id) === String(address.city_id));
-                        if (cityObj) {
-                            form.value.city = cityObj;
-                            
-                            // Load districts for this city
-                            try {
-                                await loadDistricts(cityObj.id);
-                                
-                                // Find district object from loaded districts
-                                if (address.district_id && address.district_name) {
-                                    const districtObj = districts.value.find((d: any) => String(d.id) === String(address.district_id));
-                                    if (districtObj) {
-                                        form.value.district = districtObj;
-                                        
-                                        // Load subdistricts for this district
-                                        try {
-                                            await loadSubdistricts(districtObj.id);
-                                            
-                                            // Find subdistrict object from loaded subdistricts
-                                            if (address.subdistrict_id && address.subdistrict_name) {
-                                                const subdistrictObj = subdistricts.value.find((s: any) => String(s.id) === String(address.subdistrict_id));
-                                                if (subdistrictObj) {
-                                                    form.value.subdistrict = subdistrictObj;
-                                                }
-                                            }
-                                        } catch (error) {
-                                            console.error('Error loading subdistricts for district:', error);
-                                        }
-                                    }
-                                }
-                            } catch (error) {
-                                console.error('Error loading districts for city:', error);
-                            }
+                    const results = await searchVillagesApi(address.subdistrict_name);
+                    villageSearchResults.value = results;
+                    if (results.length > 0) {
+                        showVillageDropdown.value = true;
+                        // If we find an exact match, auto-select it
+                        const exactMatch = results.find(v => 
+                            (v.name || v.village_name || '').toLowerCase() === address.subdistrict_name!.toLowerCase() &&
+                            (v.city_name || v.city || '').toLowerCase().includes((address.city_name || '').toLowerCase())
+                        );
+                        if (exactMatch) {
+                            selectedDestinationVillage.value = exactMatch;
+                            showVillageDropdown.value = false;
                         }
                     }
-                } catch (error) {
-                    console.error('Error loading cities for province:', error);
+                } catch (err) {
+                    console.error('Error auto-searching village:', err);
+                } finally {
+                    isSearchingVillages.value = false;
                 }
             }
-        } catch (error) {
-            console.error('Error processing RajaOngkir data:', error);
+            // Ongkir langsung dihitung sekali; dropdown wilayah dimuat bersamaan
+            shippingTask = loadShippingMethods(address);
         }
+
+        // Isi wilayah sebagai teks dulu (cadangan), lalu cocokkan dengan daftar
+        form.value.province = address.province_name || '';
+        form.value.city = address.city_name || '';
+        form.value.district = address.district_name || '';
+        form.value.subdistrict = address.subdistrict_name || '';
+
+        await Promise.all([shippingTask, fillRegionFromAddress(address, () => fillSeq === addressFillSeq)]);
+    } finally {
+        // Biarkan watcher wilayah memproses perubahan di atas (dan mengabaikannya)
+        await nextTick();
+        savedAddressFills--;
     }
+};
+
+// Daftar kota, kecamatan dan kelurahan dimuat bersamaan (kodenya sudah ada di
+// alamat tersimpan), bukan berurutan satu per satu.
+const fillRegionFromAddress = async (address: Address, isCurrent: () => boolean = () => true) => {
+    if (!address.province_id || !address.province_name) return;
+    const provinceObj = provinces.value.find((p: any) => String(p.id) === String(address.province_id));
+    if (!provinceObj || !isCurrent()) return;
+    form.value.province = provinceObj;
+
+    const hasCity = !!(address.city_id && address.city_name);
+    const hasDistrict = hasCity && !!(address.district_id && address.district_name);
+    const hasSubdistrict = hasDistrict && !!(address.subdistrict_id && address.subdistrict_name);
+    try {
+        await Promise.all([
+            hasCity ? loadCities(provinceObj.id) : null,
+            hasDistrict ? loadDistricts(address.city_id!) : null,
+            hasSubdistrict ? loadSubdistricts(address.district_id!) : null,
+        ]);
+    } catch (error) {
+        console.error('Error loading regions for saved address:', error);
+    }
+    if (!isCurrent()) return;
+
+    const cityObj = hasCity ? cities.value.find((c: any) => String(c.id) === String(address.city_id)) : null;
+    if (!cityObj) return;
+    form.value.city = cityObj;
+    const districtObj = hasDistrict ? districts.value.find((d: any) => String(d.id) === String(address.district_id)) : null;
+    if (!districtObj) return;
+    form.value.district = districtObj;
+    const subdistrictObj = hasSubdistrict ? subdistricts.value.find((sd: any) => String(sd.id) === String(address.subdistrict_id)) : null;
+    if (subdistrictObj) form.value.subdistrict = subdistrictObj;
 };
 
 // Alamat tersimpan tanpa kelurahan/kecamatan: buka form wilayah
