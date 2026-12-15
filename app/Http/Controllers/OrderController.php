@@ -826,10 +826,38 @@ class OrderController extends Controller
     }
 
 
-    public function tracking()
+    public function tracking(Request $request)
     {
+        // Tamu: pesanan yang dibuat/diverifikasi di perangkat ini (cookie tamu
+        // + session), supaya tidak perlu mengetik nomor pesanan lagi.
+        $recentOrders = [];
+        if (!Auth::check()) {
+            $recentOrders = Order::withCount('items')
+                ->accessibleBy($request)
+                ->latest('id')
+                ->limit(5)
+                ->get()
+                ->map(fn (Order $order) => [
+                    'id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'status' => $order->status,
+                    'is_paid' => (bool) $order->paid_at
+                        || in_array($order->status, ['processing', 'shipped', 'delivered', 'completed'], true),
+                    'total' => (int) $order->total,
+                    'items_count' => (int) $order->items_count,
+                    'created_at_label' => $this->localDateLabel($order->created_at),
+                ])
+                ->values()
+                ->all();
+        }
+
+        // Tautan /orders/tracking?order=TKK-... mengisi nomor pesanan otomatis
+        $prefill = $this->normalizeOrderNumber($request->query('order'));
+
         return Inertia::render('Orders/Tracking', [
             'isGuest' => !Auth::check(),
+            'recentOrders' => $recentOrders,
+            'prefillOrderNumber' => strlen($prefill) <= 40 ? $prefill : '',
         ])->withViewData([
             'meta' => [
                 'title' => 'Lacak Pesanan - ' . config('app.name'),
@@ -849,7 +877,7 @@ class OrderController extends Controller
         // pesanan orang lain tidak bisa ditebak-tebak.
         $notFound = 'Pesanan tidak ditemukan. Periksa kembali nomor pesanan dan data yang Anda masukkan.';
 
-        $orderNumber = trim((string) $request->input('order_number'));
+        $orderNumber = $this->normalizeOrderNumber($request->input('order_number'));
         if ($orderNumber === '') {
             return $fail('Masukkan nomor pesanan.');
         }
@@ -906,6 +934,15 @@ class OrderController extends Controller
             'message' => 'Pesanan ini tersimpan di akun Anda. Silakan masuk untuk melihatnya.',
             'login' => route('login'),
         ], 403);
+    }
+
+    /** "#tkk 2026 abc" → "TKK-2026-ABC" (salinan dari chat sering diawali # atau berspasi). */
+    private function normalizeOrderNumber($value): string
+    {
+        $value = is_string($value) ? $value : '';
+        $value = strtoupper(trim(ltrim(trim($value), '#')));
+
+        return (string) preg_replace('/[\s\-_]+/', '-', $value);
     }
 
     /** Nomor HP dalam bentuk 08xxx agar +62/62/08 dianggap sama. */
