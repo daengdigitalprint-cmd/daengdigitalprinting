@@ -72,15 +72,11 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <p class="text-sm font-medium text-gray-500">Nomor Resi</p>
-                            <p class="text-sm text-gray-900">{{ order.shipping_info.tracking_number }}</p>
+                            <p class="text-sm text-gray-900">{{ order.shipping_info.tracking_number || 'Belum diisi' }}</p>
                         </div>
                         <div>
                             <p class="text-sm font-medium text-gray-500">Metode Pengiriman</p>
-                            <p class="text-sm text-gray-900">{{ order.shipping_info.shipping_method }}</p>
-                        </div>
-                        <div>
-                            <p class="text-sm font-medium text-gray-500">Estimasi Pengiriman</p>
-                            <p class="text-sm text-gray-900">{{ order.shipping_info.estimated_delivery }}</p>
+                            <p class="text-sm text-gray-900">{{ order.shipping_info.shipping_method || '-' }}</p>
                         </div>
                     </div>
                 </div>
@@ -151,6 +147,21 @@
                                 <option value="cancelled">Dibatalkan</option>
                             </select>
                         </div>
+                        <div class="mb-4">
+                            <label for="admin-tracking-number" class="block text-sm font-medium text-gray-700 mb-2">Nomor Resi</label>
+                            <input
+                                id="admin-tracking-number"
+                                v-model="trackingNumber"
+                                type="text"
+                                maxlength="64"
+                                autocomplete="off"
+                                placeholder="Mis. JP1234567890"
+                                :aria-invalid="!!trackingError"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md uppercase focus:outline-none focus:ring-2 focus:ring-green-500"
+                            />
+                            <p v-if="trackingError" class="mt-1 text-sm text-red-600" role="alert">{{ trackingError }}</p>
+                            <p v-else class="mt-1 text-sm text-gray-500">Isi saat status Dikirim. Pembeli melihatnya di detail pesanan.</p>
+                        </div>
                         <button 
                             type="submit"
                             class="w-full bg-green-600 text-white py-2 px-4 rounded-lg hover:bg-green-700 transition-colors"
@@ -179,9 +190,8 @@ interface OrderItem {
 }
 
 interface ShippingInfo {
-    tracking_number: string;
-    shipping_method: string;
-    estimated_delivery: string;
+    tracking_number: string | null;
+    shipping_method: string | null;
     address?: string;
 }
 
@@ -208,6 +218,8 @@ interface Props {
 const props = defineProps<Props>();
 
 const newStatus = ref(props.order.status);
+const trackingNumber = ref(props.order.shipping_info?.tracking_number ?? '');
+const trackingError = ref('');
 
 // Parse shipping address from JSON
 const parsedShippingAddress = computed(() => {
@@ -332,9 +344,14 @@ const updateStatus = () => {
         'Ya, Update'
     ).then((result) => {
         if (result.isConfirmed) {
+            trackingError.value = '';
             router.patch(`/admin/orders/${props.order.id}/status`, {
-                status: newStatus.value
+                status: newStatus.value,
+                tracking_number: trackingNumber.value.trim() || null,
             }, {
+                onError: (errors: Record<string, string>) => {
+                    trackingError.value = errors.tracking_number || '';
+                },
                 onSuccess: () => {
                     alertSuccess('Berhasil!', 'Status pesanan berhasil diperbarui.');
                 }

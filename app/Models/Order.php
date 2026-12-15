@@ -21,6 +21,7 @@ class Order extends Model
         'payment_method',
         'shipping_address',
         'shipping_method',
+        'tracking_number',
         'bank_account',
         'voucher_data',
         'notes',

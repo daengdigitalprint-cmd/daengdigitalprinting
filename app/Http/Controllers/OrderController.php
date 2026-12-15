@@ -812,8 +812,10 @@ class OrderController extends Controller
             'shipping_address' => $orderModel->shipping_address ?? [],
             'items' => $items,
             'bank_account' => $orderModel->payment_method === 'bank_transfer' ? $orderModel->bank_account : null,
-            'snap_token' => $orderModel->snap_token,
+            // snap_token tidak dikirim: tombol bayar selalu meminta token baru
             'midtrans_payment_type' => $midtransPaymentType,
+            'tracking_number' => $orderModel->tracking_number,
+            'is_digital_only' => $items->isNotEmpty() && $items->every(fn ($item) => $item['is_digital']),
             'payment_name' => $this->getPaymentName($orderModel),
             'payment_code' => $orderModel->payment_method === 'midtrans' && !$isPaid ? $this->midtransPaymentCode($orderModel) : null,
             'payment_deadline_label' => $this->localDateLabel($deadline),

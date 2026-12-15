@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { ArrowLeft, Package, Clock, CheckCircle, XCircle, Truck, MapPin, User, Star, CreditCard, Copy, Check, MessageCircle, Wallet, Download, AlertTriangle, Mail, RefreshCw, HelpCircle } from 'lucide-vue-next';
@@ -33,7 +33,8 @@ interface Order {
     paid_at_label?: string | null;
     delivered_at_label?: string | null;
     payment_method: string;
-    snap_token?: string | null;
+    tracking_number?: string | null;
+    is_digital_only?: boolean;
     shipping_address: Record<string, any>;
     items: OrderItem[];
     bank_account?: {
@@ -89,7 +90,7 @@ const canPay = computed(() => needsPayment.value && !isExpired.value);
 const isDelivered = computed(() => ['delivered', 'completed'].includes(props.order.status));
 const totalQuantity = computed(() => props.order.items.reduce((sum, item) => sum + item.quantity, 0));
 const address = computed(() => props.order.shipping_address || {});
-const isDigitalOnly = computed(() => address.value.province === 'Produk Digital');
+const isDigitalOnly = computed(() => !!props.order.is_digital_only || address.value.province === 'Produk Digital');
 const regionLine = computed(() =>
     [[address.value.subdistrict, address.value.district, address.value.city, address.value.province].filter(Boolean).join(', '), address.value.postal_code].filter(Boolean).join(' ')
 );
@@ -234,22 +235,35 @@ const statusInfo = computed(() => {
                 ? { text: 'Menunggu Pembayaran', hint: 'Sudah transfer? Kirim bukti transfer agar admin segera memverifikasi.', icon: Clock, color: 'text-yellow-700 bg-yellow-100' }
                 : { text: 'Menunggu Pembayaran', hint: 'Selesaikan pembayaran agar pesanan diproses.', icon: Clock, color: 'text-yellow-700 bg-yellow-100' };
         case 'processing':
-            return { text: 'Sedang Diproses', hint: 'Pembayaran diterima. Pesanan sedang kami siapkan.', icon: Package, color: 'text-blue-700 bg-blue-100' };
+            return isDigitalOnly.value
+                ? { text: 'Pembayaran Diterima', hint: 'File siap diunduh di bagian Daftar Produk.', icon: Download, color: 'text-green-700 bg-green-100' }
+                : { text: 'Sedang Diproses', hint: 'Pembayaran diterima. Pesanan sedang kami siapkan.', icon: Package, color: 'text-blue-700 bg-blue-100' };
         case 'shipped':
             return { text: 'Sedang Dikirim', hint: 'Pesanan dalam perjalanan ke alamat Anda.', icon: Truck, color: 'text-purple-700 bg-purple-100' };
         case 'delivered':
         case 'completed':
             return { text: 'Pesanan Selesai', hint: 'Pesanan sudah diterima. Terima kasih telah berbelanja!', icon: CheckCircle, color: 'text-green-700 bg-green-100' };
         case 'cancelled':
-            return { text: 'Pesanan Dibatalkan', hint: 'Pesanan ini dibatalkan.', icon: XCircle, color: 'text-red-700 bg-red-100' };
+            return {
+                text: 'Pesanan Dibatalkan',
+                hint: props.order.is_paid
+                    ? 'Pesanan ini dibatalkan setelah dibayar. Hubungi kami dengan menyertakan nomor pesanan untuk pengembalian dana.'
+                    : 'Pesanan ini dibatalkan dan tidak perlu dibayar. Silakan buat pesanan baru bila masih ingin membeli.',
+                icon: XCircle,
+                color: 'text-red-700 bg-red-100',
+            };
         default:
             return { text: props.order.status, hint: '', icon: Clock, color: 'text-gray-700 bg-gray-100' };
     }
 });
 
-// Langkah pesanan: dibuat → dibayar → diproses → dikirim → diterima
-const steps = ['Dibuat', 'Dibayar', 'Diproses', 'Dikirim', 'Diterima'];
+// Langkah pesanan: dibuat → dibayar → diproses → dikirim → diterima.
+// Produk digital: dibuat → dibayar → diunduh (tidak ada pengiriman).
+const steps = computed(() => (isDigitalOnly.value ? ['Dibuat', 'Dibayar', 'Siap Diunduh'] : ['Dibuat', 'Dibayar', 'Diproses', 'Dikirim', 'Diterima']));
 const currentStep = computed(() => {
+    if (isDigitalOnly.value) {
+        return props.order.is_paid ? 2 : 0;
+    }
     switch (props.order.status) {
         case 'processing':
             return 2;
@@ -305,6 +319,9 @@ const helpWhatsappUrl = computed(() =>
 // Cadangan bila nomor WhatsApp toko belum diisi
 const mailUrl = (subject: string, body: string) =>
     props.storeEmail ? `mailto:${props.storeEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : null;
+const page = usePage();
+const pageTitle = computed(() => `Detail Pesanan ${props.order.order_number} - ${(page.props as any).name || 'Daeng Digital Printing'}`);
+
 const proofEmailUrl = computed(() =>
     mailUrl(`Bukti transfer pesanan ${props.order.order_number}`, `Halo, saya mengirim bukti transfer untuk pesanan ${props.order.order_number} sebesar ${formatPrice(props.order.total)}. Foto bukti transfer saya lampirkan.`)
 );
@@ -312,7 +329,7 @@ const proofEmailUrl = computed(() =>
 
 <template>
     <StoreLayout>
-        <Head :title="`Detail Pesanan ${order.order_number} - Daeng Digital Printing`">
+        <Head :title="pageTitle">
             <meta name="robots" content="noindex, nofollow" />
         </Head>
 
@@ -354,25 +371,62 @@ const proofEmailUrl = computed(() =>
                                     </div>
                                 </template>
                                 <p v-else-if="canPay && order.payment_deadline_label" class="text-sm text-amber-800 mt-1">Bayar sebelum <strong>{{ order.payment_deadline_label }}</strong>.</p>
-                                <p class="text-xs text-gray-400 mt-2">Dipesan {{ order.created_at_label }}</p>
-                                <p v-if="order.paid_at_label" class="text-xs text-gray-400">Dibayar {{ order.paid_at_label }}</p>
-                                <p v-if="order.delivered_at_label" class="text-xs text-gray-400">Diterima {{ order.delivered_at_label }}</p>
+                                <div v-if="isCancelled" class="flex flex-wrap gap-2 mt-3">
+                                    <Link href="/products" class="inline-flex items-center h-10 px-4 rounded-xl bg-red-700 text-white text-sm font-semibold hover:bg-red-800">Belanja Lagi</Link>
+                                    <Link v-if="order.is_paid" href="/help" class="inline-flex items-center h-10 px-4 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50">Hubungi Kami</Link>
+                                </div>
+                                <p class="text-sm text-gray-500 mt-2">Dipesan {{ order.created_at_label }}</p>
+                                <p v-if="order.paid_at_label" class="text-sm text-gray-500">Dibayar {{ order.paid_at_label }}</p>
+                                <p v-if="order.delivered_at_label" class="text-sm text-gray-500">Diterima {{ order.delivered_at_label }}</p>
                             </div>
                         </div>
 
                         <!-- Langkah pesanan -->
-                        <ol v-if="!isCancelled" class="px-4 sm:px-6 pb-5 grid grid-cols-5 gap-1">
-                            <li v-for="(step, index) in steps" :key="step" class="flex flex-col items-center text-center">
+                        <ol
+                            v-if="!isCancelled"
+                            aria-label="Tahapan pesanan"
+                            class="px-4 sm:px-6 pb-5 grid gap-1"
+                            :class="steps.length === 3 ? 'grid-cols-3' : 'grid-cols-5'"
+                        >
+                            <li
+                                v-for="(step, index) in steps"
+                                :key="step"
+                                class="flex flex-col items-center text-center"
+                                :aria-current="index === currentStep ? 'step' : undefined"
+                            >
                                 <div
                                     class="w-full h-1.5 rounded-full mb-2"
                                     :class="index <= currentStep ? 'bg-red-600' : 'bg-gray-200'"
+                                    aria-hidden="true"
                                 ></div>
                                 <span
-                                    class="text-xs font-semibold"
-                                    :class="index === currentStep ? 'text-red-700' : index < currentStep ? 'text-gray-700' : 'text-gray-400'"
-                                >{{ step }}</span>
+                                    class="text-xs sm:text-sm font-semibold"
+                                    :class="index === currentStep ? 'text-red-700' : index < currentStep ? 'text-gray-800' : 'text-gray-500'"
+                                >{{ step }}<span class="sr-only">{{ index < currentStep ? ' (selesai)' : index === currentStep ? ' (tahap saat ini)' : ' (belum)' }}</span></span>
                             </li>
                         </ol>
+
+                        <!-- Nomor resi -->
+                        <div v-if="!isDigitalOnly && ['shipped', 'delivered', 'completed'].includes(order.status)" class="px-4 sm:px-6 pb-5">
+                            <div class="rounded-xl border border-gray-100 bg-gray-50 p-4">
+                                <p class="text-sm text-gray-500">Nomor resi<span v-if="order.shipping_method_name"> ({{ order.shipping_method_name }})</span></p>
+                                <div v-if="order.tracking_number" class="flex items-center justify-between gap-3">
+                                    <p class="text-lg font-mono font-bold text-gray-900 break-all">{{ order.tracking_number }}</p>
+                                    <button
+                                        type="button"
+                                        aria-label="Salin nomor resi"
+                                        @click="copyText('resi', order.tracking_number)"
+                                        class="inline-flex flex-shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                                    >
+                                        <Check v-if="copied === 'resi'" class="w-4 h-4 text-green-600" />
+                                        <Copy v-else class="w-4 h-4" />
+                                        {{ copied === 'resi' ? 'Tersalin' : 'Salin' }}
+                                    </button>
+                                </div>
+                                <p v-else class="text-sm text-gray-700">Belum tersedia. Kami akan mengisinya segera; hubungi kami bila Anda membutuhkannya.</p>
+                                <p v-if="order.tracking_number" class="text-sm text-gray-500 mt-1">Lacak di situs atau aplikasi kurir dengan nomor ini.</p>
+                            </div>
+                        </div>
 
                         <!-- Dikirim: konfirmasi diterima -->
                         <div v-if="order.status === 'shipped'" class="p-4 sm:p-6 bg-purple-50/50 border-t border-purple-100">
@@ -411,7 +465,7 @@ const proofEmailUrl = computed(() =>
                                     </div>
                                 </div>
                                 <p v-if="order.rating.comment" class="text-gray-700 italic text-sm mb-3">"{{ order.rating.comment }}"</p>
-                                <p class="text-xs text-gray-400">Diberikan {{ order.rating.created_at_label }}</p>
+                                <p class="text-sm text-gray-500">Diberikan {{ order.rating.created_at_label }}</p>
                             </div>
                         </div>
                     </div>
@@ -420,7 +474,7 @@ const proofEmailUrl = computed(() =>
                     <div class="lg:col-span-4 lg:row-span-2 space-y-6 lg:sticky lg:top-24">
                         <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden" :class="canPay ? 'border-2 border-red-200' : ''">
                             <div class="px-4 sm:px-6 py-4 border-b border-gray-50 bg-gray-50/30">
-                                <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center">
+                                <h2 class="text-base font-bold text-gray-900 flex items-center">
                                     <Wallet class="w-4 h-4 mr-2 text-red-600" />
                                     Pembayaran
                                 </h2>
@@ -590,7 +644,7 @@ const proofEmailUrl = computed(() =>
                     <div class="lg:col-span-8 lg:col-start-1 space-y-6">
                         <div class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
                             <div class="px-4 sm:px-6 py-4 border-b border-gray-50 bg-gray-50/30 flex items-center justify-between">
-                                <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest">Daftar Produk</h2>
+                                <h2 class="text-base font-bold text-gray-900">Daftar Produk</h2>
                                 <span class="text-xs font-bold text-gray-500">{{ totalQuantity }} barang</span>
                             </div>
                             <div class="divide-y divide-gray-50">
@@ -626,14 +680,14 @@ const proofEmailUrl = computed(() =>
 
                         <div v-if="!isDigitalOnly" class="bg-white rounded-2xl border border-gray-100 overflow-hidden">
                             <div class="px-4 sm:px-6 py-4 border-b border-gray-50 bg-gray-50/30">
-                                <h2 class="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center">
+                                <h2 class="text-base font-bold text-gray-900 flex items-center">
                                     <MapPin class="w-4 h-4 mr-2 text-green-600" />
                                     Informasi Pengiriman
                                 </h2>
                             </div>
                             <div class="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-5">
                                 <div>
-                                    <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Penerima</p>
+                                    <p class="text-sm font-medium text-gray-500 mb-2">Penerima</p>
                                     <div class="flex items-center gap-3">
                                         <div class="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center text-gray-400 flex-shrink-0">
                                             <User class="w-5 h-5" />
@@ -645,7 +699,7 @@ const proofEmailUrl = computed(() =>
                                     </div>
                                 </div>
                                 <div>
-                                    <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Alamat</p>
+                                    <p class="text-sm font-medium text-gray-500 mb-2">Alamat</p>
                                     <p class="text-sm text-gray-700 leading-relaxed">
                                         {{ address.address }}<br />
                                         {{ regionLine }}
@@ -659,7 +713,7 @@ const proofEmailUrl = computed(() =>
                                     </div>
                                 </div>
                                 <div v-if="order.notes" class="sm:col-span-2">
-                                    <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Catatan</p>
+                                    <p class="text-sm font-medium text-gray-500 mb-1">Catatan</p>
                                     <p class="text-sm text-gray-700">{{ order.notes }}</p>
                                 </div>
                             </div>

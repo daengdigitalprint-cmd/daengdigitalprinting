@@ -113,10 +113,10 @@ class OrderController extends Controller
                         : asset('images/placeholder-product.svg'),
                 ];
             }),
+            // Data asli saja (sebelumnya resi & estimasi dikarang dari ID/tanggal)
             'shipping_info' => [
-                'tracking_number' => 'JNE' . str_pad($order->id, 9, '0', STR_PAD_LEFT),
-                'shipping_method' => $order->shipping_method['name'] ?? 'JNE Regular',
-                'estimated_delivery' => $order->created_at->addDays(3)->format('Y-m-d'),
+                'tracking_number' => $order->tracking_number,
+                'shipping_method' => data_get($order->shipping_method, 'name'),
             ],
         ];
 
@@ -129,10 +129,18 @@ class OrderController extends Controller
     {
         $validated = $request->validate([
             'status' => 'required|in:pending,processing,shipped,delivered,completed,cancelled',
+            'tracking_number' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9\-\s]+$/'],
+        ], [
+            'tracking_number.max' => 'Nomor resi maksimal 64 karakter.',
+            'tracking_number.regex' => 'Nomor resi hanya boleh berisi huruf, angka, spasi dan tanda minus.',
         ]);
 
         $order = Order::where('order_number', $id)->firstOrFail();
-        $order->update(['status' => $validated['status']]);
+        $tracking = trim((string) ($validated['tracking_number'] ?? ''));
+        $order->update([
+            'status' => $validated['status'],
+            'tracking_number' => $tracking !== '' ? strtoupper($tracking) : null,
+        ]);
 
         return redirect()->route('admin.orders.show', $id)
             ->with('success', 'Status pesanan berhasil diperbarui');
