@@ -5,7 +5,7 @@ import CheckoutLayout from '@/layouts/CheckoutLayout.vue';
 import AddressSelector from '@/components/AddressSelector.vue';
 import { useShipping } from '@/composables/useShipping';
 import { useCart } from '@/composables/useCart';
-import { ArrowLeft, MapPin, User, CreditCard, Truck, Shield, CheckCircle, ShoppingBag, Banknote, Store, Ticket, Search, X, Percent, Clock } from 'lucide-vue-next';
+import { ArrowLeft, MapPin, CreditCard, Truck, ShoppingBag, Banknote, Ticket, Search, X, Percent, Clock, ChevronRight, Plus, Lock, Store, Shield } from 'lucide-vue-next';
 import { getCSRFTokenInfo } from '@/lib/domUtils';
 import { alertError } from '@/lib/sweetalert';
 import { shouldRedirectToSnap, snapRedirectUrl } from '@/lib/midtrans';
@@ -1137,14 +1137,19 @@ const submitOrder = async () => {
 
         const chosenShipping = shippingMethods.value.find((method: any) => method.id === form.value.shippingMethod);
         if (!chosenShipping?.quote_id) {
-            alertError('Metode Pengiriman', 'Mohon pilih metode pengiriman');
+            if (shippingMethods.value.length > 0) {
+                document.getElementById('checkout-shipping')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                showShippingSheet.value = true;
+            } else {
+                alertError('Metode Pengiriman', 'Lengkapi alamat agar pilihan kurir muncul.');
+            }
             return;
         }
     }
 
     // Validate bank account selection for bank transfer
     if (form.value.paymentMethod === 'bank_transfer' && !selectedBankAccount.value) {
-        alertError('Pilih Rekening', 'Pilih rekening bank terlebih dahulu');
+        showPaymentSheet.value = true;
         return;
     }
 
@@ -1475,6 +1480,67 @@ const goBack = () => {
     router.visit('/cart');
 };
 
+// ===== Tampilan ringkas (ala Tokopedia) =====
+// Kurir, pembayaran dan alamat dipilih lewat lembar bawah; halaman cukup
+// menampilkan pilihan yang aktif dalam satu baris.
+const showShippingSheet = ref(false);
+const showPaymentSheet = ref(false);
+const showAllItems = ref(false);
+const ITEM_PREVIEW = 2;
+const visibleItems = computed(() => (showAllItems.value ? checkoutItems.value : checkoutItems.value.slice(0, ITEM_PREVIEW)));
+const selectedShipping = computed<any>(() => shippingMethods.value.find((method: any) => method.id === form.value.shippingMethod) || null);
+const chooseShipping = (id: string) => {
+    form.value.shippingMethod = id;
+    showShippingSheet.value = false;
+};
+
+const paymentLabel = (payment: { name: string; type: string }) => (payment.type === 'qris' ? 'QRIS' : `${payment.name} Virtual Account`);
+const selectedPayment = computed(() => {
+    if (form.value.paymentMethod === 'bank_transfer' && selectedBankAccount.value) {
+        return { name: `Transfer ${selectedBankAccount.value.bank_name}`, note: 'Dicek manual, kirim bukti lewat WhatsApp', logo: getBankLogo(selectedBankAccount.value.bank_name) };
+    }
+    const payment = midtransPayments.find((p) => p.type === form.value.midtransType);
+    if (form.value.paymentMethod === 'midtrans' && payment) {
+        return { name: paymentLabel(payment), note: 'Dicek otomatis', logo: payment.logo };
+    }
+    return null;
+});
+const pickMidtrans = (type: string) => {
+    selectMidtransType(type);
+    showPaymentSheet.value = false;
+};
+const pickBank = (account: BankAccount) => {
+    selectManualAccount(account);
+    showPaymentSheet.value = false;
+};
+
+// Catatan disembunyikan sampai dibutuhkan (kecuali sudah ada isinya)
+const showNotes = ref(false);
+watch(() => form.value.notes, (notes) => {
+    if (notes) showNotes.value = true;
+}, { immediate: true });
+const openNotes = async () => {
+    showNotes.value = true;
+    await nextTick();
+    document.getElementById('checkout-notes')?.focus();
+};
+
+// Lembar bawah: kunci gulir halaman dan tutup dengan Esc
+watch([showShippingSheet, showPaymentSheet, showAddressSelector], (open) => {
+    document.body.style.overflow = open.some(Boolean) ? 'hidden' : '';
+});
+const onSheetKeydown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    showShippingSheet.value = false;
+    showPaymentSheet.value = false;
+    showAddressSelector.value = false;
+};
+onMounted(() => document.addEventListener('keydown', onSheetKeydown));
+onUnmounted(() => {
+    document.removeEventListener('keydown', onSheetKeydown);
+    document.body.style.overflow = '';
+});
+
 const goToVouchers = () => {
     voucherModalOpener = document.activeElement as HTMLElement | null;
     voucherModalError.value = '';
@@ -1541,9 +1607,9 @@ const goToVouchers = () => {
                     </div>
                 </div>
 
-                <div v-else class="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start space-y-6 lg:space-y-0">
-                    <!-- Left Column: Checkout Details -->
-                    <div class="lg:col-span-8 space-y-6">
+                <div v-else class="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start space-y-3 lg:space-y-0">
+                    <!-- Kolom kiri: alamat, pesanan + kurir, voucher, pembayaran (ringkas, ala Tokopedia) -->
+                    <div class="lg:col-span-8 space-y-3 lg:space-y-4">
                     <!-- Perubahan item sejak dimasukkan ke keranjang -->
                     <div v-if="itemNotices.length" role="status" class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                         <Clock class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
@@ -1554,117 +1620,59 @@ const goToVouchers = () => {
                             </ul>
                         </div>
                     </div>
-                    <!-- Order Items -->
-                    <div class="bg-white rounded-3xl border border-gray-100">
-                        <div class="px-4 py-4 border-b border-gray-200">
-                            <h2 class="text-lg font-semibold text-gray-900">
-                                Item Pesanan ({{ checkoutItems.length }})
-                            </h2>
-                        </div>
 
-                        <div class="divide-y divide-gray-200">
-                            <div
-                                v-for="item in checkoutItems"
-                                :key="item.id"
-                                class="p-4"
+                    <!-- Alamat pengiriman -->
+                    <section v-if="!isAllDigital" aria-labelledby="co-address-title" class="bg-white rounded-2xl border border-gray-100">
+                        <div class="flex items-center justify-between px-4 pt-3">
+                            <h2 id="co-address-title" class="text-xs font-bold uppercase tracking-wide text-gray-500">Alamat Pengiriman</h2>
+                            <button
+                                v-if="showManualAddressForm && selectedAddress"
+                                type="button"
+                                class="h-9 px-2 -mr-2 text-sm font-semibold text-gray-600 hover:text-red-600"
+                                @click="showManualAddressForm = false"
                             >
-                                <div class="flex items-center space-x-4">
-                                    <!-- Product Image -->
-                                    <img
-                                        :src="item.product.image_url || item.product.image"
-                                        :alt="item.product.name"
-                                        class="w-16 h-16 object-cover rounded-lg"
-                                        @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
-                                    />
-
-                                    <!-- Product Info -->
-                                    <div class="flex-1 min-w-0">
-                                        <h3 class="text-sm font-medium text-gray-900">
-                                            {{ item.product.name }}
-                                        </h3>
-                                        <p class="text-sm text-red-600 font-semibold">
-                                            {{ formatPrice(item.product.price) }}
-                                        </p>
-                                        <p class="text-xs text-gray-500">
-                                            Qty: {{ item.quantity }}
-                                        </p>
-                                    <!-- Digital Product Info -->
-                                        <div v-if="item.product.is_digital" class="mt-1">
-                                            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                                Digital
-                                            </span>
-                                            <p v-if="item.product.digital_file_name" class="text-xs text-gray-500 mt-1">
-                                                File: {{ item.product.digital_file_name }}
-                                            </p>
-                                            <p v-if="item.product.digital_file_size" class="text-xs text-gray-500">
-                                                Ukuran: {{ item.product.digital_file_size }}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <!-- Subtotal -->
-                                    <div class="text-right">
-                                        <p class="text-sm font-semibold text-red-600">
-                                            {{ formatPrice(item.product.price * item.quantity) }}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Shipping Address -->
-                    <div v-if="!isAllDigital" class="bg-white rounded-3xl border border-gray-100">
-                        <div class="px-4 py-4 border-b border-gray-200">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center space-x-2">
-                                    <MapPin class="w-5 h-5 text-red-600" />
-                                    <h2 class="text-lg font-semibold text-gray-900">Alamat Pengiriman</h2>
-                                </div>
-                                <button
-                                    v-if="props.addresses && props.addresses.length > 0"
-                                    @click="openAddressSelector"
-                                    type="button"
-                                    class="text-red-600 hover:text-red-700 text-sm font-medium border border-red-200 bg-red-50 px-3 py-1.5 rounded-lg transition-colors"
-                                >
-                                    Pilih Alamat
-                                </button>
-                            </div>
+                                Batal
+                            </button>
+                            <button
+                                v-else-if="!selectedAddress && props.addresses && props.addresses.length > 0"
+                                type="button"
+                                class="h-9 px-2 -mr-2 text-sm font-semibold text-red-600"
+                                @click="openAddressSelector"
+                            >
+                                Pilih alamat tersimpan
+                            </button>
                         </div>
 
-                        <div class="p-4 space-y-4">
-                            <!-- Card View for Selected Address -->
-                            <div v-if="selectedAddress && !showManualAddressForm" class="bg-gray-50/50 border border-gray-100 rounded-3xl p-5 flex flex-col md:flex-row md:justify-between items-start gap-3 relative overflow-hidden group hover:border-red-100 transition-colors">
-                                <div>
-                                    <div class="flex items-center gap-2 mb-1.5">
-                                        <p class="font-black text-gray-900 uppercase tracking-tight">{{ selectedAddress.name }}</p>
-                                        <span v-if="selectedAddress.is_primary" class="bg-red-100 text-red-800 text-xs font-black px-2 py-0.5 rounded uppercase tracking-wider">Utama</span>
-                                    </div>
-                                    <p class="text-sm font-bold text-gray-500 mb-1.5">{{ selectedAddress.phone }}</p>
-                                    <p class="text-sm text-gray-800 leading-relaxed font-medium">{{ selectedAddress.address }}</p>
-                                    <p class="text-xs font-bold text-gray-400 mt-1 uppercase tracking-widest">
-                                        {{ selectedAddress.province_name ? selectedAddress.province_name + ' • ' : '' }}{{ selectedAddress.city_name }} • {{ selectedAddress.postal_code }}
-                                    </p>
-                                </div>
-                                <div class="w-full md:w-auto text-right">
-                                    <button type="button" @click="showManualAddressForm = true" class="text-red-600 text-sm font-medium hover:underline py-1">Mode Edit Form</button>
-                                </div>
-                            </div>
-                            
-                            <!-- Batal Edit Manual -->
-                            <div v-if="showManualAddressForm && selectedAddress" class="flex justify-end">
-                                <button type="button" @click="showManualAddressForm = false" class="text-sm text-gray-600 hover:text-red-600 mb-2">
-                                    Batal Edit - Kembali ke Alamat Terpilih
-                                </button>
-                            </div>
+                        <!-- Alamat terpilih: satu kartu, ketuk untuk ganti -->
+                        <button
+                            v-if="selectedAddress && !showManualAddressForm"
+                            type="button"
+                            aria-haspopup="dialog"
+                            class="w-full flex items-start gap-3 px-4 pt-2 pb-3 text-left rounded-b-2xl hover:bg-gray-50"
+                            @click="openAddressSelector"
+                        >
+                            <MapPin class="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                            <span class="flex-1 min-w-0">
+                                <span class="flex items-center gap-2">
+                                    <span class="text-sm font-bold text-gray-900 truncate">{{ selectedAddress.name }}</span>
+                                    <span v-if="selectedAddress.is_primary" class="flex-shrink-0 text-[11px] font-semibold bg-red-50 text-red-700 px-1.5 py-0.5 rounded">Utama</span>
+                                </span>
+                                <span class="block text-sm text-gray-600">{{ selectedAddress.phone }}</span>
+                                <span class="block text-sm text-gray-800 line-clamp-2">{{ selectedAddress.address }}</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">
+                                    {{ selectedAddress.city_name }}{{ selectedAddress.province_name ? ', ' + selectedAddress.province_name : '' }} {{ selectedAddress.postal_code }}
+                                </span>
+                            </span>
+                            <span class="flex items-center text-sm font-semibold text-red-600 flex-shrink-0">
+                                Ganti <ChevronRight class="w-4 h-4" aria-hidden="true" />
+                            </span>
+                        </button>
 
-                            <!-- Manual Form View -->
-                            <div v-show="showManualAddressForm || !selectedAddress" class="space-y-4">
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Isian alamat (tamu / alamat baru) -->
+                        <div v-show="showManualAddressForm || !selectedAddress" class="px-4 pt-2 pb-4">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 <div>
-                                    <label for="checkout-name" class="block text-sm font-medium text-gray-700 mb-1">
-                                        Nama Lengkap *
-                                    </label>
+                                    <label for="checkout-name" class="block text-sm font-medium text-gray-700 mb-1">Nama penerima *</label>
                                     <input
                                         id="checkout-name"
                                         v-model="form.name"
@@ -1673,16 +1681,13 @@ const goToVouchers = () => {
                                         autocomplete="name"
                                         type="text"
                                         :class="fieldErrors.name ? 'border-red-500' : 'border-gray-300'"
-                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                        placeholder="Masukkan nama lengkap"
+                                        class="w-full h-11 px-3 border rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        placeholder="Nama lengkap"
                                     />
                                     <p v-if="fieldErrors.name" id="checkout-name-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.name }}</p>
                                 </div>
-
                                 <div>
-                                    <label for="checkout-phone" class="block text-sm font-medium text-gray-700 mb-1">
-                                        Nomor Telepon *
-                                    </label>
+                                    <label for="checkout-phone" class="block text-sm font-medium text-gray-700 mb-1">Nomor HP *</label>
                                     <input
                                         id="checkout-phone"
                                         v-model="form.phone"
@@ -1691,252 +1696,189 @@ const goToVouchers = () => {
                                         autocomplete="tel" inputmode="tel"
                                         type="tel"
                                         :class="fieldErrors.phone ? 'border-red-500' : 'border-gray-300'"
-                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        class="w-full h-11 px-3 border rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="08xxxxxxxxxx"
                                     />
                                     <p v-if="fieldErrors.phone" id="checkout-phone-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.phone }}</p>
                                 </div>
-
-                                <div>
-                                    <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">
-                                        Email {{ isGuest ? '*' : '' }}
-                                    </label>
+                                <div class="md:col-span-2">
+                                    <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email {{ isGuest ? '*' : '(opsional)' }}</label>
                                     <input
                                         id="checkout-email"
                                         v-model="form.email"
                                         :aria-invalid="!!fieldErrors.email"
-                                        :aria-describedby="fieldErrors.email ? 'checkout-email-error' : undefined"
-                                        autocomplete="email"
+                                        :aria-describedby="fieldErrors.email ? 'checkout-email-error' : (isGuest ? 'checkout-email-hint' : undefined)"
+                                        autocomplete="email" inputmode="email"
                                         type="email"
                                         :class="fieldErrors.email ? 'border-red-500' : 'border-gray-300'"
-                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                        placeholder="email@example.com"
+                                        class="w-full h-11 px-3 border rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        placeholder="email@contoh.com"
                                     />
                                     <p v-if="fieldErrors.email" id="checkout-email-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.email }}</p>
-                                    <p v-if="isGuest" class="text-xs text-gray-500 mt-1">Diperlukan untuk pelacakan pesanan</p>
+                                    <p v-else-if="isGuest" id="checkout-email-hint" class="text-xs text-gray-500 mt-1">Untuk mengirim bukti pesanan dan melacak pengiriman.</p>
                                 </div>
 
                                 <div>
-                                    <label for="checkout-postal-code" class="block text-sm font-medium text-gray-700 mb-1">
-                                        Kode Pos
-                                    </label>
+                                    <label for="checkout-province" class="block text-sm font-medium text-gray-700 mb-1">Provinsi *</label>
+                                    <select
+                                        id="checkout-province"
+                                        v-model="form.province"
+                                        :aria-invalid="!!fieldErrors.province"
+                                        :aria-describedby="fieldErrors.province ? 'checkout-province-error' : undefined"
+                                        @change="onProvinceChange"
+                                        :class="fieldErrors.province ? 'border-red-500' : 'border-gray-300'"
+                                        class="w-full h-11 px-3 border rounded-xl text-base bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        required
+                                    >
+                                        <option value="">Pilih provinsi</option>
+                                        <option v-for="province in provinces" :key="province.id" :value="province">{{ province.name }}</option>
+                                    </select>
+                                    <p v-if="fieldErrors.province" id="checkout-province-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.province }}</p>
+                                </div>
+                                <div>
+                                    <label for="checkout-city" class="block text-sm font-medium text-gray-700 mb-1">Kota/Kabupaten *</label>
+                                    <select
+                                        id="checkout-city"
+                                        v-model="form.city"
+                                        :aria-invalid="!!fieldErrors.city"
+                                        :aria-describedby="fieldErrors.city ? 'checkout-city-error' : undefined"
+                                        @change="onCityChange"
+                                        :class="fieldErrors.city ? 'border-red-500' : 'border-gray-300'"
+                                        class="w-full h-11 px-3 border rounded-xl text-base bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400"
+                                        :disabled="!form.province || typeof form.province !== 'object'"
+                                        required
+                                    >
+                                        <option value="">{{ form.province ? 'Pilih kota/kabupaten' : 'Pilih provinsi dulu' }}</option>
+                                        <option v-for="city in cities" :key="city.id" :value="city">{{ city.name }}</option>
+                                    </select>
+                                    <p v-if="fieldErrors.city" id="checkout-city-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.city }}</p>
+                                </div>
+                                <div>
+                                    <label for="checkout-district" class="block text-sm font-medium text-gray-700 mb-1">Kecamatan *</label>
+                                    <select
+                                        id="checkout-district"
+                                        v-model="form.district"
+                                        @change="onDistrictChange"
+                                        class="w-full h-11 px-3 border border-gray-300 rounded-xl text-base bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400"
+                                        :disabled="!form.city || typeof form.city !== 'object'"
+                                        required
+                                    >
+                                        <option value="">{{ form.city ? 'Pilih kecamatan' : 'Pilih kota dulu' }}</option>
+                                        <option v-for="district in districts" :key="district.id" :value="district">{{ district.name }}</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="checkout-subdistrict" class="block text-sm font-medium text-gray-700 mb-1">Kelurahan {{ isVillageRequired ? '*' : '(opsional)' }}</label>
+                                    <select
+                                        id="checkout-subdistrict"
+                                        v-model="form.subdistrict"
+                                        @change="onSubdistrictChange"
+                                        class="w-full h-11 px-3 border border-gray-300 rounded-xl text-base bg-white focus:ring-2 focus:ring-red-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400"
+                                        :disabled="!form.district || typeof form.district !== 'object'"
+                                    >
+                                        <option value="">{{ form.district ? 'Pilih kelurahan' : 'Pilih kecamatan dulu' }}</option>
+                                        <option v-for="subdistrict in subdistricts" :key="subdistrict.id" :value="subdistrict">{{ subdistrict.name }}</option>
+                                    </select>
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="checkout-address" class="block text-sm font-medium text-gray-700 mb-1">Alamat lengkap *</label>
+                                    <textarea
+                                        id="checkout-address"
+                                        v-model="form.address"
+                                        :aria-invalid="!!fieldErrors.address"
+                                        :aria-describedby="fieldErrors.address ? 'checkout-address-error' : undefined"
+                                        autocomplete="street-address"
+                                        rows="2"
+                                        :class="fieldErrors.address ? 'border-red-500' : 'border-gray-300'"
+                                        class="w-full px-3 py-2.5 border rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        placeholder="Nama jalan, nomor rumah, RT/RW, patokan"
+                                    ></textarea>
+                                    <p v-if="fieldErrors.address" id="checkout-address-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.address }}</p>
+                                </div>
+                                <div>
+                                    <label for="checkout-postal-code" class="block text-sm font-medium text-gray-700 mb-1">Kode pos</label>
                                     <input
                                         id="checkout-postal-code"
                                         v-model="form.postalCode"
-                                        autocomplete="postal-code" inputmode="numeric"
+                                        autocomplete="postal-code" inputmode="numeric" maxlength="5"
                                         type="text"
-                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                        placeholder="12345"
+                                        class="w-full h-11 px-3 border border-gray-300 rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        placeholder="90111"
                                     />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label for="checkout-province" class="block text-sm font-medium text-gray-700 mb-1">
-                                    Provinsi *
-                                </label>
-                                <select
-                                    id="checkout-province"
-                                    v-model="form.province"
-                                    :aria-invalid="!!fieldErrors.province"
-                                    :aria-describedby="fieldErrors.province ? 'checkout-province-error' : undefined"
-                                    @change="onProvinceChange"
-                                    :class="fieldErrors.province ? 'border-red-500' : 'border-gray-300'"
-                                    class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                    required
-                                >
-                                    <option value="">Pilih Provinsi</option>
-                                    <option
-                                        v-for="province in provinces"
-                                        :key="province.id"
-                                        :value="province"
-                                    >
-                                        {{ province.name }}
-                                    </option>
-                                </select>
-                                <p v-if="fieldErrors.province" id="checkout-province-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.province }}</p>
-                            </div>
-
-                            <div>
-                                <label for="checkout-city" class="block text-sm font-medium text-gray-700 mb-1">
-                                    Kota/Kabupaten *
-                                </label>
-                                <select
-                                    id="checkout-city"
-                                    v-model="form.city"
-                                    :aria-invalid="!!fieldErrors.city"
-                                    :aria-describedby="fieldErrors.city ? 'checkout-city-error' : undefined"
-                                    @change="onCityChange"
-                                    :class="fieldErrors.city ? 'border-red-500' : 'border-gray-300'"
-                                    class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                    :disabled="!form.province || typeof form.province !== 'object'"
-                                    required
-                                >
-                                    <option value="">Pilih Kota/Kabupaten</option>
-                                    <option
-                                        v-for="city in cities"
-                                        :key="city.id"
-                                        :value="city"
-                                    >
-                                        {{ city.name }}
-                                    </option>
-                                </select>
-                                <p v-if="fieldErrors.city" id="checkout-city-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.city }}</p>
-                            </div>
-
-                            <div>
-                                <label for="checkout-district" class="block text-sm font-medium text-gray-700 mb-1">
-                                    Kecamatan *
-                                </label>
-                                <select
-                                    id="checkout-district"
-                                    v-model="form.district"
-                                    @change="onDistrictChange"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                    :disabled="!form.city || typeof form.city !== 'object'"
-                                    required
-                                >
-                                    <option value="">Pilih Kecamatan</option>
-                                    <option
-                                        v-for="district in districts"
-                                        :key="district.id"
-                                        :value="district"
-                                    >
-                                        {{ district.name }}
-                                    </option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label for="checkout-subdistrict" class="block text-sm font-medium text-gray-700 mb-1">
-                                    Kelurahan {{ isVillageRequired ? '*' : '(Opsional)' }}
-                                </label>
-                                <select
-                                    id="checkout-subdistrict"
-                                    v-model="form.subdistrict"
-                                    @change="onSubdistrictChange"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                    :disabled="!form.district || typeof form.district !== 'object'"
-                                >
-                                    <option value="">{{ isVillageRequired ? 'Pilih Kelurahan' : 'Pilih Kelurahan (Opsional)' }}</option>
-                                    <option
-                                        v-for="subdistrict in subdistricts"
-                                        :key="subdistrict.id"
-                                        :value="subdistrict"
-                                    >
-                                        {{ subdistrict.name }}
-                                    </option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label for="checkout-address" class="block text-sm font-medium text-gray-700 mb-1">
-                                    Alamat Lengkap *
-                                </label>
-                                <textarea
-                                    id="checkout-address"
-                                    v-model="form.address"
-                                        :aria-invalid="!!fieldErrors.address"
-                                        :aria-describedby="fieldErrors.address ? 'checkout-address-error' : undefined"
-                                    autocomplete="street-address"
-                                    rows="3"
-                                    :class="fieldErrors.address ? 'border-red-500' : 'border-gray-300'"
-                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                    placeholder="Jl. Contoh No. 123, RT/RW 001/002"
-                                ></textarea>
-                                    <p v-if="fieldErrors.address" id="checkout-address-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.address }}</p>
-                            </div>
-
-                            <div>
-                                <label for="checkout-notes" class="block text-sm font-medium text-gray-700 mb-1">
-                                    Catatan (Opsional)
-                                </label>
-                                <textarea
-                                    id="checkout-notes"
-                                    v-model="form.notes"
-                                    rows="2"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                    placeholder="Catatan tambahan untuk pengiriman"
-                                ></textarea>
-                            </div>
-                            </div> <!-- End Manual Form Wrapper (v-show div) -->
-                        </div> <!-- End p-4 space-y-4 -->
-                    </div> <!-- End bg-white rounded-lg -->
-
-                    <!-- Contact Information for Digital Products -->
-                    <div v-if="isAllDigital" class="bg-white rounded-3xl border border-gray-100">
-                        <div class="px-4 py-4 border-b border-gray-200">
-                            <div class="flex items-center space-x-2 mb-3">
-                                <User class="w-5 h-5 text-red-600" />
-                                <h2 class="text-lg font-semibold text-gray-900">Data Kontak</h2>
-                            </div>
-                            <p class="text-sm text-gray-600">Data kontak diperlukan untuk konfirmasi pembayaran dan pengiriman produk digital</p>
-                        </div>
-
-                        <div class="p-4 space-y-4">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                                        Nama Lengkap *
-                                    </label>
-                                    <input
-                                        v-model="form.name"
-                                        autocomplete="name"
-                                        type="text"
-                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                        placeholder="Masukkan nama lengkap"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                                        Nomor Telepon *
-                                    </label>
-                                    <input
-                                        v-model="form.phone"
-                                        autocomplete="tel" inputmode="tel"
-                                        type="tel"
-                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                        placeholder="08xxxxxxxxxx"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                                        Email {{ isGuest ? '*' : '' }}
-                                    </label>
-                                    <input
-                                        v-model="form.email"
-                                        autocomplete="email"
-                                        type="email"
-                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                                        placeholder="email@example.com"
-                                    />
-                                    <p v-if="isGuest" class="text-xs text-gray-500 mt-1">Diperlukan untuk pelacakan pesanan</p>
                                 </div>
                             </div>
                         </div>
-                    </div>
+                    </section>
 
-                    <!-- Dynamic Shipping Methods from RajaOngkir -->
-                    <div v-if="!isAllDigital" class="bg-white rounded-3xl border border-gray-100">
-                        <div class="px-4 py-4 border-b border-gray-200">
-                            <div class="flex items-center space-x-2">
-                                <Truck class="w-5 h-5 text-red-600" />
-                                <h2 class="text-lg font-semibold text-gray-900">Metode Pengiriman</h2>
-
-                                <div v-if="isLoadingShipping" class="ml-2">
-                                    <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
-                                </div>
+                    <!-- Data kontak (semua produk digital) -->
+                    <section v-if="isAllDigital" aria-labelledby="co-contact-title" class="bg-white rounded-2xl border border-gray-100 px-4 pt-3 pb-4">
+                        <h2 id="co-contact-title" class="text-xs font-bold uppercase tracking-wide text-gray-500">Data Kontak</h2>
+                        <p class="text-xs text-gray-500 mt-0.5 mb-3">Untuk konfirmasi pembayaran dan pengiriman file.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label for="checkout-name" class="block text-sm font-medium text-gray-700 mb-1">Nama lengkap *</label>
+                                <input id="checkout-name" v-model="form.name" autocomplete="name" type="text"
+                                    :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'checkout-name-error' : undefined"
+                                    :class="fieldErrors.name ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-full h-11 px-3 border rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent" placeholder="Nama lengkap" />
+                                <p v-if="fieldErrors.name" id="checkout-name-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.name }}</p>
+                            </div>
+                            <div>
+                                <label for="checkout-phone" class="block text-sm font-medium text-gray-700 mb-1">Nomor HP *</label>
+                                <input id="checkout-phone" v-model="form.phone" autocomplete="tel" inputmode="tel" type="tel"
+                                    :aria-invalid="!!fieldErrors.phone" :aria-describedby="fieldErrors.phone ? 'checkout-phone-error' : undefined"
+                                    :class="fieldErrors.phone ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-full h-11 px-3 border rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent" placeholder="08xxxxxxxxxx" />
+                                <p v-if="fieldErrors.phone" id="checkout-phone-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.phone }}</p>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email {{ isGuest ? '*' : '(opsional)' }}</label>
+                                <input id="checkout-email" v-model="form.email" autocomplete="email" inputmode="email" type="email"
+                                    :aria-invalid="!!fieldErrors.email" :aria-describedby="fieldErrors.email ? 'checkout-email-error' : undefined"
+                                    :class="fieldErrors.email ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-full h-11 px-3 border rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent" placeholder="email@contoh.com" />
+                                <p v-if="fieldErrors.email" id="checkout-email-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.email }}</p>
                             </div>
                         </div>
+                    </section>
 
+                    <!-- Pesanan + pengiriman + catatan dalam satu kartu -->
+                    <section aria-labelledby="co-items-title" class="bg-white rounded-2xl border border-gray-100">
+                        <h2 id="co-items-title" class="px-4 pt-3 text-xs font-bold uppercase tracking-wide text-gray-500">
+                            Pesanan ({{ totalQuantity }} barang)
+                        </h2>
+                        <ul class="divide-y divide-gray-100">
+                            <li v-for="item in visibleItems" :key="item.id" class="flex items-start gap-3 px-4 py-3">
+                                <img
+                                    :src="item.product.image_url || item.product.image"
+                                    alt=""
+                                    class="w-14 h-14 flex-shrink-0 object-cover rounded-lg border border-gray-100 bg-gray-50"
+                                    @error="($event.target as HTMLImageElement).src = '/images/placeholder-product.svg'"
+                                />
+                                <div class="flex-1 min-w-0">
+                                    <h3 class="text-sm text-gray-900 leading-snug line-clamp-2">{{ item.product.name }}</h3>
+                                    <p class="text-xs text-gray-500 mt-0.5">
+                                        {{ item.quantity }} × {{ formatPrice(item.product.price) }}
+                                        <span v-if="item.product.is_digital" class="ml-1 font-semibold text-red-700">· Digital</span>
+                                    </p>
+                                </div>
+                                <p class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ formatPrice(item.product.price * item.quantity) }}</p>
+                            </li>
+                        </ul>
+                        <button
+                            v-if="checkoutItems.length > ITEM_PREVIEW"
+                            type="button"
+                            :aria-expanded="showAllItems"
+                            class="w-full h-10 border-t border-gray-100 text-sm font-semibold text-red-600 hover:bg-gray-50"
+                            @click="showAllItems = !showAllItems"
+                        >
+                            {{ showAllItems ? 'Tampilkan lebih sedikit' : `Lihat ${checkoutItems.length - ITEM_PREVIEW} produk lainnya` }}
+                        </button>
 
-
-                        <div class="p-4">
-                            <!-- Error Message -->
-                            <div v-if="shippingError" class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-                                <p class="text-sm text-red-600">{{ shippingError }}</p>
+                        <!-- Pengiriman -->
+                        <div v-if="!isAllDigital" class="border-t border-gray-100 px-4 py-3">
+                            <div v-if="shippingError" role="alert" class="mb-2 p-3 bg-red-50 border border-red-200 rounded-xl">
+                                <p class="text-sm text-red-700">{{ shippingError }}</p>
                                 <button
                                     v-if="selectedAddress && !showManualAddressForm && /kelurahan|kecamatan|kota/i.test(shippingError)"
                                     type="button"
@@ -1947,275 +1889,180 @@ const goToVouchers = () => {
                                 </button>
                             </div>
 
-                            <!-- Loading State -->
-                            <div v-if="isLoadingShipping" class="text-center py-8">
-                                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-red-600 mx-auto mb-2"></div>
-                                <p class="text-sm text-gray-600">Memuat opsi pengiriman...</p>
+                            <div v-if="isLoadingShipping" class="flex items-center gap-3 h-14 px-3 rounded-xl border border-gray-200" role="status">
+                                <div class="animate-spin rounded-full h-5 w-5 border-2 border-gray-200 border-t-red-600" aria-hidden="true"></div>
+                                <span class="text-sm text-gray-600">Menghitung ongkos kirim...</span>
                             </div>
-
-                            <!-- Shipping Methods -->
-                            <div v-else-if="shippingMethods.length > 0" class="relative shipping-dropdown">
-                                <button
-                                    @click="form.showShippingDropdown = !form.showShippingDropdown"
-                                    class="w-full flex items-center justify-between p-3 border border-gray-300 rounded-lg bg-white hover:border-red-500 focus:ring-2 focus:ring-red-500 focus:border-transparent transition-colors"
-                                >
-                                    <div class="flex items-center space-x-3">
-                                        <component 
-                                            :is="shippingMethods.find((m: any) => m.id === form.shippingMethod)?.icon || Truck" 
-                                            class="w-5 h-5 text-gray-600" 
-                                        />
-                                        <div class="text-left">
-                                            <p class="font-medium text-gray-900">
-                                                {{ shippingMethods.find((m: any) => m.id === form.shippingMethod)?.name || 'Pilih metode pengiriman' }}
-                                            </p>
-                                            <p class="text-sm text-gray-600">
-                                                {{ shippingMethods.find((m: any) => m.id === form.shippingMethod)?.description || '' }}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center space-x-2">
-                                        <span class="font-semibold text-red-600">
-                                            {{ formatPrice(shippingMethods.find((m: any) => m.id === form.shippingMethod)?.price || 0) }}
-                                        </span>
-                                        <svg
-                                            class="w-4 h-4 text-gray-500 transition-transform"
-                                            :class="{ 'rotate-180': form.showShippingDropdown }"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                                        </svg>
-                                    </div>
-                                </button>
-
-                                <!-- Dropdown Menu -->
-                                <div
-                                    v-if="form.showShippingDropdown"
-                                    class="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto"
-                                >
-                                    <div
-                                        v-for="method in shippingMethods"
-                                        :key="method.id"
-                                        @click="form.shippingMethod = method.id; form.showShippingDropdown = false"
-                                        class="flex items-center justify-between p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
-                                        :class="{ 'bg-red-50': form.shippingMethod === method.id }"
-                                    >
-                                        <div class="flex items-center space-x-3">
-                                            <component :is="method.icon || Truck" class="w-5 h-5 text-gray-600" />
-                                            <div>
-                                                <p class="font-medium text-gray-900">{{ method.name }}</p>
-                                                <p class="text-sm text-gray-600">{{ method.description }}</p>
-                                                <p v-if="method.note" class="text-xs text-gray-500">{{ method.note }}</p>
-                                            </div>
-                                        </div>
-                                        <span class="font-semibold text-red-600">{{ formatPrice(method.price) }}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- No Shipping Methods Available -->
-                            <div v-else-if="!isLoadingShipping && !shippingError && shippingMethods.length === 0" class="text-center py-8">
-                                <Truck class="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                                <p class="text-gray-600">Lengkapi alamat pengiriman untuk melihat pilihan kurir dan ongkos kirim.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Voucher Diskon -->
-                    <div class="bg-white rounded-3xl border border-gray-100">
-                        <div class="px-4 py-4 border-b border-gray-200">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center space-x-2">
-                                    <Ticket class="w-5 h-5 text-red-600" />
-                                    <h2 class="text-lg font-bold text-gray-900">Voucher Diskon</h2>
-                                </div>
-                                <button
-                                    type="button"
-                                    aria-haspopup="dialog"
-                                    @click="goToVouchers"
-                                    class="text-red-700 hover:text-red-800 text-sm font-semibold border border-red-200 bg-red-50 px-3 py-1.5 rounded-xl transition-all active:scale-95"
-                                >
-                                    {{ appliedVoucher ? 'Ganti Voucher' : 'Pilih Voucher' }}
-                                </button>
-                            </div>
+                            <button
+                                v-else-if="shippingMethods.length > 0"
+                                id="checkout-shipping"
+                                type="button"
+                                aria-haspopup="dialog"
+                                :class="[
+                                    'w-full flex items-center gap-3 min-h-14 px-3 py-2 rounded-xl border text-left transition-colors',
+                                    selectedShipping ? 'border-gray-200 hover:border-red-300' : 'border-red-300 bg-red-50/40 hover:border-red-400',
+                                ]"
+                                @click="showShippingSheet = true"
+                            >
+                                <Truck class="w-5 h-5 flex-shrink-0" :class="selectedShipping ? 'text-gray-600' : 'text-red-600'" aria-hidden="true" />
+                                <span class="flex-1 min-w-0">
+                                    <template v-if="selectedShipping">
+                                        <span class="block text-sm font-semibold text-gray-900 truncate">{{ selectedShipping.name }}</span>
+                                        <span v-if="selectedShipping.description" class="block text-xs text-gray-500 truncate">Estimasi {{ selectedShipping.description }}</span>
+                                    </template>
+                                    <template v-else>
+                                        <span class="block text-sm font-semibold text-red-700">Pilih pengiriman</span>
+                                        <span class="block text-xs text-gray-500">{{ shippingMethods.length }} pilihan kurir tersedia</span>
+                                    </template>
+                                </span>
+                                <span v-if="selectedShipping" class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ formatPrice(selectedShipping.price) }}</span>
+                                <ChevronRight class="w-4 h-4 text-gray-400 flex-shrink-0" aria-hidden="true" />
+                            </button>
+                            <p v-else-if="!shippingError" class="flex items-center gap-2 text-sm text-gray-500">
+                                <Truck class="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                                Lengkapi alamat untuk melihat pilihan kurir dan ongkos kirim.
+                            </p>
                         </div>
 
-                        <!-- Pesan voucher gagal (mis. minimal belanja, kuota habis) -->
-                        <p v-if="!appliedVoucher && voucherMessage" role="alert" class="px-4 py-3 text-sm text-red-600">{{ voucherMessage }}</p>
-
-                        <!-- Applied Voucher -->
-                        <div v-if="appliedVoucher" class="p-4">
-                            <div class="bg-gradient-to-r from-red-50 to-orange-50 border border-red-200 rounded-lg p-3">
-                                <div class="flex items-center justify-between">
-                                    <div class="flex items-center gap-3">
-                                        <div class="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
-                                            <svg class="w-5 h-5 text-red-600" fill="currentColor" viewBox="0 0 20 20">
-                                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-                                            </svg>
-                                        </div>
-                                        <div>
-                                            <div class="font-bold text-red-800">{{ appliedVoucher.name }}</div>
-                                            <div class="text-xs font-black text-red-600 uppercase tracking-widest">{{ appliedVoucher.code }}</div>
-                                            <div class="text-xs font-black text-red-700 uppercase tracking-wider">
-                                                Diskon: {{ formatPrice(voucherDiscount) }}
-                                            </div>
-                                            <div v-if="appliedVoucher.type === 'shipping' && !hasShippingSelected" class="text-sm text-gray-600 mt-0.5">
-                                                Potongan ongkir dihitung setelah Anda memilih pengiriman.
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <button
-                                        @click="removeVoucher"
-                                        class="text-red-600 hover:text-red-800 text-xs font-black uppercase tracking-widest px-3 py-1.5 rounded-xl border border-red-100 hover:bg-red-50 transition-colors"
-                                    >
-                                        Hapus
-                                    </button>
-                                </div>
+                        <!-- Catatan untuk penjual -->
+                        <div class="border-t border-gray-100 px-4 py-2">
+                            <button
+                                v-if="!showNotes"
+                                type="button"
+                                class="flex items-center gap-1.5 h-10 text-sm font-semibold text-red-600"
+                                @click="openNotes"
+                            >
+                                <Plus class="w-4 h-4" aria-hidden="true" /> Tambah catatan (ukuran, desain, dll.)
+                            </button>
+                            <div v-else class="py-1">
+                                <label for="checkout-notes" class="block text-sm font-medium text-gray-700 mb-1">Catatan untuk penjual</label>
+                                <textarea
+                                    id="checkout-notes"
+                                    v-model="form.notes"
+                                    rows="2"
+                                    maxlength="500"
+                                    class="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-base focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                    placeholder="Mis. ukuran 3x1 m, file desain dikirim via WhatsApp"
+                                ></textarea>
                             </div>
                         </div>
-                    </div>
+                    </section>
 
-                    <!-- Payment Method Section (Shopee Style) -->
-                    <div class="bg-white rounded-3xl border border-gray-100 overflow-hidden">
-                        <div class="px-4 py-4 border-b border-gray-200 bg-gray-50/50">
-                            <div class="flex items-center space-x-2">
-                                <CreditCard class="w-5 h-5 text-red-600" />
-                                <h2 class="text-lg font-bold text-gray-900">Metode Pembayaran</h2>
-                            </div>
+                    <!-- Voucher: satu baris -->
+                    <section aria-label="Voucher" class="bg-white rounded-2xl border border-gray-100">
+                        <div v-if="appliedVoucher" class="flex items-center gap-3 pl-4 pr-2 py-2">
+                            <Ticket class="w-5 h-5 text-green-600 flex-shrink-0" aria-hidden="true" />
+                            <button type="button" aria-haspopup="dialog" class="flex-1 min-w-0 text-left py-1" @click="goToVouchers">
+                                <span class="block text-sm font-semibold text-green-700">
+                                    <template v-if="voucherDiscount > 0">Hemat {{ formatPrice(voucherDiscount) }}</template>
+                                    <template v-else>Voucher dipakai</template>
+                                </span>
+                                <span class="block text-xs text-gray-500 truncate">{{ appliedVoucher.code }} · {{ appliedVoucher.name }}</span>
+                                <span v-if="appliedVoucher.type === 'shipping' && !hasShippingSelected" class="block text-xs text-gray-500">Potongan ongkir dihitung setelah memilih pengiriman.</span>
+                            </button>
+                            <button
+                                type="button"
+                                aria-label="Hapus voucher"
+                                class="w-10 h-10 flex items-center justify-center rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50"
+                                @click="removeVoucher"
+                            >
+                                <X class="w-5 h-5" aria-hidden="true" />
+                            </button>
                         </div>
+                        <button
+                            v-else
+                            type="button"
+                            aria-haspopup="dialog"
+                            class="w-full flex items-center gap-3 px-4 min-h-14 text-left rounded-2xl hover:bg-gray-50"
+                            @click="goToVouchers"
+                        >
+                            <Ticket class="w-5 h-5 text-red-600 flex-shrink-0" aria-hidden="true" />
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm font-semibold text-gray-900">Pakai voucher</span>
+                                <span v-if="props.activeVouchers.length" class="block text-xs text-gray-500">{{ props.activeVouchers.length }} voucher tersedia</span>
+                            </span>
+                            <ChevronRight class="w-4 h-4 text-gray-400" aria-hidden="true" />
+                        </button>
+                        <p v-if="!appliedVoucher && voucherMessage" role="alert" class="px-4 pb-3 text-sm text-red-600">{{ voucherMessage }}</p>
+                    </section>
 
-                        <div class="p-4 space-y-6">
-                            <!-- Instant Payment Group (Midtrans) -->
-                            <div>
-                                <div class="flex items-center justify-between mb-3 px-1">
-                                    <h3 class="text-sm font-bold text-gray-900 flex items-center">
-                                        <Clock class="w-4 h-4 mr-2 text-blue-600" />
-                                        Verifikasi Otomatis (Instan)
-                                    </h3>
-                                    <span class="px-2 py-0.5 bg-blue-100 text-xs font-bold text-blue-600 rounded">REKOMENDASI</span>
-                                </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Pembayaran otomatis">
-                                    <div 
-                                        v-for="payment in midtransPayments" 
-                                        :key="payment.id"
-                                        role="radio"
-                                        tabindex="0"
-                                        :aria-checked="form.paymentMethod === 'midtrans' && form.midtransType === payment.type"
-                                        @click="selectMidtransType(payment.type)"
-                                        @keydown.enter.prevent="selectMidtransType(payment.type)"
-                                        @keydown.space.prevent="selectMidtransType(payment.type)"
-                                        class="relative border-2 rounded-xl cursor-pointer transition-all duration-300 overflow-hidden group"
-                                        :class="form.paymentMethod === 'midtrans' && form.midtransType === payment.type ? 'border-red-600 bg-red-50/20' : 'border-gray-100 bg-white hover:border-gray-300'"
-                                    >
-                                        <div class="p-3 flex items-center">
-                                            <div class="w-12 h-10 rounded-lg bg-gray-50 flex items-center justify-center mr-3 group-hover:scale-110 transition-transform px-1">
-                                                <img :src="payment.logo" :alt="payment.name" class="max-w-full max-h-full object-contain" />
-                                            </div>
-                                            <div class="flex-1 min-w-0">
-                                                <p class="text-sm font-bold text-gray-900 leading-tight">{{ payment.name }} (Otomatis)</p>
-                                                <p class="text-xs text-gray-500">Konfirmasi dalam hitungan detik</p>
-                                            </div>
-                                            <div v-if="form.paymentMethod === 'midtrans' && form.midtransType === payment.type" class="ml-2">
-                                                <CheckCircle class="w-5 h-5 text-red-600" />
-                                            </div>
-                                            <div v-else class="w-5 h-5 border-2 border-gray-100 rounded-full"></div>
-                                        </div>
-                                    </div>
-                                </div>
+                    <!-- Metode pembayaran: satu baris, pilihan lengkap di lembar bawah -->
+                    <section aria-labelledby="co-payment-title" class="bg-white rounded-2xl border border-gray-100">
+                        <h2 id="co-payment-title" class="px-4 pt-3 text-xs font-bold uppercase tracking-wide text-gray-500">Metode Pembayaran</h2>
+                        <button
+                            id="checkout-payment"
+                            type="button"
+                            aria-haspopup="dialog"
+                            class="w-full flex items-center gap-3 px-4 py-3 text-left rounded-b-2xl hover:bg-gray-50"
+                            @click="showPaymentSheet = true"
+                        >
+                            <span class="w-12 h-9 flex-shrink-0 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center px-1">
+                                <img v-if="selectedPayment?.logo" :src="selectedPayment.logo" alt="" class="max-w-full max-h-full object-contain" />
+                                <CreditCard v-else class="w-5 h-5 text-gray-400" aria-hidden="true" />
+                            </span>
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm font-semibold text-gray-900">{{ selectedPayment?.name || 'Pilih metode pembayaran' }}</span>
+                                <span v-if="selectedPayment" class="block text-xs text-gray-500">{{ selectedPayment.note }}</span>
+                            </span>
+                            <span class="flex items-center text-sm font-semibold text-red-600 flex-shrink-0">
+                                Ganti <ChevronRight class="w-4 h-4" aria-hidden="true" />
+                            </span>
+                        </button>
+                        <!-- Rekening tujuan transfer manual -->
+                        <div v-if="form.paymentMethod === 'bank_transfer' && selectedBankAccount" class="mx-4 mb-3 rounded-xl border border-green-100 bg-green-50 p-3 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold text-gray-900 tracking-wider break-all">{{ selectedBankAccount.account_number }}</p>
+                                <p class="text-xs text-green-800">a.n. {{ selectedBankAccount.account_name }}</p>
                             </div>
-
-                            <!-- Manual Payment Group -->
-                            <div v-if="activeBankAccounts.length > 0">
-                                <div class="flex items-center mb-3 px-1">
-                                    <h3 class="text-sm font-bold text-gray-900 flex items-center">
-                                        <Banknote class="w-4 h-4 mr-2 text-green-600" />
-                                        Transfer Bank (Manual)
-                                    </h3>
-                                </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Transfer bank manual">
-                                    <div 
-                                        v-for="account in activeBankAccounts"
-                                        :key="account.id"
-                                        role="radio"
-                                        tabindex="0"
-                                        :aria-checked="form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id"
-                                        @click="selectManualAccount(account)"
-                                        @keydown.enter.self.prevent="selectManualAccount(account)"
-                                        @keydown.space.self.prevent="selectManualAccount(account)"
-                                        class="relative border-2 rounded-xl cursor-pointer transition-all duration-300 group"
-                                        :class="form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id ? 'border-green-600 bg-green-50/20' : 'border-gray-100 bg-white hover:border-gray-300'"
-                                    >
-                                        <div class="p-3 flex items-center">
-                                            <div class="w-12 h-10 rounded-lg bg-gray-50 flex items-center justify-center mr-3 group-hover:scale-110 transition-transform px-1">
-                                                <img v-if="getBankLogo(account.bank_name)" :src="getBankLogo(account.bank_name)!" :alt="account.bank_name" class="max-w-full max-h-full object-contain" />
-                                                <Banknote v-else class="w-5 h-5" :class="form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id ? 'text-green-600' : 'text-gray-400'" />
-                                            </div>
-                                            <div class="flex-1 min-w-0">
-                                                <p class="text-sm font-bold text-gray-900 leading-tight">Transfer {{ account.bank_name }}</p>
-                                                <p class="text-xs text-gray-500">Kirim bukti transfer lewat WhatsApp</p>
-                                            </div>
-                                            <div v-if="form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id" class="ml-2">
-                                                <CheckCircle class="w-5 h-5 text-green-600" />
-                                            </div>
-                                            <div v-else class="w-5 h-5 border-2 border-gray-100 rounded-full"></div>
-                                        </div>
-                                        
-                                        <!-- Account Info Breakdown (Only when selected) -->
-                                        <div v-if="form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id" class="px-3 pb-3 animate-in fade-in slide-in-from-top-2">
-                                           <div class="bg-white/80 border border-green-100 rounded-lg p-2 flex items-center justify-between">
-                                               <div class="min-w-0">
-                                                   <p class="text-xs font-black text-gray-900 tracking-widest break-all">{{ account.account_number }}</p>
-                                                   <p class="text-xs text-green-700 italic">a.n {{ account.account_name }}</p>
-                                               </div>
-                                               <button type="button" :aria-label="`Salin nomor rekening ${account.bank_name}`" @click.stop="copyAccountNumber(account.account_number)" aria-live="polite" class="ml-2 flex-shrink-0 text-xs font-bold text-green-700 bg-green-50 px-2 py-1 rounded hover:bg-green-100 transition-colors">{{ copiedAccount === account.account_number ? 'Tersalin ✓' : 'Salin' }}</button>
-                                           </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-
+                            <button
+                                type="button"
+                                :aria-label="`Salin nomor rekening ${selectedBankAccount.bank_name}`"
+                                aria-live="polite"
+                                class="flex-shrink-0 h-9 px-3 rounded-lg bg-white border border-green-200 text-sm font-semibold text-green-700 hover:bg-green-100"
+                                @click="copyAccountNumber(selectedBankAccount.account_number)"
+                            >
+                                {{ copiedAccount === selectedBankAccount.account_number ? 'Tersalin ✓' : 'Salin' }}
+                            </button>
                         </div>
-                    </div>
-                    <!-- Payment Method Ends Here -->
+                    </section>
                     </div> <!-- closes lg:col-span-8 -->
 
-                    <!-- Right Column: Summary (Sticky) -->
-                    <div class="lg:col-span-4 space-y-6 lg:sticky lg:top-24 pb-28 lg:pb-0">
-                        <div class="bg-white rounded-3xl border border-gray-100 p-4">
-                            <h2 class="text-lg font-semibold text-gray-900 mb-4">Ringkasan Pesanan</h2>
+                    <!-- Kolom kanan: ringkasan -->
+                    <div class="lg:col-span-4 space-y-3 lg:sticky lg:top-24 pb-24 lg:pb-0">
+                        <section aria-labelledby="co-summary-title" class="bg-white rounded-2xl border border-gray-100 p-4">
+                            <h2 id="co-summary-title" class="text-xs lg:text-sm font-bold uppercase tracking-wide text-gray-500 mb-3">Ringkasan Belanja</h2>
 
-                            <div class="space-y-3 mb-6">
+                            <dl class="space-y-2 text-sm">
                                 <div class="flex justify-between">
-                                    <span class="text-gray-600">Subtotal ({{ totalQuantity }} barang)</span>
-                                    <span class="font-medium">{{ formatPrice(subtotal) }}</span>
+                                    <dt class="text-gray-600">Harga ({{ totalQuantity }} barang)</dt>
+                                    <dd class="font-medium text-gray-900">{{ formatPrice(subtotal) }}</dd>
                                 </div>
                                 <div v-if="!isAllDigital" class="flex justify-between">
-                                    <span class="text-gray-600">Ongkos Kirim</span>
-                                    <span v-if="isLoadingShipping" class="text-sm text-gray-500">Menghitung...</span>
-                                    <span v-else-if="!hasShippingSelected" class="text-sm text-gray-500">Pilih kurir</span>
-                                    <span v-else class="font-medium text-red-600">{{ formatPrice(shippingCost) }}</span>
+                                    <dt class="text-gray-600">Ongkos kirim</dt>
+                                    <dd v-if="isLoadingShipping" class="text-gray-500">Menghitung...</dd>
+                                    <dd v-else-if="!hasShippingSelected" class="text-gray-500">Pilih kurir</dd>
+                                    <dd v-else class="font-medium text-gray-900">{{ formatPrice(shippingCost) }}</dd>
                                 </div>
                                 <div v-if="isAllDigital" class="flex justify-between">
-                                    <span class="text-gray-600">Pengiriman Digital</span>
-                                    <span class="font-medium text-red-600">Gratis</span>
+                                    <dt class="text-gray-600">Pengiriman file</dt>
+                                    <dd class="font-medium text-green-700">Gratis</dd>
                                 </div>
                                 <div v-if="voucherDiscount > 0" class="flex justify-between">
-                                    <span class="text-gray-600">Diskon Voucher</span>
-                                    <span class="font-medium text-red-600">-{{ formatPrice(voucherDiscount) }}</span>
+                                    <dt class="text-gray-600">Diskon voucher</dt>
+                                    <dd class="font-medium text-green-700">-{{ formatPrice(voucherDiscount) }}</dd>
                                 </div>
-                                <div class="border-t border-gray-200 pt-3">
-                                    <div class="flex justify-between">
-                                        <span class="text-lg font-semibold">Total <span v-if="!isAllDigital && !hasShippingSelected" class="text-xs font-normal text-gray-500">(belum termasuk ongkir)</span></span>
-                                        <span class="text-xl font-bold text-red-600">{{ formatPrice(total) }}</span>
-                                    </div>
+                                <div class="flex justify-between items-baseline border-t border-gray-100 pt-3 mt-1">
+                                    <dt class="font-semibold text-gray-900">
+                                        Total
+                                        <span v-if="!isAllDigital && !hasShippingSelected" class="block text-xs font-normal text-gray-500">belum termasuk ongkir</span>
+                                    </dt>
+                                    <dd class="text-lg font-bold text-red-600">{{ formatPrice(total) }}</dd>
                                 </div>
-                            </div>
+                            </dl>
 
                             <template v-if="!showMidtransEmbedded">
                                 <!-- HP: satu baris menempel di bawah (sama dengan bilah keranjang) -->
-                                <div class="fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(0,0,0,0.06)] flex items-center gap-3 lg:block lg:static lg:border-none lg:p-0 lg:bg-transparent z-[45] lg:shadow-none">
+                                <div class="fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(0,0,0,0.06)] flex items-center gap-3 lg:block lg:static lg:mt-4 lg:border-none lg:p-0 lg:bg-transparent z-[45] lg:shadow-none">
                                     <div class="flex-1 min-w-0 lg:hidden" aria-live="polite">
                                         <p class="text-[11px] leading-tight text-gray-500">
                                             Total Pembayaran<template v-if="!isAllDigital && !hasShippingSelected">, belum ongkir</template>
@@ -2225,45 +2072,49 @@ const goToVouchers = () => {
                                     <button
                                         @click="submitOrder()"
                                         :disabled="isProcessing"
-                                        class="flex-shrink-0 h-12 lg:h-auto lg:w-full bg-red-600 text-white py-2.5 lg:py-4 px-6 lg:px-4 rounded-xl font-bold hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all transform hover:scale-[1.01] active:scale-[0.98] flex items-center justify-center space-x-2 text-base lg:text-lg border border-red-500"
+                                        class="flex-shrink-0 h-12 lg:w-full bg-red-600 text-white px-6 rounded-xl font-bold hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 text-base"
                                     >
-                                        <CheckCircle v-if="!isProcessing" class="w-5 h-5" />
-                                        <div v-else class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                        <span>{{ isProcessing ? 'Memproses Pesanan...' : 'Buat Pesanan' }}</span>
+                                        <div v-if="isProcessing" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
+                                        <span>{{ isProcessing ? 'Memproses...' : 'Buat Pesanan' }}</span>
                                     </button>
                                 </div>
+                                <p class="hidden lg:flex items-center justify-center gap-1.5 mt-3 text-xs text-gray-500">
+                                    <Lock class="w-3.5 h-3.5 text-green-600" aria-hidden="true" /> Data dan pembayaran Anda terlindungi
+                                </p>
                             </template>
                             <template v-else>
-                                <div class="p-2 bg-blue-50 border border-blue-100 rounded-xl mb-4 animate-pulse">
+                                <div class="p-2 bg-blue-50 border border-blue-100 rounded-xl my-4">
                                     <p class="text-xs text-blue-700 font-bold text-center">Silakan selesaikan pembayaran di bawah ini:</p>
                                 </div>
-                                <div id="snap-container" class="w-full min-h-[600px] bg-white rounded-3xl border border-gray-100 overflow-hidden">
+                                <div id="snap-container" class="w-full min-h-[600px] bg-white rounded-2xl border border-gray-100 overflow-hidden">
                                     <!-- Midtrans Snap will be embedded here -->
                                 </div>
-                                <button 
-                                    @click="showMidtransEmbedded = false" 
-                                    class="w-full mt-4 text-sm font-bold text-gray-500 hover:text-gray-700 transition-colors py-2 border border-gray-200 rounded-lg"
+                                <button
+                                    @click="showMidtransEmbedded = false"
+                                    class="w-full mt-4 h-11 text-sm font-bold text-gray-600 hover:text-gray-800 transition-colors border border-gray-200 rounded-xl"
                                 >
                                     Ganti Metode Pembayaran
                                 </button>
                             </template>
-                        </div>
+                        </section>
                     </div> <!-- closes lg:col-span-4 -->
                 </div> <!-- closes v-else grid -->
             </div> <!-- closes px-4 max-w-7xl -->
         </div> <!-- closes bg-gray-50 -->
 
     <!-- Address Selector Modal -->
-        <div v-if="showAddressSelector" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div class="bg-white rounded-lg max-w-md w-full mx-4 max-h-[80vh] overflow-y-auto">
+        <div v-if="showAddressSelector" class="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-[70]" @click.self="showAddressSelector = false">
+            <div role="dialog" aria-modal="true" aria-label="Pilih alamat" class="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full sm:mx-4 max-h-[85vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
                 <div class="p-4 border-b border-gray-200">
                     <div class="flex items-center justify-between">
                         <h3 class="text-lg font-semibold text-gray-900">Pilih Alamat</h3>
                         <button
+                            type="button"
+                            aria-label="Tutup"
                             @click="showAddressSelector = false"
-                            class="text-gray-400 hover:text-gray-600"
+                            class="w-10 h-10 -mr-2 flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"
                         >
-                            <X class="w-6 h-6" />
+                            <X class="w-5 h-5" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -2274,6 +2125,121 @@ const goToVouchers = () => {
                         @select="selectAddress"
                         @add-new="handleAddNewAddress"
                     />
+                </div>
+            </div>
+        </div>
+
+        <!-- Lembar pilihan pengiriman (HP: dari bawah, desktop: di tengah) -->
+        <div
+            v-if="showShippingSheet"
+            class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50"
+            @click.self="showShippingSheet = false"
+        >
+            <div role="dialog" aria-modal="true" aria-labelledby="sheet-shipping-title" class="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col pb-[env(safe-area-inset-bottom)]">
+                <div class="flex items-center justify-between pl-4 pr-2 h-14 border-b border-gray-100 flex-shrink-0">
+                    <h3 id="sheet-shipping-title" class="text-base font-bold text-gray-900">Pilih Pengiriman</h3>
+                    <button type="button" aria-label="Tutup" class="w-10 h-10 flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100" @click="showShippingSheet = false">
+                        <X class="w-5 h-5" aria-hidden="true" />
+                    </button>
+                </div>
+                <ul class="overflow-y-auto divide-y divide-gray-100" role="radiogroup" aria-labelledby="sheet-shipping-title">
+                    <li v-for="method in shippingMethods" :key="method.id">
+                        <button
+                            type="button"
+                            role="radio"
+                            :aria-checked="form.shippingMethod === method.id"
+                            :class="['w-full flex items-center gap-3 px-4 py-3 min-h-14 text-left hover:bg-gray-50', form.shippingMethod === method.id ? 'bg-red-50/60' : '']"
+                            @click="chooseShipping(method.id)"
+                        >
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm font-semibold text-gray-900">{{ method.name }}</span>
+                                <span v-if="method.description" class="block text-xs text-gray-500">Estimasi {{ method.description }}</span>
+                                <span v-if="method.note" class="block text-xs text-gray-500">{{ method.note }}</span>
+                            </span>
+                            <span class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ formatPrice(method.price) }}</span>
+                            <span
+                                :class="['w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center', form.shippingMethod === method.id ? 'border-red-600' : 'border-gray-300']"
+                                aria-hidden="true"
+                            >
+                                <span v-if="form.shippingMethod === method.id" class="w-2.5 h-2.5 rounded-full bg-red-600"></span>
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Lembar pilihan pembayaran -->
+        <div
+            v-if="showPaymentSheet"
+            class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50"
+            @click.self="showPaymentSheet = false"
+        >
+            <div role="dialog" aria-modal="true" aria-labelledby="sheet-payment-title" class="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col pb-[env(safe-area-inset-bottom)]">
+                <div class="flex items-center justify-between pl-4 pr-2 h-14 border-b border-gray-100 flex-shrink-0">
+                    <h3 id="sheet-payment-title" class="text-base font-bold text-gray-900">Metode Pembayaran</h3>
+                    <button type="button" aria-label="Tutup" class="w-10 h-10 flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100" @click="showPaymentSheet = false">
+                        <X class="w-5 h-5" aria-hidden="true" />
+                    </button>
+                </div>
+                <div class="overflow-y-auto">
+                    <p id="pay-auto-title" class="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-gray-500">Dicek otomatis</p>
+                    <ul class="divide-y divide-gray-100" role="radiogroup" aria-labelledby="pay-auto-title">
+                        <li v-for="payment in midtransPayments" :key="payment.id">
+                            <button
+                                type="button"
+                                role="radio"
+                                :aria-checked="form.paymentMethod === 'midtrans' && form.midtransType === payment.type"
+                                class="w-full flex items-center gap-3 px-4 py-3 min-h-14 text-left hover:bg-gray-50"
+                                @click="pickMidtrans(payment.type)"
+                            >
+                                <span class="w-12 h-9 flex-shrink-0 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center px-1">
+                                    <img :src="payment.logo" alt="" class="max-w-full max-h-full object-contain" />
+                                </span>
+                                <span class="flex-1 min-w-0">
+                                    <span class="block text-sm font-semibold text-gray-900">{{ paymentLabel(payment) }}</span>
+                                    <span class="block text-xs text-gray-500">{{ payment.type === 'qris' ? 'Bayar dari e-wallet atau m-banking apa saja' : 'Terkonfirmasi otomatis dalam hitungan detik' }}</span>
+                                </span>
+                                <span
+                                    :class="['w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center', form.paymentMethod === 'midtrans' && form.midtransType === payment.type ? 'border-red-600' : 'border-gray-300']"
+                                    aria-hidden="true"
+                                >
+                                    <span v-if="form.paymentMethod === 'midtrans' && form.midtransType === payment.type" class="w-2.5 h-2.5 rounded-full bg-red-600"></span>
+                                </span>
+                            </button>
+                        </li>
+                    </ul>
+
+                    <template v-if="activeBankAccounts.length > 0">
+                        <p id="pay-manual-title" class="px-4 pt-4 pb-1 text-xs font-bold uppercase tracking-wide text-gray-500">Transfer manual</p>
+                        <ul class="divide-y divide-gray-100" role="radiogroup" aria-labelledby="pay-manual-title">
+                            <li v-for="account in activeBankAccounts" :key="account.id">
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    :aria-checked="form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id"
+                                    class="w-full flex items-center gap-3 px-4 py-3 min-h-14 text-left hover:bg-gray-50"
+                                    @click="pickBank(account)"
+                                >
+                                    <span class="w-12 h-9 flex-shrink-0 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center px-1">
+                                        <img v-if="getBankLogo(account.bank_name)" :src="getBankLogo(account.bank_name)!" alt="" class="max-w-full max-h-full object-contain" />
+                                        <Banknote v-else class="w-5 h-5 text-gray-400" aria-hidden="true" />
+                                    </span>
+                                    <span class="flex-1 min-w-0">
+                                        <span class="block text-sm font-semibold text-gray-900">Transfer {{ account.bank_name }}</span>
+                                        <span class="block text-xs text-gray-500">Dicek manual, kirim bukti lewat WhatsApp</span>
+                                    </span>
+                                    <span
+                                        :class="['w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center', form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id ? 'border-red-600' : 'border-gray-300']"
+                                        aria-hidden="true"
+                                    >
+                                        <span v-if="form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id" class="w-2.5 h-2.5 rounded-full bg-red-600"></span>
+                                    </span>
+                                </button>
+                            </li>
+                        </ul>
+                    </template>
+                    <div class="h-3"></div>
                 </div>
             </div>
         </div>
