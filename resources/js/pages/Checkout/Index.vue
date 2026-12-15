@@ -1484,27 +1484,12 @@ const goToVouchers = () => {
 </script>
 
 <template>
-    <CheckoutLayout>
+    <CheckoutLayout title="Checkout" :back-href="isDirectBuy ? '/products' : '/cart'" :back-label="backLabel" :on-back="goBack">
         <Head title="Checkout - Daeng Digital Printing">
             <meta name="robots" content="noindex, nofollow" />
         </Head>
 
         <div class="bg-gray-50">
-            <!-- Top Promotional Banner (Consistent with Cart) -->
-            <div class="bg-red-700 lg:hidden">
-                <div class="max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:px-8">
-                    <div class="flex items-center justify-between">
-                        <div class="flex-1">
-                            <h1 class="text-white font-bold text-lg">Checkout</h1>
-                            <p class="text-white text-sm opacity-90">Lengkapi data pengiriman dan pembayaran</p>
-                        </div>
-                        <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
-                            <CreditCard class="w-6 h-6 text-white" />
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <!-- Desktop Specific Header (Matches Cart Page) -->
             <div class="hidden lg:block bg-white border-b border-gray-200 py-6 mb-8">
                 <div class="max-w-7xl mx-auto px-6">
@@ -1531,17 +1516,8 @@ const goToVouchers = () => {
                 </div>
             </div>
 
-            <div class="px-4 py-0 sm:py-8 max-w-7xl mx-auto">
-                <!-- Mobile Header Only -->
-                <div class="lg:hidden mb-4">
-                    <button
-                        @click="goBack"
-                        class="inline-flex items-center text-gray-600 hover:text-gray-900 mb-2"
-                    >
-                        <ArrowLeft class="w-4 h-4 mr-2" />
-                        {{ backLabel }}
-                    </button>
-                </div>
+            <!-- Di HP tombol kembali ada di header layout -->
+            <div class="px-4 pt-4 pb-0 sm:py-8 max-w-7xl mx-auto">
 
                 <div v-if="checkoutItems.length === 0" class="text-center py-12">
                     <div class="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -2238,18 +2214,18 @@ const goToVouchers = () => {
                             </div>
 
                             <template v-if="!showMidtransEmbedded">
-                                <div class="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 bg-white border-t border-gray-200 p-3 lg:static lg:border-none lg:p-0 lg:bg-transparent z-[45] lg:shadow-none">
-                                    <div class="flex items-center justify-between lg:hidden mb-2">
-                                        <span class="text-gray-500 text-sm font-medium">
-                                            Total Pembayaran
-                                            <span v-if="!isAllDigital && !hasShippingSelected" class="block text-xs text-gray-500">belum termasuk ongkir</span>
-                                        </span>
-                                        <span class="text-lg font-bold text-red-600">{{ formatPrice(total) }}</span>
+                                <!-- HP: satu baris menempel di bawah (sama dengan bilah keranjang) -->
+                                <div class="fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(0,0,0,0.06)] flex items-center gap-3 lg:block lg:static lg:border-none lg:p-0 lg:bg-transparent z-[45] lg:shadow-none">
+                                    <div class="flex-1 min-w-0 lg:hidden" aria-live="polite">
+                                        <p class="text-[11px] leading-tight text-gray-500">
+                                            Total Pembayaran<template v-if="!isAllDigital && !hasShippingSelected">, belum ongkir</template>
+                                        </p>
+                                        <p class="text-lg font-bold leading-tight text-red-600">{{ formatPrice(total) }}</p>
                                     </div>
                                     <button
                                         @click="submitOrder()"
                                         :disabled="isProcessing"
-                                        class="w-full bg-red-600 text-white py-2.5 lg:py-4 px-4 rounded-xl font-bold hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all transform hover:scale-[1.01] active:scale-[0.98] flex items-center justify-center space-x-2 text-base lg:text-lg border border-red-500"
+                                        class="flex-shrink-0 h-12 lg:h-auto lg:w-full bg-red-600 text-white py-2.5 lg:py-4 px-6 lg:px-4 rounded-xl font-bold hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all transform hover:scale-[1.01] active:scale-[0.98] flex items-center justify-center space-x-2 text-base lg:text-lg border border-red-500"
                                     >
                                         <CheckCircle v-if="!isProcessing" class="w-5 h-5" />
                                         <div v-else class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>

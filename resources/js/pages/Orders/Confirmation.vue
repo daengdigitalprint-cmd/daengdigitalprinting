@@ -210,7 +210,7 @@ const pageTitle = computed(() => `Konfirmasi Pesanan - ${(page.props as any).nam
 </script>
 
 <template>
-    <CheckoutLayout>
+    <CheckoutLayout title="Konfirmasi Pesanan" :back-href="isGuest ? '/' : '/orders'" :back-label="isGuest ? 'Kembali ke Beranda' : 'Kembali ke Daftar Pesanan'">
         <Head :title="pageTitle">
             <meta name="robots" content="noindex, nofollow" />
         </Head>
@@ -221,7 +221,7 @@ const pageTitle = computed(() => `Konfirmasi Pesanan - ${(page.props as any).nam
                 <div class="max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:px-8">
                     <div class="flex items-center justify-between">
                         <div class="flex-1">
-                            <h1 class="text-white font-bold text-lg">Konfirmasi Pesanan</h1>
+                            <h2 class="text-white font-bold text-lg">{{ statusInfo.text }}</h2>
                             <p class="text-white text-sm opacity-90">
                                 {{ isCancelled ? 'Pesanan ini sudah dibatalkan.' : isExpired ? 'Batas pembayaran pesanan ini sudah lewat.' : needsPayment ? 'Pesanan Anda sudah kami terima. Selesaikan pembayaran agar segera diproses.' : 'Terima kasih, pesanan Anda kami terima!' }}
                             </p>
