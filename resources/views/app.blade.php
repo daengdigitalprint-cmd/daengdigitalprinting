@@ -55,34 +55,21 @@
         @endunless
 
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" crossorigin="anonymous" />
+        <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600&display=swap" rel="stylesheet" crossorigin="anonymous" />
 
-        {{-- Production Assets - No Vite --}}
-        @if(app()->environment('production'))
-            {{-- Check if build assets exist --}}
-            @if(file_exists(public_path('build/manifest.json')))
-                @php
-                    $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
-                    $cssFile = $manifest['resources/css/app.css']['file'] ?? null;
-                    $jsFile = $manifest['resources/js/app.ts']['file'] ?? null;
-                @endphp
-
-                @if($cssFile)
-                    <link rel="stylesheet" href="{{ asset('build/' . $cssFile) }}">
-                @endif
-
-                @if($jsFile)
-                    <script type="module" src="{{ asset('build/' . $jsFile) }}"></script>
-                @endif
-            @else
-                {{-- Fallback: direct asset loading --}}
-                <link rel="stylesheet" href="{{ asset('css/app.css') }}">
-                <script type="module" src="{{ asset('js/app.js') }}"></script>
-            @endif
-        @else
-            {{-- Development: Use Vite --}}
-            @vite(['resources/css/app.css', 'resources/js/app.ts'])
-        @endif
+        {{--
+            @vite membaca public/build/manifest.json di production (atau dev server
+            saat `npm run dev`) dan menambahkan <link rel="modulepreload"> untuk
+            chunk JS yang dibutuhkan, sehingga browser mengunduhnya paralel.
+        --}}
+        @php
+            $pageEntry = "resources/js/pages/{$page['component']}.vue";
+            $viteEntries = ['resources/css/app.css', 'resources/js/app.ts'];
+            if (is_file(base_path($pageEntry))) {
+                $viteEntries[] = $pageEntry; // preload chunk halaman aktif
+            }
+        @endphp
+        @vite($viteEntries)
 
         @inertiaHead
     </head>

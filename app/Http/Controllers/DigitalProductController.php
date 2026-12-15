@@ -40,7 +40,7 @@ class DigitalProductController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'slug' => $product->slug,
-                'description' => $product->description,
+                'description' => $product->excerpt(),
                 'price' => $product->price,
                 'original_price' => $product->original_price,
                 'image' => $product->image ? asset('storage/' . $product->image) : null,
@@ -100,7 +100,7 @@ class DigitalProductController extends Controller
         ])->withViewData([
             'meta' => [
                 'title' => $product->name,
-                'description' => substr(strip_tags($product->description), 0, 160),
+                'description' => $product->excerpt(157),
                 'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
                 'url' => route('digital-products.show', $product->slug),
                 'type' => 'product',

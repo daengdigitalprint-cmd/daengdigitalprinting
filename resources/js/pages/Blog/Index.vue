@@ -122,7 +122,7 @@
                 <div class="flex flex-col md:flex-row">
                   <div class="md:w-1/3">
                     <div class="h-48 bg-gradient-to-br from-red-500 to-red-600 rounded-l-2xl md:rounded-l-2xl md:rounded-r-none relative">
-                      <img 
+                      <img loading="lazy" decoding="async" 
                         v-if="blog.featured_image && isValidImageUrl(blog.featured_image)" 
                         :src="getImageUrl(blog.featured_image)" 
                         :data-original-src="blog.featured_image"

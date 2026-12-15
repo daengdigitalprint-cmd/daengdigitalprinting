@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Models\Cart;
-use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -40,11 +39,6 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        $quoteString = Inspiring::quotes()->random();
-        $quoteParts = explode('-', $quoteString, 2);
-        $message = $quoteParts[0] ?? '';
-        $author = $quoteParts[1] ?? 'Unknown';
-
         // Detect domain to set dynamic app name
         $host = $request->getHost();
         $appName = str_contains($host, 'manifesto.id') ? 'Manifesto' : (config('app.name') ?: 'Daeng Digital Printing');
@@ -52,13 +46,14 @@ class HandleInertiaRequests extends Middleware
         $shared = [
             ...parent::share($request),
             'name' => $appName,
-            'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 'user' => $request->user(),
                 'cartCount' => $this->getCartCount($request),
             ],
+            // Halaman publik hanya menerima rute publik (lihat config/ziggy.php grup
+            // "public"); halaman admin menerima semua rute.
             'ziggy' => [
-                ...(new Ziggy)->toArray(),
+                ...(new Ziggy($request->is('admin', 'admin/*') ? null : 'public'))->toArray(),
                 'location' => $request->url(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

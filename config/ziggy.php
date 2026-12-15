@@ -12,6 +12,17 @@ return [
     */
 
     'groups' => [
+        // Dipakai HandleInertiaRequests untuk semua halaman di luar /admin:
+        // semua rute KECUALI admin & internal. Mengecilkan data tiap halaman
+        // (~30 KB -> beberapa KB) dan tidak membocorkan daftar rute admin.
+        'public' => [
+            '!admin.*',
+            '!assets.*',
+            '!sitemap.*',
+            '!storage.*',
+            '!robots.txt',
+            '!midtrans.notification',
+        ],
         'admin' => [
             'admin.*',
         ],

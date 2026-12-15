@@ -47,7 +47,7 @@
         >
           <Link :href="route('digital-products.show', product.slug)">
             <div class="aspect-square bg-gray-200">
-              <img
+              <img loading="lazy" decoding="async"
                 v-if="product.image"
                 :src="product.image"
                 :alt="product.name"

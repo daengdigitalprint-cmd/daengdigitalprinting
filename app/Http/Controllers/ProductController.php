@@ -34,7 +34,7 @@ class ProductController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'slug' => $product->slug,
-                'description' => $product->description,
+                'description' => $product->excerpt(),
                 'price' => $product->price,
                 'image' => $product->image ? asset('storage/' . $product->image) : null,
                 'stock' => $product->stock,
@@ -45,7 +45,7 @@ class ProductController extends Controller
             ];
         });
         
-        $categories = Category::all();
+        $categories = Category::active()->orderBy('name')->get(['id', 'name', 'slug']);
         
         return Inertia::render('Products/Index', [
             'products' => $products,
@@ -143,7 +143,7 @@ class ProductController extends Controller
                     'id' => $relatedProduct->id,
                     'name' => $relatedProduct->name,
                     'slug' => $relatedProduct->slug,
-                    'description' => $relatedProduct->description,
+                    'description' => $relatedProduct->excerpt(),
                     'price' => $relatedProduct->price,
                     'original_price' => $relatedProduct->original_price,
                     'image' => $relatedProduct->image ? asset('storage/' . $relatedProduct->image) : '/images/placeholder-product.svg',

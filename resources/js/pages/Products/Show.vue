@@ -430,7 +430,7 @@ const jsonLd = computed(() => {
             <div class="relative">
                 <!-- Main Image -->
                 <div class="aspect-square">
-                    <img
+                    <img fetchpriority="high" decoding="async"
                         :src="allImages[activeImageIndex]"
                         :alt="product.name"
                         class="w-full h-full object-cover"
@@ -451,7 +451,7 @@ const jsonLd = computed(() => {
                             class="flex-shrink-0 w-16 h-16 border-2 rounded-lg overflow-hidden cursor-pointer transition-all duration-200"
                             :class="index === activeImageIndex ? 'border-green-500' : 'border-gray-200'"
                         >
-                            <img
+                            <img loading="lazy" decoding="async"
                                 :src="image"
                                 :alt="`${product.name} - Gambar ${index + 1}`"
                                 class="w-full h-full object-cover"
@@ -563,7 +563,7 @@ const jsonLd = computed(() => {
                             class="w-12 h-12 bg-orange-500 text-white rounded-full font-semibold hover:bg-orange-600 transition-colors flex items-center justify-center p-2"
                             title="Lihat di Shopee"
                         >
-                            <img 
+                            <img loading="lazy" decoding="async" 
                                 src="/shopee.png" 
                                 alt="Shopee" 
                                 class="w-8 h-8 object-contain"
@@ -778,7 +778,7 @@ const jsonLd = computed(() => {
                     <div class="space-y-4">
                         <!-- Main Image -->
                         <div class="aspect-square bg-white rounded-xl overflow-hidden">
-                            <img
+                            <img fetchpriority="high" decoding="async"
                                 :src="allImages[activeImageIndex]"
                                 :alt="product.name"
                                 class="w-full h-full object-cover"
@@ -794,7 +794,7 @@ const jsonLd = computed(() => {
                                 class="aspect-square bg-white rounded-lg overflow-hidden border-2 transition-all"
                                 :class="activeImageIndex === index ? 'border-red-500' : 'border-gray-200 hover:border-gray-300'"
                             >
-                                <img
+                                <img loading="lazy" decoding="async"
                                     :src="image"
                                     :alt="`${product.name} - Image ${index + 1}`"
                                     class="w-full h-full object-cover"
@@ -898,7 +898,7 @@ const jsonLd = computed(() => {
                                     class="w-16 h-16 bg-orange-500 text-white rounded-full font-semibold hover:bg-orange-600 transition-colors flex items-center justify-center p-3"
                                     title="Lihat di Shopee"
                                 >
-                                    <img 
+                                    <img loading="lazy" decoding="async" 
                                         src="/shopee.png" 
                                         alt="Shopee" 
                                         class="w-10 h-10 object-contain"
@@ -937,7 +937,7 @@ const jsonLd = computed(() => {
                         >
                             <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
                                 <div class="relative aspect-square">
-                                    <img
+                                    <img loading="lazy" decoding="async"
                                         :src="relatedProduct.image"
                                         :alt="relatedProduct.name"
                                         class="w-full h-full object-cover"

@@ -1,8 +1,7 @@
 import { createApp, h } from 'vue';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { ZiggyVue } from 'ziggy-js';
-import { Ziggy } from './ziggy';
 import type { DefineComponent } from 'vue';
 
 // Type declaration untuk Ziggy
@@ -21,7 +20,7 @@ const appName = import.meta.env.VITE_APP_NAME || 'Daeng Digital Printing';
 const isKnownVuePatchError = (message: string): boolean =>
     /Cannot read properties of null \(reading '(ce|nextSibling|parentNode|insertBefore|emitsOptions|subTree)'\)/.test(message);
 
-// Initialize app with build-time Ziggy routes
+// Initialize app (rute Ziggy dari props server, lihat setup di bawah)
 const initApp = async () => {
     try {
         // Add global window error handlers
@@ -66,7 +65,17 @@ const initApp = async () => {
 
                     const app = createApp({ render: () => h(App, props) });
                     app.use(plugin);
-                    app.use(ZiggyVue, Ziggy as any);
+                    // Rute Ziggy diambil dari props server (bukan file ziggy.js statis yang
+                    // memuat semua rute termasuk admin). Objek yang sama di-update di setiap
+                    // navigasi, karena halaman publik hanya menerima rute publik sedangkan
+                    // halaman admin menerima semua rute.
+                    const ziggyConfig: any = { ...((props.initialPage.props as any).ziggy ?? {}) };
+                    window.Ziggy = ziggyConfig;
+                    router.on('navigate', (event) => {
+                        const next = (event.detail.page.props as any).ziggy;
+                        if (next) Object.assign(ziggyConfig, next);
+                    });
+                    app.use(ZiggyVue, ziggyConfig);
 
                     // Add global error handler with DOM error filtering
                     app.config.errorHandler = (error, instance, info) => {

@@ -1,7 +1,5 @@
 <template>
     <div class="min-h-screen bg-gray-100">
-        <!-- Ziggy Routes Loader -->
-        <ZiggyLoader />
         <!-- Sidebar - Fixed Position -->
         <div class="fixed inset-y-0 left-0 w-64 bg-white shadow-lg border-r border-gray-200 flex flex-col z-50">
             <!-- Sidebar Header -->
@@ -203,7 +201,6 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { router } from '@inertiajs/vue3';
-import ZiggyLoader from '@/components/ZiggyLoader.vue';
 import { alertConfirm } from '@/lib/sweetalert';
 import {
     LayoutDashboard,

@@ -452,7 +452,7 @@ const setupCategoryTouchScrolling = () => {
                             :style="{ transform: `translateX(-${currentSlide * 100}%)` }"
                         >
                             <div 
-                                v-for="slider in sliders" 
+                                v-for="(slider, sliderIndex) in sliders" 
                                 :key="slider.id"
                                 class="w-full flex-shrink-0 h-full relative"
                             >
@@ -462,7 +462,10 @@ const setupCategoryTouchScrolling = () => {
                                     <div class="w-full h-full relative">
                                         <img 
                                             v-if="slider.image" 
-                                            :src="slider.image" 
+                                            :src="slider.image"
+                                            :loading="sliderIndex === 0 ? 'eager' : 'lazy'"
+                                            :fetchpriority="sliderIndex === 0 ? 'high' : 'auto'"
+                                            decoding="async" 
                                             :alt="slider.title" 
                                             class="w-full h-full object-cover"
                                             @error="handleImageError"
@@ -603,7 +606,7 @@ const setupCategoryTouchScrolling = () => {
                             >
                                 <div class="bg-gray-100 rounded-lg pt-4 pb-6 px-2 w-32 h-20 sm:pt-5 sm:pb-7 sm:px-3 sm:w-40 sm:h-22 md:pt-6 md:pb-8 md:px-4 md:w-48 md:h-26 lg:pt-6 lg:pb-8 lg:px-4 lg:w-52 lg:h-28 xl:w-56 xl:h-30 text-center transition-shadow flex flex-col justify-center">
                                     <div class="w-12 h-12 sm:w-14 sm:h-14 md:w-15 md:h-15 lg:w-16 lg:h-16 xl:w-18 xl:h-18 flex items-center justify-center mx-auto mb-2 sm:mb-2 md:mb-3 lg:mb-3 xl:mb-3 p-1 sm:p-1 md:p-2 lg:p-2 xl:p-2">
-                                        <img 
+                                        <img loading="lazy" decoding="async" 
                                             v-if="category.image" 
                                             :src="category.image" 
                                             :alt="category.name"
@@ -736,7 +739,7 @@ const setupCategoryTouchScrolling = () => {
                         class="col-span-2 rounded-3xl overflow-hidden relative"
                     >
                         <div v-if="banner.image" class="w-full h-88">
-                            <img 
+                            <img loading="lazy" decoding="async" 
                                 :src="banner.image" 
                                 :alt="banner.title"
                                 class="w-full h-full object-cover"
@@ -755,7 +758,7 @@ const setupCategoryTouchScrolling = () => {
                             class="rounded-2xl overflow-hidden"
                         >
                             <div v-if="banner.image" class="w-full h-40">
-                                <img 
+                                <img loading="lazy" decoding="async" 
                                     :src="banner.image" 
                                     :alt="banner.title"
                                     class="w-full h-full object-cover"
@@ -983,7 +986,7 @@ const setupCategoryTouchScrolling = () => {
                 >
                     <!-- Dynamic Slides -->
                     <div 
-                            v-for="slider in sliders" 
+                            v-for="(slider, sliderIndex) in sliders" 
                         :key="slider.id"
                         class="w-full flex-shrink-0 h-full"
                     >
@@ -991,7 +994,10 @@ const setupCategoryTouchScrolling = () => {
                             <!-- Slider Image -->
                             <div v-if="slider.image" class="w-full h-full">
                                 <img 
-                                    :src="slider.image" 
+                                    :src="slider.image"
+                                            :loading="sliderIndex === 0 ? 'eager' : 'lazy'"
+                                            :fetchpriority="sliderIndex === 0 ? 'high' : 'auto'"
+                                            decoding="async" 
                                     :alt="slider.title" 
                                     class="w-full h-full object-cover rounded-2xl"
                                 />
@@ -1055,7 +1061,7 @@ const setupCategoryTouchScrolling = () => {
                             >
                                 <div class="bg-gray-100 rounded-lg pt-3 pb-5 px-2 w-28 h-18 sm:pt-4 sm:pb-6 sm:px-3 sm:w-36 sm:h-22 text-center transition-shadow flex flex-col justify-center">
                                     <div class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center mx-auto mb-1 sm:mb-2 p-1">
-                                        <img 
+                                        <img loading="lazy" decoding="async" 
                                             v-if="category.image" 
                                             :src="category.image" 
                                             :alt="category.name"

@@ -24,7 +24,7 @@ defineProps<Props>();
         <div class="bg-white rounded-full overflow-hidden hover:shadow-md transition-all duration-200 w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 mx-auto">
             <!-- Category Image -->
             <div class="relative aspect-square overflow-hidden rounded-full w-full h-full">
-                <img 
+                <img loading="lazy" decoding="async" 
                     :src="category.image || '/images/placeholder-category.svg'" 
                     :alt="category.name"
                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"

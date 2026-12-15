@@ -101,7 +101,7 @@ const handleTouchEnd = () => {
             @touchend="handleTouchEnd"
         >
             <Link :href="`/products/${product.slug}`" class="block">
-                <img
+                <img loading="lazy" decoding="async"
                     :src="product.image_url || product.image"
                     :alt="product.name"
                     class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"

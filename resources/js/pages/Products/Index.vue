@@ -199,7 +199,7 @@ const formatPrice = (price: number) => {
                                 >
                                     <div class="flex items-center space-x-4">
                                         <div class="w-20 h-20 flex-shrink-0">
-                                            <img 
+                                            <img loading="lazy" decoding="async" 
                                                 :src="product.image" 
                                                 :alt="product.name"
                                                 class="w-full h-full object-cover rounded-lg"

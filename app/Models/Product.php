@@ -74,6 +74,18 @@ class Product extends Model
         return $this->belongsTo(Category::class);
     }
 
+    /**
+     * Ringkasan teks polos dari deskripsi (HTML editor) untuk kartu/daftar
+     * produk. Daftar tidak perlu HTML deskripsi lengkap: itu membesarkan data
+     * halaman tanpa ditampilkan.
+     */
+    public function excerpt(int $limit = 120): string
+    {
+        $text = html_entity_decode(strip_tags((string) $this->description), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return Str::limit(trim(preg_replace('/\s+/u', ' ', $text)), $limit);
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true);

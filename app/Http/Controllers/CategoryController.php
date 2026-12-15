@@ -45,7 +45,7 @@ class CategoryController extends Controller
                         'id' => $product->id,
                         'name' => $product->name,
                         'slug' => $product->slug,
-                        'description' => $product->description,
+                        'description' => $product->excerpt(),
                         'price' => $product->price,
                         'image' => $product->image ? asset('storage/' . $product->image) : null,
                         'stock' => $product->stock,
@@ -55,7 +55,7 @@ class CategoryController extends Controller
         ])->withViewData([
             'meta' => [
                 'title' => $category->name,
-                'description' => substr(strip_tags($category->description ?? ''), 0, 160),
+                'description' => \Illuminate\Support\Str::limit(trim(strip_tags($category->description ?? '')), 157),
                 'image' => $category->image ? asset('storage/' . $category->image) : asset('images/placeholder-category.svg'),
                 'url' => route('categories.show', $category->slug),
             ]

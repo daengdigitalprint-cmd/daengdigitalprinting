@@ -151,7 +151,7 @@ onUnmounted(() => {
                         <div class="relative">
                             <!-- Product Image -->
                             <div class="relative mb-3">
-                                <img 
+                                <img loading="lazy" decoding="async" 
                                     :src="product.image"
                                     :alt="product.name"
                                     class="w-full h-28 object-cover rounded-lg"
@@ -223,7 +223,7 @@ onUnmounted(() => {
                         <div class="relative">
                             <!-- Product Image -->
                             <div class="relative mb-3">
-                                <img 
+                                <img loading="lazy" decoding="async" 
                                     :src="product.image"
                                     :alt="product.name"
                                     class="w-full h-32 object-cover rounded-lg"
