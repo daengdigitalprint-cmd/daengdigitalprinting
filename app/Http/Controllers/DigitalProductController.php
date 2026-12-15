@@ -20,85 +20,102 @@ class DigitalProductController extends Controller
      */
     public function index(Request $request): Response
     {
+        // Query string bisa berupa array (?search[]=x): ambil hanya teks
+        $search = is_string($request->query('search')) ? trim(mb_substr($request->query('search'), 0, 100)) : '';
+        $category = is_string($request->query('category')) && ctype_digit($request->query('category'))
+            ? (int) $request->query('category')
+            : null;
+
         $query = Product::with('category')
             ->digital()
             ->active();
 
-        // Search functionality
-        if ($request->has('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%');
+        if ($search !== '') {
+            $query->where('name', 'like', '%' . addcslashes($search, '%_\\') . '%');
+        }
+        if ($category) {
+            $query->where('category_id', $category);
         }
 
-        // Category filter
-        if ($request->has('category')) {
-            $query->where('category_id', $request->category);
-        }
-
-        $products = $query->paginate(12);
-
-        // Transform products
-        $products->getCollection()->transform(function ($product) {
-            return [
+        $products = $query->latest('id')
+            ->paginate(12)
+            ->withQueryString()
+            ->through(fn (Product $product) => [
                 'id' => $product->id,
                 'name' => $product->name,
                 'slug' => $product->slug,
                 'description' => $product->excerpt(),
-                'price' => $product->price,
-                'original_price' => $product->original_price,
+                'price' => (int) $product->price,
+                'original_price' => $product->original_price ? (int) $product->original_price : null,
                 'image' => $product->image ? asset('storage/' . $product->image) : null,
-                'digital_file_name' => $product->digital_file_name,
                 'digital_file_size' => $product->digital_file_size,
-                'digital_instructions' => $product->digital_instructions,
-                'category' => [
-                    'id' => $product->category->id,
-                    'name' => $product->category->name,
-                ],
-            ];
-        });
+                'category' => $product->category ? ['id' => $product->category->id, 'name' => $product->category->name] : null,
+            ]);
+
+        // Kategori yang punya produk digital aktif, untuk filter
+        $categories = \App\Models\Category::whereHas('products', fn ($q) => $q->digital()->active())
+            ->orderBy('name')
+            ->get(['id', 'name']);
 
         return Inertia::render('DigitalProducts/Index', [
             'products' => $products,
-            'filters' => $request->only(['search', 'category'])
+            'categories' => $categories,
+            'filters' => [
+                'search' => $search,
+                'category' => $category ? (string) $category : '',
+            ],
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Produk Digital - ' . config('app.name'),
+                'description' => 'Template, mockup, dan file desain siap unduh dari ' . config('app.name') . '.',
+                'url' => route('digital-products.index'),
+            ],
         ]);
     }
 
     /**
      * Tampilkan detail produk digital
      */
-    public function show(Product $product): Response
+    public function show(Request $request, Product $product): Response
     {
-        if (!$product->is_digital) {
+        // Produk yang dinonaktifkan admin tidak boleh dilihat/dibeli
+        if (!$product->is_digital || !$product->is_active) {
             abort(404);
         }
 
         $product->load('category');
+        $user = $request->user();
 
         $formattedProduct = [
             'id' => $product->id,
             'name' => $product->name,
             'slug' => $product->slug,
-            'description' => $product->description,
-            'price' => $product->price,
-            'original_price' => $product->original_price,
-            'discount' => $product->original_price && $product->price < $product->original_price 
-                ? round((($product->original_price - $product->price) / $product->original_price) * 100)
+            'description' => (string) $product->description,
+            'price' => (int) $product->price,
+            'original_price' => $product->original_price ? (int) $product->original_price : null,
+            'discount' => $product->original_price && $product->price < $product->original_price
+                ? (int) round((($product->original_price - $product->price) / $product->original_price) * 100)
                 : 0,
             'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
-            'images' => $product->images ? collect($product->images)->map(function ($image) {
-                return asset('storage/' . $image);
-            })->toArray() : [],
+            'images' => $product->images ? collect($product->images)->map(fn ($image) => asset('storage/' . $image))->values()->all() : [],
             'digital_file_name' => $product->digital_file_name,
             'digital_file_size' => $product->digital_file_size,
             'digital_instructions' => $product->digital_instructions,
             'digital_download_limit' => $product->digital_download_limit,
-            'digital_expires_at' => $product->digital_expires_at,
-            'category' => $product->category ? $product->category->name : 'Uncategorized',
+            'digital_expires_at_label' => $product->digital_expires_at
+                ? \Illuminate\Support\Carbon::parse($product->digital_expires_at)->setTimezone(config('store.timezone', 'Asia/Makassar'))->locale('id')->translatedFormat('j F Y')
+                : null,
+            'category' => $product->category?->name,
+            'category_id' => $product->category?->id,
             'productDetails' => $product->product_details ?? [],
             'specifications' => $product->specifications ?? [],
         ];
 
         return Inertia::render('DigitalProducts/Show', [
             'product' => $formattedProduct,
+            'isLiked' => $user ? $user->likedProducts()->where('products.id', $product->id)->exists() : false,
+            // Nomor toko dari pengaturan (null bila belum diisi / masih contoh)
+            'whatsappNumber' => $this->storeWhatsappNumber(),
         ])->withViewData([
             'meta' => [
                 'title' => $product->name,
