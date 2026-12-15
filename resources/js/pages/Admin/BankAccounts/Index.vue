@@ -22,6 +22,7 @@ interface BankAccount {
     account_name: string;
     logo?: string;
     is_active: boolean;
+    is_placeholder?: boolean;
     sort_order: number;
     created_at: string;
     updated_at: string;
@@ -104,6 +105,9 @@ const deleteBankAccount = (id: number) => {
                                 <span class="text-xs text-gray-600">No. Rekening:</span>
                                 <span class="font-mono text-xs font-medium">{{ account.account_number }}</span>
                             </div>
+                            <p v-if="account.is_placeholder" class="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+                                Nomor contoh: tidak ditampilkan ke pembeli. Ganti dengan rekening asli toko.
+                            </p>
                             
                             <div class="flex justify-between items-center">
                                 <span class="text-xs text-gray-600">Status:</span>

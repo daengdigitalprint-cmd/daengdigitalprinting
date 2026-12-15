@@ -509,7 +509,8 @@ const loadFormData = () => {
             form.value.address = parsedData.address || '';
             form.value.postalCode = parsedData.postalCode || '';
             form.value.notes = parsedData.notes || '';
-            form.value.paymentMethod = parsedData.paymentMethod === 'bank_transfer' ? 'bank_transfer' : 'midtrans';
+            // Transfer manual hanya bila toko punya rekening yang bisa dipilih
+            form.value.paymentMethod = parsedData.paymentMethod === 'bank_transfer' && props.bankAccounts.length > 0 ? 'bank_transfer' : 'midtrans';
             form.value.shippingMethod = parsedData.shippingMethod || '';
             form.value.province = parsedData.province || null;
             form.value.city = parsedData.city || null;

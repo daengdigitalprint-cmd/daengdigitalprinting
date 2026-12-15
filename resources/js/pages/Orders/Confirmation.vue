@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import CheckoutLayout from '@/layouts/CheckoutLayout.vue';
 import { CheckCircle, Clock, MapPin, CreditCard, Truck, ArrowLeft, Home, ShoppingBag, Copy, Check, MessageCircle, Wallet, XCircle, AlertTriangle, Mail, Download, RefreshCw, Package } from 'lucide-vue-next';
 
@@ -180,12 +180,38 @@ const address = computed(() => props.order.shipping_address || {});
 const regionLine = computed(() =>
     [[address.value.subdistrict, address.value.district, address.value.city, address.value.province].filter(Boolean).join(', '), address.value.postal_code].filter(Boolean).join(' ')
 );
-const isDigitalOnly = computed(() => address.value.province === 'Produk Digital');
+const isDigitalOnly = computed(() =>
+    address.value.province === 'Produk Digital'
+    || (props.order.items.length > 0 && props.order.items.every((item) => item.is_digital))
+);
+
+// Cara kirim bukti transfer sesuai tombol yang tampil (WhatsApp, email, atau Pusat Bantuan)
+const proofChannel = computed(() => (whatsappUrl.value ? 'lewat WhatsApp' : emailUrl.value ? 'lewat email' : 'ke admin lewat Pusat Bantuan'));
+
+// Langkah setelah pembayaran: produk digital diunduh, produk cetak diproduksi lalu dikirim
+const nextSteps = computed(() => {
+    const steps: { title: string; text: string }[] = [];
+    if (needsPayment.value) {
+        steps.push(isBankTransfer.value
+            ? { title: 'Transfer & Kirim Bukti', text: `Transfer sesuai total, lalu kirim bukti transfer ${proofChannel.value}. Admin akan memverifikasinya.` }
+            : { title: 'Selesaikan Pembayaran', text: 'Pembayaran otomatis terverifikasi begitu Anda membayar.' });
+    }
+    if (isDigitalOnly.value) {
+        steps.push({ title: 'Unduh File', text: 'Setelah pembayaran terverifikasi, tombol "Unduh File" muncul di halaman ini dan di detail pesanan.' });
+    } else {
+        steps.push({ title: 'Proses & Produksi', text: 'Setelah pembayaran terverifikasi, pesanan Anda masuk ke antrean cetak.' });
+        steps.push({ title: 'Pengiriman', text: 'Pantau status dan nomor resi di halaman detail pesanan.' });
+    }
+    return steps;
+});
+
+const page = usePage();
+const pageTitle = computed(() => `Konfirmasi Pesanan - ${(page.props as any).name || 'Daeng Digital Printing'}`);
 </script>
 
 <template>
     <CheckoutLayout>
-        <Head title="Konfirmasi Pesanan - Daeng Digital Printing">
+        <Head :title="pageTitle">
             <meta name="robots" content="noindex, nofollow" />
         </Head>
 
@@ -201,7 +227,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                             </p>
                         </div>
                         <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center">
-                            <CheckCircle class="w-6 h-6 text-white" />
+                            <component :is="statusInfo.icon" class="w-6 h-6 text-white" aria-hidden="true" />
                         </div>
                     </div>
                 </div>
@@ -254,7 +280,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                                                 {{ copied === 'order' ? 'Tersalin' : 'Salin' }}
                                             </button>
                                         </div>
-                                        <p class="text-gray-400 mb-3 text-xs sm:text-sm">{{ order.created_at_label }}</p>
+                                        <p class="text-gray-500 mb-3 text-sm">{{ order.created_at_label }}</p>
                                         <p v-if="isGuest" class="text-xs sm:text-sm text-gray-600 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 mb-4 sm:mb-6">
                                             Simpan nomor pesanan ini. Anda bisa memantau pesanan kapan saja lewat
                                             <Link href="/orders/tracking" class="font-semibold text-red-700 hover:underline">Lacak Pesanan</Link>
@@ -289,7 +315,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                             <div v-if="canPay && isBankTransfer && order.bank_account" class="bg-white rounded-3xl border-2 border-red-200 overflow-hidden">
                                 <div class="px-4 sm:px-8 py-4 bg-red-50 border-b border-red-100 flex items-center space-x-3">
                                     <Wallet class="w-5 h-5 text-red-600" />
-                                    <h3 class="text-sm sm:text-base font-black text-gray-900 uppercase tracking-widest">Selesaikan Pembayaran</h3>
+                                    <h3 class="text-base sm:text-lg font-bold text-gray-900">Selesaikan Pembayaran</h3>
                                 </div>
                                 <div class="p-4 sm:p-8 space-y-5">
                                     <p v-if="order.payment_deadline_label" class="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900">
@@ -368,7 +394,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                             <div v-if="canPay && isMidtrans" class="bg-white rounded-3xl border-2 border-red-200 p-4 sm:p-8">
                                 <div class="flex items-center space-x-3 mb-3">
                                     <Wallet class="w-5 h-5 text-red-600" />
-                                    <h3 class="text-sm sm:text-base font-black text-gray-900 uppercase tracking-widest">Selesaikan Pembayaran</h3>
+                                    <h3 class="text-base sm:text-lg font-bold text-gray-900">Selesaikan Pembayaran</h3>
                                 </div>
                                 <p v-if="order.payment_deadline_label" class="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 mb-3 text-sm text-amber-900">
                                     <Clock class="w-4 h-4 flex-shrink-0" aria-hidden="true" />
@@ -418,7 +444,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                             <!-- Rincian Pembayaran -->
                             <div class="bg-white rounded-3xl border border-gray-100 overflow-hidden">
                                 <div class="px-4 sm:px-8 py-4 sm:py-5 bg-gray-50 border-b border-gray-50">
-                                    <h3 class="text-sm sm:text-base font-black text-gray-900 uppercase tracking-widest">Rincian Pembayaran</h3>
+                                    <h3 class="text-base sm:text-lg font-bold text-gray-900">Rincian Pembayaran</h3>
                                 </div>
 
                                 <div class="p-4 sm:p-8 space-y-3">
@@ -451,7 +477,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                             <!-- Order Items -->
                             <div class="bg-white rounded-3xl border border-gray-100 overflow-hidden">
                                 <div class="px-4 sm:px-8 py-4 sm:py-5 bg-gray-50 border-b border-gray-50 flex items-center justify-between">
-                                    <h3 class="text-sm sm:text-base font-black text-gray-900 uppercase tracking-widest">Produk yang Dibeli</h3>
+                                    <h3 class="text-base sm:text-lg font-bold text-gray-900">Produk yang Dibeli</h3>
                                     <span class="bg-red-100 text-red-700 px-2 sm:px-3 py-1 rounded-lg text-xs sm:text-sm font-black">{{ totalQuantity }} barang</span>
                                 </div>
 
@@ -485,7 +511,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                                             </div>
 
                                             <div class="text-right">
-                                                <p class="hidden sm:block text-sm text-gray-400 font-medium mb-1">Subtotal</p>
+                                                <p class="hidden sm:block text-sm text-gray-500 font-medium mb-1">Subtotal</p>
                                                 <p class="text-sm sm:text-xl font-black text-red-700">
                                                     {{ formatPrice(item.product.price * item.quantity) }}
                                                 </p>
@@ -503,19 +529,19 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                                 <div class="px-6 py-4 bg-gray-50 border-b border-gray-50">
                                     <div class="flex items-center space-x-3">
                                         <MapPin class="w-5 h-5 text-red-600" />
-                                        <h3 class="text-sm font-black text-gray-900 uppercase tracking-widest">Alamat Pengiriman</h3>
+                                        <h3 class="text-base font-bold text-gray-900">Alamat Pengiriman</h3>
                                     </div>
                                 </div>
 
                                 <div class="p-4 sm:p-6 space-y-3 sm:space-y-4">
                                     <div>
-                                        <span class="text-xs font-bold text-gray-400 uppercase tracking-widest">Penerima</span>
+                                        <span class="text-sm font-medium text-gray-500">Penerima</span>
                                         <p class="text-gray-900 font-bold text-base sm:text-lg">{{ address.name }}</p>
                                         <p v-if="address.phone" class="text-gray-600 text-sm">{{ address.phone }}</p>
                                     </div>
 
                                     <div>
-                                        <span class="text-xs font-bold text-gray-400 uppercase tracking-widest">Alamat</span>
+                                        <span class="text-sm font-medium text-gray-500">Alamat</span>
                                         <p class="text-gray-700 text-sm sm:text-base leading-relaxed mt-1">
                                             {{ address.address }}<br />
                                             {{ regionLine }}
@@ -524,7 +550,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
 
                                     <div v-if="order.shipping_method?.name" class="pt-4 border-t border-gray-100 flex items-center justify-between">
                                         <div>
-                                            <span class="text-xs font-bold text-gray-400 uppercase tracking-widest">Metode Pengiriman</span>
+                                            <span class="text-sm font-medium text-gray-500">Metode Pengiriman</span>
                                             <p class="text-gray-900 font-bold">{{ order.shipping_method.name }}</p>
                                         </div>
                                         <Truck class="w-8 h-8 text-red-100" />
@@ -537,27 +563,11 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
                                 <div class="absolute top-0 right-0 w-24 h-24 bg-white opacity-10 rounded-full -mr-12 -mt-12"></div>
                                 <h3 class="text-lg sm:text-xl font-black mb-4 sm:mb-6 relative z-10">Langkah Selanjutnya</h3>
                                 <ol class="space-y-4 sm:space-y-6 relative z-10">
-                                    <li v-if="needsPayment" class="flex items-start space-x-3 sm:space-x-4">
-                                        <div class="w-7 h-7 sm:w-8 sm:h-8 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0 font-black">1</div>
+                                    <li v-for="(step, index) in nextSteps" :key="step.title" class="flex items-start space-x-3 sm:space-x-4">
+                                        <div class="w-7 h-7 sm:w-8 sm:h-8 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0 font-black" aria-hidden="true">{{ index + 1 }}</div>
                                         <div>
-                                            <p class="font-bold text-base sm:text-lg">{{ isBankTransfer ? 'Transfer & Kirim Bukti' : 'Selesaikan Pembayaran' }}</p>
-                                            <p class="text-xs sm:text-sm text-white/80 leading-relaxed">
-                                                {{ isBankTransfer ? 'Transfer sesuai total, lalu kirim bukti transfer lewat WhatsApp. Admin akan memverifikasinya.' : 'Pembayaran otomatis terverifikasi begitu Anda membayar.' }}
-                                            </p>
-                                        </div>
-                                    </li>
-                                    <li class="flex items-start space-x-3 sm:space-x-4">
-                                        <div class="w-7 h-7 sm:w-8 sm:h-8 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0 font-black">{{ needsPayment ? 2 : 1 }}</div>
-                                        <div>
-                                            <p class="font-bold text-base sm:text-lg">Proses & Produksi</p>
-                                            <p class="text-xs sm:text-sm text-white/80 leading-relaxed">Setelah pembayaran terverifikasi, pesanan Anda masuk ke antrean cetak.</p>
-                                        </div>
-                                    </li>
-                                    <li class="flex items-start space-x-3 sm:space-x-4">
-                                        <div class="w-7 h-7 sm:w-8 sm:h-8 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0 font-black">{{ needsPayment ? 3 : 2 }}</div>
-                                        <div>
-                                            <p class="font-bold text-base sm:text-lg">Pengiriman</p>
-                                            <p class="text-xs sm:text-sm text-white/80 leading-relaxed">Pantau status dan nomor resi di halaman detail pesanan.</p>
+                                            <p class="font-bold text-base sm:text-lg">{{ step.title }}</p>
+                                            <p class="text-sm text-white/90 leading-relaxed">{{ step.text }}</p>
                                         </div>
                                     </li>
                                 </ol>
@@ -575,7 +585,7 @@ const isDigitalOnly = computed(() => address.value.province === 'Produk Digital'
 
                                 <Link
                                     href="/products"
-                                    class="w-full bg-white text-gray-900 py-3 sm:py-4 px-4 sm:px-6 rounded-2xl font-black uppercase tracking-widest transition-all border border-gray-100 flex items-center justify-center space-x-2 sm:space-x-3 text-xs sm:text-sm active:scale-95"
+                                    class="w-full bg-white text-gray-900 py-3 sm:py-4 px-4 sm:px-6 rounded-2xl font-bold transition-all border border-gray-200 hover:bg-gray-50 flex items-center justify-center space-x-2 sm:space-x-3 text-base active:scale-95"
                                 >
                                     <Home class="w-4 h-4 sm:w-5 sm:h-5" />
                                     <span>Terus Berbelanja</span>

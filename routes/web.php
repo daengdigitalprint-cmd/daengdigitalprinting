@@ -7,7 +7,6 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\OrderController;
-use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AddressController;
 use App\Http\Controllers\PromoController;
@@ -175,10 +174,10 @@ Route::middleware(['ajax.auth'])->group(function () {
     // Digital Product routes (requires authentication)
     Route::get('/digital-products/download-history', [DigitalProductController::class, 'downloadHistory'])->name('digital.download-history');
     
-    // Payment confirmation routes
-    Route::get('/payment', [OrderController::class, 'payment'])->name('payment.index');
-    Route::post('/payment', [OrderController::class, 'payment'])->name('payment.index.post');
-    Route::get('/payment/confirmation', [PaymentController::class, 'confirmation'])->name('payment.confirmation');
+    // Halaman pembayaran lama (metode bayar palsu, tanpa pesanan nyata).
+    // Pembayaran sekarang lewat checkout, lalu halaman konfirmasi pesanan.
+    Route::redirect('/payment', '/checkout')->name('payment.index');
+    Route::redirect('/payment/confirmation', '/orders')->name('payment.confirmation');
     
     // Account routes
     Route::get('/account', [AccountController::class, 'index'])->name('account.index');

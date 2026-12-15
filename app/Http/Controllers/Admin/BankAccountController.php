@@ -14,7 +14,11 @@ class BankAccountController extends Controller
      */
     public function index()
     {
-        $bankAccounts = BankAccount::ordered()->get();
+        // Tandai nomor contoh dari seeder: tidak ditampilkan ke pembeli
+        $bankAccounts = BankAccount::ordered()->get()->map(function (BankAccount $account) {
+            $account->setAttribute('is_placeholder', $account->isPlaceholder());
+            return $account;
+        });
         
         return Inertia::render('Admin/BankAccounts/Index', [
             'bankAccounts' => $bankAccounts
@@ -95,7 +99,7 @@ class BankAccountController extends Controller
      */
     public function getActiveAccounts()
     {
-        $bankAccounts = BankAccount::active()->ordered()->get();
+        $bankAccounts = BankAccount::active()->real()->ordered()->get();
         
         return response()->json($bankAccounts);
     }

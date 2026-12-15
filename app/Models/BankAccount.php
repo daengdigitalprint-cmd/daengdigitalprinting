@@ -32,6 +32,23 @@ class BankAccount extends Model
     }
 
     /**
+     * Hanya rekening asli: nomor contoh dari seeder (lihat
+     * config store.placeholder_bank_accounts) tidak ditawarkan ke pembeli,
+     * supaya tidak ada yang mentransfer ke rekening yang bukan milik toko.
+     */
+    public function scopeReal($query)
+    {
+        $placeholders = (array) config('store.placeholder_bank_accounts', []);
+
+        return $placeholders ? $query->whereNotIn('account_number', $placeholders) : $query;
+    }
+
+    public function isPlaceholder(): bool
+    {
+        return in_array($this->account_number, (array) config('store.placeholder_bank_accounts', []), true);
+    }
+
+    /**
      * Scope untuk mengurutkan berdasarkan sort_order
      */
     public function scopeOrdered($query)

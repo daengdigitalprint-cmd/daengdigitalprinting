@@ -332,7 +332,7 @@ class OrderController extends Controller
             ? Auth::user()->addresses()->orderBy('is_primary', 'desc')->orderBy('created_at', 'desc')->get()
             : [];
 
-        $bankAccounts = BankAccount::active()->ordered()->get();
+        $bankAccounts = BankAccount::active()->real()->ordered()->get();
 
         return [
             // Disertakan di semua render Checkout/Index (termasuk GET tanpa item),
@@ -345,25 +345,6 @@ class OrderController extends Controller
             'midtransClientKey' => config('midtrans.client_key'),
             'midtransSnapUrl' => config('midtrans.snap_url'),
         ];
-    }
-
-    public function payment(Request $request)
-    {
-        // Get checkout data from request
-        $checkoutItems = $request->input('checkoutItems', []);
-        $orderNumber = $request->input('orderNumber', 'TKK-' . time());
-        
-        // Calculate total
-        $total = 0;
-        foreach ($checkoutItems as $item) {
-            $total += $item['product']['price'] * $item['quantity'];
-        }
-        
-        return Inertia::render('Payment/Index', [
-            'checkoutItems' => $checkoutItems,
-            'orderNumber' => $orderNumber,
-            'total' => $total
-        ]);
     }
 
     public function store(Request $request)
@@ -564,7 +545,7 @@ class OrderController extends Controller
             $bankAccount = null;
             if ($validated['payment_method'] === 'bank_transfer') {
                 $bankAccountId = data_get($request->input('bankAccount'), 'id') ?? data_get($request->input('bank_account'), 'id');
-                $account = $bankAccountId ? BankAccount::active()->find($bankAccountId) : null;
+                $account = $bankAccountId ? BankAccount::active()->real()->find($bankAccountId) : null;
                 if (!$account) {
                     return $this->orderError($request, 'Pilih rekening tujuan transfer.', 422);
                 }
