@@ -10,9 +10,10 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        $page = $request->get('page', 1);
-        $perPage = $request->get('per_page', 10); // Default 10, bisa diubah via parameter
-        $excludeFeatured = $request->get('exclude_featured', false);
+        // Integer & dibatasi: per_page maksimal 50 agar tidak bisa memuat seluruh tabel
+        $page = max(1, (int) $request->get('page', 1));
+        $perPage = min(50, max(1, (int) $request->get('per_page', 10)));
+        $excludeFeatured = filter_var($request->get('exclude_featured', false), FILTER_VALIDATE_BOOLEAN);
 
         $query = Product::with('category')
             ->where('is_active', true);
@@ -36,8 +37,8 @@ class ProductController extends Controller
                     'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
                     'stock' => $product->stock,
                     'category' => [
-                        'id' => $product->category->id,
-                        'name' => $product->category->name,
+                        'id' => $product->category?->id,
+                        'name' => $product->category?->name,
                     ],
                 ];
             });

@@ -14,6 +14,13 @@ declare global {
 
 const appName = import.meta.env.VITE_APP_NAME || 'Daeng Digital Printing';
 
+// Hanya error patch DOM Vue yang diketahui (mis. "Cannot read properties of null
+// (reading 'nextSibling')") yang diredam. Sebelumnya filter includes('ce') ikut
+// menelan hampir semua error lain (mis. "reference", "instance"), sehingga bug
+// di frontend tidak terlihat.
+const isKnownVuePatchError = (message: string): boolean =>
+    /Cannot read properties of null \(reading '(ce|nextSibling|parentNode|insertBefore|emitsOptions|subTree)'\)/.test(message);
+
 // Initialize app with build-time Ziggy routes
 const initApp = async () => {
     try {
@@ -23,9 +30,7 @@ const initApp = async () => {
                 // Filter out DOM-related errors
                 if (event.error && (event.error as any)?.message) {
                     const errorMessage = (event.error as any).message;
-                    if (errorMessage.includes('Cannot read properties of null') ||
-                        errorMessage.includes('ce') ||
-                        errorMessage.includes('nextSibling')) {
+                    if (isKnownVuePatchError(errorMessage)) {
                         console.warn('Window DOM Error (recovered):', errorMessage);
                         event.preventDefault();
                         return;
@@ -38,9 +43,7 @@ const initApp = async () => {
                 const error = event.reason;
                 if (error && (error as any)?.message) {
                     const errorMessage = (error as any).message;
-                    if (errorMessage.includes('Cannot read properties of null') ||
-                        errorMessage.includes('ce') ||
-                        errorMessage.includes('nextSibling')) {
+                    if (isKnownVuePatchError(errorMessage)) {
                         console.warn('Unhandled Promise DOM Error (recovered):', errorMessage);
                         event.preventDefault();
                         return;
@@ -69,12 +72,7 @@ const initApp = async () => {
                     app.config.errorHandler = (error, instance, info) => {
                         // Check if error is related to DOM manipulation
                         const errorMessage = (error as any)?.message;
-                        if (errorMessage && (
-                            errorMessage.includes('Cannot read properties of null') ||
-                            errorMessage.includes('ce') ||
-                            errorMessage.includes('nextSibling') ||
-                            errorMessage.includes('DOM')
-                        )) {
+                        if (errorMessage && isKnownVuePatchError(errorMessage)) {
                             console.warn('Vue DOM Error (recovered):', errorMessage);
                             // Don't log full error for DOM-related issues
                             return;

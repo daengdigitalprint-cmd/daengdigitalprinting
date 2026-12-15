@@ -34,6 +34,8 @@ class ShippingController extends Controller
                 'success' => true,
                 'data' => $provinces,
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error getting provinces: ' . $e->getMessage());
             return response()->json([
@@ -60,6 +62,8 @@ class ShippingController extends Controller
                 'success' => true,
                 'data' => $cities,
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error getting cities: ' . $e->getMessage());
             return response()->json([
@@ -86,6 +90,8 @@ class ShippingController extends Controller
                 'success' => true,
                 'data' => $districts,
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error getting districts: ' . $e->getMessage());
             return response()->json([
@@ -112,6 +118,8 @@ class ShippingController extends Controller
                 'success' => true,
                 'data' => $subdistricts,
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error getting subdistricts: ' . $e->getMessage());
             return response()->json([
@@ -164,6 +172,8 @@ class ShippingController extends Controller
                     'message' => 'Menggunakan estimasi ongkir karena API tidak tersedia'
                 ]);
             }
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error calculating shipping: ' . $e->getMessage(), [
                 'origin' => $request->origin ?? null,
@@ -210,6 +220,8 @@ class ShippingController extends Controller
             );
 
             return response()->json($result);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error calculating shipping (api.co.id): ' . $e->getMessage(), [
                 'origin_village_code' => $request->origin_village_code ?? null,
@@ -235,6 +247,8 @@ class ShippingController extends Controller
             $result = $this->apiCoIdService->searchVillages($search);
 
             return response()->json($result);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error searching villages: ' . $e->getMessage());
             return response()->json([
@@ -275,6 +289,8 @@ class ShippingController extends Controller
                 'success' => true,
                 'data' => $couriers
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // input tidak valid -> 422, jangan disamarkan sebagai ongkir fallback
         } catch (\Exception $e) {
             Log::error('Error getting couriers: ' . $e->getMessage());
             return response()->json([

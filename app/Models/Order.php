@@ -43,6 +43,68 @@ class Order extends Model
         'paid_at' => 'datetime',
     ];
 
+    /**
+     * Stok produk fisik dikurangi saat order dibuat (OrderController::store).
+     * Di sini stok dikembalikan bila order berpindah ke "cancelled", dan
+     * dikurangi lagi bila order yang batal diaktifkan kembali.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Order $order) {
+            if (!$order->wasChanged('status')) {
+                return;
+            }
+
+            $from = $order->getOriginal('status');
+            $to = $order->status;
+
+            if ($to === 'cancelled' && $from !== 'cancelled') {
+                $order->adjustPhysicalStock(+1);
+            } elseif ($from === 'cancelled' && $to !== 'cancelled') {
+                $order->adjustPhysicalStock(-1);
+            }
+        });
+    }
+
+    private function adjustPhysicalStock(int $direction): void
+    {
+        foreach ($this->items()->with('product')->get() as $item) {
+            if ($item->product && !$item->product->is_digital) {
+                $direction > 0
+                    ? $item->product->increment('stock', $item->quantity)
+                    : $item->product->decrement('stock', $item->quantity);
+            }
+        }
+    }
+
+    /**
+     * Batasi ke order yang boleh dilihat oleh request saat ini:
+     * - user login: hanya order miliknya;
+     * - tamu: order tamu dengan session_id yang sama (header X-Session-Id /
+     *   cookie guest_session_id), atau yang sudah diverifikasi lewat
+     *   /orders/search (disimpan di session "guest_order_access").
+     * Tanpa session_id sama sekali, tidak ada order yang cocok (bukan IS NULL).
+     */
+    public function scopeAccessibleBy($query, \Illuminate\Http\Request $request)
+    {
+        if ($request->user()) {
+            return $query->where('user_id', $request->user()->id);
+        }
+
+        $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
+        $verifiedIds = array_map('intval', (array) $request->session()->get('guest_order_access', []));
+
+        return $query->whereNull('user_id')->where(function ($q) use ($sessionId, $verifiedIds) {
+            $q->whereRaw('1 = 0');
+            if (is_string($sessionId) && $sessionId !== '') {
+                $q->orWhere('session_id', $sessionId);
+            }
+            if ($verifiedIds) {
+                $q->orWhereIn('id', $verifiedIds);
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

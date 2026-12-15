@@ -39,8 +39,8 @@ class ProductController extends Controller
                 'image' => $product->image ? asset('storage/' . $product->image) : null,
                 'stock' => $product->stock,
                 'category' => [
-                    'id' => $product->category->id,
-                    'name' => $product->category->name,
+                    'id' => $product->category?->id,
+                    'name' => $product->category?->name,
                 ],
             ];
         });
@@ -69,14 +69,17 @@ class ProductController extends Controller
         $product->load('category');
         
         // Get ratings for this product
-        $ratings = \App\Models\Rating::whereHas('order', function ($query) use ($product) {
-            $query->whereHas('items', function ($itemQuery) use ($product) {
-                $itemQuery->where('product_id', $product->id);
-            });
-        })->with('user')->get();
+        // Catatan: rating disimpan per order, jadi rating sebuah order dihitung
+        // untuk setiap produk di order tersebut.
+        $ratingQuery = \App\Models\Rating::whereHas('order.items', function ($itemQuery) use ($product) {
+            $itemQuery->where('product_id', $product->id);
+        });
 
-        $averageRating = $ratings->avg('rating') ?? 0;
-        $ratingCount = $ratings->count();
+        // Rata-rata & jumlah dihitung di database; hanya 20 ulasan terbaru yang dimuat
+        $ratingStats = (clone $ratingQuery)->selectRaw('AVG(rating) as avg_rating, COUNT(*) as total')->first();
+        $averageRating = (float) ($ratingStats->avg_rating ?? 0);
+        $ratingCount = (int) ($ratingStats->total ?? 0);
+        $ratings = $ratingQuery->with('user')->latest()->take(20)->get();
 
         $formattedProduct = [
             'id' => $product->id,
@@ -95,7 +98,7 @@ class ProductController extends Controller
             'rating' => round($averageRating, 1),
             'reviewCount' => $ratingCount,
             'stock' => $product->stock,
-            'category' => $product->category ? $product->category->name : 'Uncategorized',
+            'category' => $product->category ? $product->category?->name : 'Uncategorized',
             'category_slug' => $product->category?->slug,
             'brand' => $product->product_details['brand'] ?? config('app.name'),
             'weight' => $product->product_details['weight'] ?? '1 kg',
@@ -123,15 +126,19 @@ class ProductController extends Controller
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->take(4)
-            ->get()
-            ->map(function ($relatedProduct) {
-                /** @var User|null $user */
-                $user = Auth::user();
-                $isLiked = false;
-                if ($user) {
-                    $isLiked = $user->likedProducts()->where('product_id', $relatedProduct->id)->exists();
-                }
-                
+            ->get();
+
+        // Satu query untuk status "disukai" semua produk terkait (bukan satu query per produk)
+        /** @var User|null $user */
+        $user = Auth::user();
+        $likedIds = $user
+            ? $user->likedProducts()->whereIn('products.id', $relatedProducts->pluck('id'))->pluck('products.id')->all()
+            : [];
+
+        $relatedProducts = $relatedProducts
+            ->map(function ($relatedProduct) use ($likedIds) {
+                $isLiked = in_array($relatedProduct->id, $likedIds);
+
                 return [
                     'id' => $relatedProduct->id,
                     'name' => $relatedProduct->name,
@@ -143,9 +150,9 @@ class ProductController extends Controller
                     'stock' => $relatedProduct->stock,
                     'isLiked' => $isLiked,
                     'category' => [
-                        'id' => $relatedProduct->category->id,
-                        'name' => $relatedProduct->category->name,
-                        'slug' => $relatedProduct->category->slug,
+                        'id' => $relatedProduct->category?->id,
+                        'name' => $relatedProduct->category?->name,
+                        'slug' => $relatedProduct->category?->slug,
                     ],
                 ];
             });

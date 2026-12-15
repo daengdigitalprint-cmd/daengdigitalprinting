@@ -88,12 +88,19 @@ class AccountController extends Controller
         ]);
 
         $user = $request->user();
-        
-        $user->update([
+
+        $user->fill([
             'name' => $request->name,
             'email' => $request->email,
             'phone' => $request->phone,
         ]);
+
+        // Email berubah: status verifikasi lama tidak berlaku lagi
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
         
         return redirect()->back()->with('success', 'Profil berhasil diperbarui!');
     }

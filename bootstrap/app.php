@@ -18,7 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+        // guest_session_id dibaca juga oleh JS (useCart.ts), jadi tidak dienkripsi
+        $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'guest_session_id']);
 
         $middleware->web(append: [
             AssetServingMiddleware::class,

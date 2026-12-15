@@ -51,7 +51,7 @@ const isEmpty = computed(() => {
 });
 
 function getGuestSessionId(): string {
-    const match = document.cookie.match(/guest_session_id=([^;]+)/);
+    const match = document.cookie.match(/(?:^|;\s*)guest_session_id=([A-Za-z0-9]{16,64})(?:;|$)/);
     if (match) return match[1];
 
     const array = new Uint8Array(16);
@@ -264,7 +264,7 @@ const loadCart = async () => {
             'X-Requested-With': 'XMLHttpRequest',
         };
         if (!isAuthenticated.value) {
-            const sessionId = document.cookie.match(/guest_session_id=([^;]+)/)?.[1];
+            const sessionId = document.cookie.match(/(?:^|;\s*)guest_session_id=([A-Za-z0-9]{16,64})(?:;|$)/)?.[1];
             if (sessionId) {
                 headers['X-Session-Id'] = sessionId;
             }
@@ -316,7 +316,7 @@ const getCartCount = async () => {
             'Accept': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
         };
-        const sessionId = document.cookie.match(/guest_session_id=([^;]+)/)?.[1];
+        const sessionId = document.cookie.match(/(?:^|;\s*)guest_session_id=([A-Za-z0-9]{16,64})(?:;|$)/)?.[1];
         if (sessionId) {
             headers['X-Session-Id'] = sessionId;
         }

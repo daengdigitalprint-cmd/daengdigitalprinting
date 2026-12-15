@@ -22,12 +22,8 @@ class MidtransController extends Controller
         $orderQuery = Order::with('items.product', 'user')
             ->where('id', $request->order_id);
 
-        if (Auth::check()) {
-            $orderQuery->where('user_id', Auth::id());
-        } else {
-            $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
-            $orderQuery->whereNull('user_id')->where('session_id', $sessionId);
-        }
+        // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
+        $orderQuery->accessibleBy(request());
 
         $order = $orderQuery->firstOrFail();
 
@@ -163,12 +159,8 @@ class MidtransController extends Controller
         if ($orderId) {
             $query = $this->findOrderByMidtransId($orderId);
 
-            if (Auth::check()) {
-                $query->where('user_id', Auth::id());
-            } else {
-                $sessionId = $request->cookie('guest_session_id');
-                $query->whereNull('user_id')->where('session_id', $sessionId);
-            }
+            // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
+            $query->accessibleBy(request());
 
             $order = $query->first();
 
@@ -192,12 +184,8 @@ class MidtransController extends Controller
         if ($orderId) {
             $query = $this->findOrderByMidtransId($orderId);
 
-            if (Auth::check()) {
-                $query->where('user_id', Auth::id());
-            } else {
-                $sessionId = $request->cookie('guest_session_id');
-                $query->whereNull('user_id')->where('session_id', $sessionId);
-            }
+            // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
+            $query->accessibleBy(request());
 
             $order = $query->first();
 
@@ -221,12 +209,8 @@ class MidtransController extends Controller
         if ($orderId) {
             $query = $this->findOrderByMidtransId($orderId);
 
-            if (Auth::check()) {
-                $query->where('user_id', Auth::id());
-            } else {
-                $sessionId = $request->cookie('guest_session_id');
-                $query->whereNull('user_id')->where('session_id', $sessionId);
-            }
+            // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
+            $query->accessibleBy(request());
 
             $order = $query->first();
 

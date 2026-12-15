@@ -37,8 +37,8 @@ class HomeController extends Controller
                     'stock' => $product->stock,
                     'isLiked' => in_array($product->id, $likedProductIds),
                     'category' => [
-                        'id' => $product->category->id,
-                        'name' => $product->category->name,
+                        'id' => $product->category?->id,
+                        'name' => $product->category?->name,
                     ],
                 ];
             });
@@ -61,8 +61,8 @@ class HomeController extends Controller
                     'stock' => $product->stock,
                     'isLiked' => in_array($product->id, $likedProductIds),
                     'category' => [
-                        'id' => $product->category->id,
-                        'name' => $product->category->name,
+                        'id' => $product->category?->id,
+                        'name' => $product->category?->name,
                     ],
                 ];
             });
@@ -83,6 +83,8 @@ class HomeController extends Controller
 
         $flashSales = FlashSale::with('product')
             ->where('is_active', true)
+            // Lewati flash sale yang produknya sudah dihapus atau nonaktif
+            ->whereHas('product', fn ($q) => $q->where('is_active', true))
             ->where('start_at', '<=', now())
             ->where('end_at', '>=', now())
             ->take(6)
@@ -91,7 +93,9 @@ class HomeController extends Controller
                 $product = $flashSale->product;
                 $originalPrice = $product->original_price ?: $product->price;
                 $discountPrice = $flashSale->discount_price;
-                $discountPercentage = round((($originalPrice - $discountPrice) / $originalPrice) * 100);
+                $discountPercentage = $originalPrice > 0
+                    ? max(0, round((($originalPrice - $discountPrice) / $originalPrice) * 100))
+                    : 0;
 
                 $stockPercentage = min(100, ($product->stock / 100) * 100);
                 $statusColor = 'green';
@@ -170,8 +174,8 @@ class HomeController extends Controller
                     'digital_file_size' => $product->digital_file_size,
                     'digital_instructions' => $product->digital_instructions,
                     'category' => [
-                        'id' => $product->category->id,
-                        'name' => $product->category->name,
+                        'id' => $product->category?->id,
+                        'name' => $product->category?->name,
                     ],
                 ];
             });

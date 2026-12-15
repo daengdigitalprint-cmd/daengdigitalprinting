@@ -14,11 +14,23 @@ use Inertia\Response;
 
 class CartController extends Controller
 {
+    /**
+     * Cookie ID keranjang tamu. Sengaja TIDAK HttpOnly dan tidak dienkripsi
+     * (lihat bootstrap/app.php) karena useCart.ts membaca nilai yang sama dari
+     * document.cookie dan mengirimnya lewat header X-Session-Id. Kalau server
+     * dan browser memakai ID berbeda, keranjang tamu terpecah.
+     */
+    public static function guestCookie(string $sessionId): \Symfony\Component\HttpFoundation\Cookie
+    {
+        return Cookie::make('guest_session_id', $sessionId, 60 * 24 * 30, '/', null, null, false, false, 'lax');
+    }
+
     private function getGuestSessionId(Request $request): string
     {
         $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
 
-        if (!$sessionId) {
+        if (!$sessionId || !preg_match('/^[A-Za-z0-9]{16,64}$/', $sessionId)) {
+            // Kosong atau format tidak valid (mis. nilai cookie terenkripsi versi lama)
             $sessionId = bin2hex(random_bytes(16));
         }
 
@@ -64,10 +76,7 @@ class CartController extends Controller
 
         $sessionId = null;
         if (!Auth::check()) {
-            $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
-            if (!$sessionId) {
-                $sessionId = bin2hex(random_bytes(16));
-            }
+            $sessionId = $this->getGuestSessionId($request);
         }
 
         if ($request->expectsJson() || $request->wantsJson() || $request->header('Accept') === 'application/json') {
@@ -78,7 +87,7 @@ class CartController extends Controller
             ]);
 
             if ($sessionId && !Auth::check()) {
-                $response->cookie('guest_session_id', $sessionId, 60 * 24 * 30);
+                $response->withCookie(self::guestCookie($sessionId));
             }
 
             return $response;
@@ -91,7 +100,7 @@ class CartController extends Controller
         ]);
 
         if ($sessionId && !Auth::check()) {
-            Cookie::queue('guest_session_id', $sessionId, 60 * 24 * 30);
+            Cookie::queue(self::guestCookie($sessionId));
         }
 
         return $inertiaResponse;
@@ -119,7 +128,7 @@ class CartController extends Controller
         ]);
 
         if (!Auth::check()) {
-            $response->cookie('guest_session_id', $matchConditions['session_id'], 60 * 24 * 30);
+            $response->withCookie(self::guestCookie($matchConditions['session_id']));
         }
 
         return $response;

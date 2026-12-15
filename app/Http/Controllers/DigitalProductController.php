@@ -134,7 +134,8 @@ class DigitalProductController extends Controller
             ->whereHas('items', function ($query) use ($product) {
                 $query->where('product_id', $product->id);
             })
-            ->where('status', 'completed')
+            // Sudah dibayar: diproses, dikirim, diterima, atau selesai
+            ->whereIn('status', ['processing', 'shipped', 'delivered', 'completed'])
             ->first();
 
         if (!$order) {

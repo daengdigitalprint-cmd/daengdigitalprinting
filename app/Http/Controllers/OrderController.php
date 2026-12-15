@@ -425,6 +425,26 @@ class OrderController extends Controller
                     }
                 }
 
+                // Kunci baris produk fisik, cek stok, lalu kurangi stok secara atomik.
+                // (Stok dikembalikan otomatis bila order dibatalkan, lihat Order::booted.)
+                $physicalIds = collect($orderItems)->pluck('product_id');
+                $locked = Product::whereIn('id', $physicalIds)
+                    ->where('is_digital', false)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+                foreach ($orderItems as $item) {
+                    $product = $locked->get($item['product_id']);
+                    if ($product && $product->stock < $item['quantity']) {
+                        throw new \RuntimeException('OUT_OF_STOCK:' . $product->name);
+                    }
+                }
+                foreach ($orderItems as $item) {
+                    if ($locked->has($item['product_id'])) {
+                        Product::whereKey($item['product_id'])->decrement('stock', $item['quantity']);
+                    }
+                }
+
                 $order = Order::create($orderData);
                 foreach ($orderItems as $item) {
                     $order->items()->create($item);
@@ -433,13 +453,14 @@ class OrderController extends Controller
                 return $order;
             });
 
-            // Clear cart items
+            // Hapus dari keranjang HANYA produk yang di-checkout
+            $orderedProductIds = collect($orderItems)->pluck('product_id');
             if (Auth::check()) {
-                Cart::where('user_id', Auth::id())->delete();
+                Cart::where('user_id', Auth::id())->whereIn('product_id', $orderedProductIds)->delete();
             } else {
                 $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
                 if ($sessionId) {
-                    Cart::forSession($sessionId)->delete();
+                    Cart::forSession($sessionId)->whereIn('product_id', $orderedProductIds)->delete();
                 }
             }
 
@@ -461,6 +482,9 @@ class OrderController extends Controller
             if ($e->getMessage() === 'VOUCHER_EXHAUSTED') {
                 return $this->orderError($request, 'Voucher sudah habis digunakan.', 422);
             }
+            if (str_starts_with($e->getMessage(), 'OUT_OF_STOCK:')) {
+                return $this->orderError($request, 'Stok tidak mencukupi untuk: ' . substr($e->getMessage(), 13), 422);
+            }
 
             \Log::error('Error creating order: ' . $e->getMessage());
 
@@ -477,14 +501,8 @@ class OrderController extends Controller
 
     public function confirmation($order)
     {
-        $query = Order::with(['items.product'])->where('id', $order);
-
-        if (Auth::check()) {
-            $query->where('user_id', Auth::id());
-        } else {
-            $sessionId = request()->header('X-Session-Id') ?: request()->cookie('guest_session_id');
-            $query->whereNull('user_id')->where('session_id', $sessionId);
-        }
+        // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
+        $query = Order::with(['items.product'])->where('id', $order)->accessibleBy(request());
 
         $orderModel = $query->first();
 
@@ -523,14 +541,8 @@ class OrderController extends Controller
 
     public function show($order)
     {
-        $query = Order::with(['items.product', 'rating'])->where('id', $order);
-
-        if (Auth::check()) {
-            $query->where('user_id', Auth::id());
-        } else {
-            $sessionId = request()->header('X-Session-Id') ?: request()->cookie('guest_session_id');
-            $query->whereNull('user_id')->where('session_id', $sessionId);
-        }
+        // Pemilik (login) atau tamu yang berhak, lihat Order::scopeAccessibleBy
+        $query = Order::with(['items.product', 'rating'])->where('id', $order)->accessibleBy(request());
 
         $orderModel = $query->first();
 
@@ -699,6 +711,12 @@ class OrderController extends Controller
         if (!$match) {
             return back()->with('error', 'Email atau nomor telepon tidak sesuai dengan pesanan');
         }
+
+        // Tamu sudah terverifikasi: izinkan melihat order ini di session ini
+        // (mis. dari perangkat lain yang tidak punya guest_session_id yang sama).
+        $access = (array) $request->session()->get('guest_order_access', []);
+        $access[] = $order->id;
+        $request->session()->put('guest_order_access', array_values(array_unique(array_slice($access, -20))));
 
         return redirect()->route('orders.show', $order->id);
     }

@@ -143,6 +143,7 @@
                                 <option value="pending">Pending</option>
                                 <option value="processing">Diproses</option>
                                 <option value="shipped">Dikirim</option>
+                                <option value="delivered">Diterima</option>
                                 <option value="completed">Selesai</option>
                                 <option value="cancelled">Dibatalkan</option>
                             </select>
@@ -253,6 +254,7 @@ const getStatusClass = (status: string) => {
         pending: 'bg-yellow-100 text-yellow-800',
         processing: 'bg-blue-100 text-blue-800',
         shipped: 'bg-purple-100 text-purple-800',
+        delivered: 'bg-teal-100 text-teal-800',
         completed: 'bg-green-100 text-green-800',
         cancelled: 'bg-red-100 text-red-800'
     };
@@ -264,6 +266,7 @@ const getStatusText = (status: string) => {
         pending: 'Pending',
         processing: 'Diproses',
         shipped: 'Dikirim',
+        delivered: 'Diterima',
         completed: 'Selesai',
         cancelled: 'Dibatalkan'
     };

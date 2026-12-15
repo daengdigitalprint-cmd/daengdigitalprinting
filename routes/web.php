@@ -55,21 +55,23 @@ Route::get('/products', [ProductController::class, 'index'])->name('products.ind
 Route::get('/products/featured', [ProductController::class, 'featured'])->name('products.featured');
 Route::get('/products/{product:slug}', [ProductController::class, 'show'])->name('products.show');
 
-// API routes for infinite scroll
-Route::get('/api/products', [App\Http\Controllers\Api\ProductController::class, 'index'])->name('api.products.index');
+// /api/products (infinite scroll) didefinisikan di routes/api.php
 
-// API routes for shipping (public)
-Route::get('/api/shipping/provinces', [ShippingController::class, 'getProvinces']);
-Route::get('/api/shipping/cities', [ShippingController::class, 'getCities']);
-Route::get('/api/shipping/districts', [ShippingController::class, 'getDistricts']);
-Route::get('/api/shipping/subdistricts', [ShippingController::class, 'getSubdistricts']);
-Route::post('/api/shipping/calculate', [ShippingController::class, 'calculateShipping']);
-Route::get('/api/shipping/couriers', [ShippingController::class, 'getCouriers']);
-Route::get('/api/shipping/provider', [ShippingController::class, 'getShippingProvider']);
+// API routes for shipping (public). Memanggil API ongkir berbayar, jadi dibatasi
+// 60 request/menit per IP agar kuota tidak bisa dihabiskan orang lain.
+Route::middleware('throttle:60,1')->group(function () {
+    Route::get('/api/shipping/provinces', [ShippingController::class, 'getProvinces']);
+    Route::get('/api/shipping/cities', [ShippingController::class, 'getCities']);
+    Route::get('/api/shipping/districts', [ShippingController::class, 'getDistricts']);
+    Route::get('/api/shipping/subdistricts', [ShippingController::class, 'getSubdistricts']);
+    Route::post('/api/shipping/calculate', [ShippingController::class, 'calculateShipping']);
+    Route::get('/api/shipping/couriers', [ShippingController::class, 'getCouriers']);
+    Route::get('/api/shipping/provider', [ShippingController::class, 'getShippingProvider']);
 
-// api.co.id shipping routes
-Route::post('/api/shipping/calculate-apicoid', [ShippingController::class, 'calculateShippingApiCoId']);
-Route::get('/api/shipping/villages', [ShippingController::class, 'searchVillages']);
+    // api.co.id shipping routes
+    Route::post('/api/shipping/calculate-apicoid', [ShippingController::class, 'calculateShippingApiCoId']);
+    Route::get('/api/shipping/villages', [ShippingController::class, 'searchVillages']);
+});
 
 // Category routes
 Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
@@ -119,7 +121,17 @@ Route::post('/cart/merge', [CartController::class, 'mergeGuestCart'])->name('car
 
 // Guest order tracking (public - no auth required)
 Route::get('/orders/tracking', [OrderController::class, 'tracking'])->name('orders.tracking');
-Route::post('/orders/search', [OrderController::class, 'searchOrder'])->name('orders.search');
+Route::post('/orders/search', [OrderController::class, 'searchOrder'])->name('orders.search')->middleware('throttle:10,1');
+
+// Detail pesanan & pembayaran: bisa diakses user login (pemilik) maupun tamu
+// (session tamu yang sama, atau sudah diverifikasi lewat /orders/search).
+// Kepemilikan dicek di controller.
+Route::get('/orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+Route::get('/orders/{order}/confirmation', [OrderController::class, 'confirmation'])->whereNumber('order')->name('orders.confirmation');
+Route::post('/midtrans/create-transaction', [App\Http\Controllers\MidtransController::class, 'createTransaction'])->name('midtrans.create-transaction')->middleware('throttle:20,1');
+Route::get('/midtrans/finish', [App\Http\Controllers\MidtransController::class, 'finish'])->name('midtrans.finish');
+Route::get('/midtrans/unfinish', [App\Http\Controllers\MidtransController::class, 'unfinish'])->name('midtrans.unfinish');
+Route::get('/midtrans/error', [App\Http\Controllers\MidtransController::class, 'error'])->name('midtrans.error');
 
 // Order store (public - guest checkout)
 Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
@@ -129,8 +141,6 @@ Route::post('/checkout/store', [OrderController::class, 'store'])->name('checkou
 Route::middleware(['ajax.auth'])->group(function () {
     // Order routes (authenticated)
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
-    Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
-    Route::get('/orders/{order}/confirmation', [OrderController::class, 'confirmation'])->name('orders.confirmation');
     Route::post('/orders/{order}/mark-delivered', [OrderController::class, 'markAsDelivered'])->name('orders.mark-delivered');
     
     // Rating routes
@@ -143,17 +153,10 @@ Route::middleware(['ajax.auth'])->group(function () {
     // Help routes
     Route::get('/help', [HelpController::class, 'index'])->name('help.index');
     
-    // Shipping pages
-    Route::get('/shipping/options', function () {
-        return Inertia::render('Shipping/Options');
-    })->name('shipping.options.page');
-    
     // Shipping routes
     Route::get('/shipping/provinces', [ShippingController::class, 'getProvinces'])->name('shipping.provinces');
     Route::get('/shipping/cities', [ShippingController::class, 'getCities'])->name('shipping.cities');
     Route::post('/shipping/calculate', [ShippingController::class, 'calculateShipping'])->name('shipping.calculate');
-    Route::get('/shipping/options', [ShippingController::class, 'getShippingOptions'])->name('shipping.options');
-    Route::post('/shipping/track', [ShippingController::class, 'trackShipment'])->name('shipping.track');
     
     // Digital Product routes (requires authentication)
     Route::get('/digital-products/download/{product}', [DigitalProductController::class, 'download'])->name('digital.download');
@@ -179,10 +182,6 @@ Route::middleware(['ajax.auth'])->group(function () {
     Route::get('/liked-products', [ProductLikeController::class, 'index'])->name('liked-products.index');
 
     // Midtrans Payment (authenticated)
-    Route::post('/midtrans/create-transaction', [App\Http\Controllers\MidtransController::class, 'createTransaction'])->name('midtrans.create-transaction');
-    Route::get('/midtrans/finish', [App\Http\Controllers\MidtransController::class, 'finish'])->name('midtrans.finish');
-    Route::get('/midtrans/unfinish', [App\Http\Controllers\MidtransController::class, 'unfinish'])->name('midtrans.unfinish');
-    Route::get('/midtrans/error', [App\Http\Controllers\MidtransController::class, 'error'])->name('midtrans.error');
 });
 
 // Midtrans Notification Webhook (public - no auth required)

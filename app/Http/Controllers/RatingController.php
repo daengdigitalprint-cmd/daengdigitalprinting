@@ -17,7 +17,7 @@ class RatingController extends Controller
         $order = Order::with(['items.product', 'rating'])
             ->where('id', $orderId)
             ->where('user_id', $user->id)
-            ->where('status', 'delivered')
+            ->whereIn('status', ['delivered', 'completed'])
             ->first();
 
         if (!$order) {
@@ -63,7 +63,7 @@ class RatingController extends Controller
 
         $order = Order::where('id', $orderId)
             ->where('user_id', $user->id)
-            ->where('status', 'delivered')
+            ->whereIn('status', ['delivered', 'completed'])
             ->first();
 
         if (!$order) {
