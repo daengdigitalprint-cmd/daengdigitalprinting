@@ -10,10 +10,22 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/js/app.ts'
             ],
+            // Entry SSR: `npm run build:ssr` -> bootstrap/ssr/ssr.js,
+            // jalankan di server dengan `php artisan inertia:start-ssr`.
+            ssr: 'resources/js/ssr.ts',
             refresh: true,
         }),
         tailwindcss(),
-        vue(),
+        vue({
+            template: {
+                // Biarkan URL absolut seperti src="/logo.png" apa adanya
+                // (disajikan langsung dari public/), bukan di-import oleh Vite.
+                transformAssetUrls: {
+                    base: null,
+                    includeAbsolute: false,
+                },
+            },
+        }),
     ],
     build: {
         rollupOptions: {
@@ -27,5 +39,6 @@ export default defineConfig({
             '@': '/resources/js',
         },
     },
-    publicDir: 'public',
+    // publicDir sengaja tidak diset: laravel-vite-plugin mematikannya agar isi
+    // public/ (index.php, storage, dll.) tidak tersalin ke public/build.
 });

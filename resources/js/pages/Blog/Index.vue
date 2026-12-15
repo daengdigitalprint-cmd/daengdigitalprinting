@@ -1,7 +1,7 @@
 <template>
   <StoreLayout>
     <SEO 
-      title="Blog - Daeng Digital Printing"
+      title="Blog"
       description="Baca tips, tutorial, dan informasi terbaru seputar digital printing, desain grafis, dan inovasi produk dari Daeng Digital Printing Makassar."
       keywords="blog digital printing, tips desain, tutorial cetak, artikel printing makassar"
       url="https://daengdigitalprinting.com/blog"
@@ -368,7 +368,7 @@ const getImageUrl = (url: string): string => {
   }
   
   // Check if we're in production/hosting environment
-  const isProduction = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+  const isProduction = typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
   
   if (isProduction) {
     // For hosting, try different storage paths based on common hosting configurations

@@ -72,7 +72,7 @@ class GenerateSitemapsCommand extends Command
             ],
             [
                 'loc' => url('/sitemap-products.xml'),
-                'lastmod' => Product::where('is_digital', false)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
+                'lastmod' => Product::where('is_active', true)->where('is_digital', false)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
             ],
             [
                 'loc' => url('/sitemap-categories.xml'),
@@ -90,7 +90,7 @@ class GenerateSitemapsCommand extends Command
             ],
             [
                 'loc' => url('/sitemap-digital-products.xml'),
-                'lastmod' => Product::where('is_digital', true)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
+                'lastmod' => Product::where('is_active', true)->where('is_digital', true)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
             ],
             [
                 'loc' => url('/sitemap-promos.xml'),
@@ -114,20 +114,7 @@ class GenerateSitemapsCommand extends Command
             return;
         }
 
-        $pages = [
-            ['loc' => route('home'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '1.0'],
-            ['loc' => route('products.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '0.9'],
-            ['loc' => route('categories.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'weekly', 'priority' => '0.8'],
-            ['loc' => route('promo.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '0.8'],
-            ['loc' => route('digital-products.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'weekly', 'priority' => '0.8'],
-            ['loc' => route('blog.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '0.8'],
-            ['loc' => route('about-us'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.7'],
-            ['loc' => route('how-to-order'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-            ['loc' => route('shipping-info'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-            ['loc' => route('faqs'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-            ['loc' => route('privacy-policy'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.5'],
-            ['loc' => route('help.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-        ];
+        $pages = \App\Http\Controllers\SitemapController::staticPages();
 
         Cache::put($cacheKey, $pages, now()->addHours(1));
         $this->info('Pages sitemap generated and cached');
@@ -146,6 +133,7 @@ class GenerateSitemapsCommand extends Command
         }
 
         $products = Product::select(['slug', 'updated_at'])
+            ->where('is_active', true)
             ->where('is_digital', false)
             ->orderBy('updated_at', 'desc')
             ->get()
@@ -173,6 +161,7 @@ class GenerateSitemapsCommand extends Command
         }
 
         $categories = Category::select(['slug', 'updated_at'])
+            ->where('is_active', true)
             ->orderBy('updated_at', 'desc')
             ->get()
             ->map(fn($category) => [
@@ -255,6 +244,7 @@ class GenerateSitemapsCommand extends Command
         }
 
         $digitalProducts = Product::select(['slug', 'updated_at'])
+            ->where('is_active', true)
             ->where('is_digital', true)
             ->orderBy('updated_at', 'desc')
             ->get()

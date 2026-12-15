@@ -1,7 +1,7 @@
 <template>
   <StoreLayout>
     <SEO 
-      title="Produk Digital - Daeng Digital Printing"
+      title="Produk Digital"
       description="Temukan produk digital berkualitas untuk kebutuhan desain dan bisnis Anda. Download template, mockup, dan file desain dari Daeng Digital Printing."
       keywords="produk digital, template desain, download file, digital printing makassar"
       url="https://daengdigitalprinting.com/digital-products"

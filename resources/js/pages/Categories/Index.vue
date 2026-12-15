@@ -1,7 +1,7 @@
 <template>
   <StoreLayout>
     <SEO 
-      title="Kategori Produk - Daeng Digital Printing"
+      title="Kategori Produk"
       description="Temukan kategori produk cetak lengkap di Daeng Digital Printing Makassar. Print on Paper, Kalender, Stiker, Merchandise, dan lainnya."
       keywords="kategori produk cetak, print on paper, kalender, stiker, merchandise, makassar"
       url="https://daengdigitalprinting.com/categories"

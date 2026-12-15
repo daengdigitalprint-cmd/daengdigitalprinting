@@ -105,3 +105,6 @@ sstoko.zip
 DGDigitalPrint.zip
 # Pengaturan ongkir dari panel admin (berisi API key)
 /storage/app/shipping_settings.php
+
+# Hasil build SSR (npm run build:ssr)
+/bootstrap/ssr

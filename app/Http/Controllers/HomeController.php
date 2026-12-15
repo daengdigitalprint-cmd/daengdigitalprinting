@@ -188,7 +188,7 @@ class HomeController extends Controller
             'meta' => [
                 'title' => 'Daeng Digital Printing - Percetakan Murah Makassar',
                 'description' => 'Percetakan murah Makassar untuk semua kebutuhan Anda! Cetak spanduk, banner, brosur, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau.',
-                'image' => asset('images/og-home.jpg'),
+                'image' => asset('images/logo.png'),
                 'url' => url('/'),
             ]
         ]);

@@ -12,7 +12,7 @@ declare global {
     }
 }
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'Daeng Digital Printing';
 
 // Initialize app with build-time Ziggy routes
 const initApp = async () => {
@@ -50,8 +50,9 @@ const initApp = async () => {
         }
 
         createInertiaApp({
-            title: (title) => `${title} - ${appName}`,
-            resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob<DefineComponent>('./Pages/**/*.vue')),
+            // Judul halaman sudah memuat nama toko (lihat SEO.vue), jadi jangan ditambah lagi
+            title: (title) => title || appName,
+            resolve: (name) => resolvePageComponent(`./pages/${name}.vue`, import.meta.glob<DefineComponent>('./pages/**/*.vue')),
             setup({ el, App, props, plugin }) {
                 try {
                     // Ensure element exists before mounting

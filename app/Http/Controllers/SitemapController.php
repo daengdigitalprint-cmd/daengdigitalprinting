@@ -28,7 +28,7 @@ class SitemapController extends Controller
                 ],
                 [
                     'loc' => url('/sitemap-products.xml'),
-                    'lastmod' => Product::where('is_digital', false)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
+                    'lastmod' => Product::where('is_active', true)->where('is_digital', false)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
                 ],
                 [
                     'loc' => url('/sitemap-categories.xml'),
@@ -46,7 +46,7 @@ class SitemapController extends Controller
                 ],
                 [
                     'loc' => url('/sitemap-digital-products.xml'),
-                    'lastmod' => Product::where('is_digital', true)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
+                    'lastmod' => Product::where('is_active', true)->where('is_digital', true)->latest('updated_at')->first()?->updated_at?->toISOString() ?? now()->toISOString()
                 ],
                 [
                     'loc' => url('/sitemap-promos.xml'),
@@ -65,32 +65,44 @@ class SitemapController extends Controller
      */
     public function pages(): Response
     {
-        // Try to get cached sitemap data first
-        $pages = Cache::get('sitemap.pages');
-        
-        if (!$pages) {
-            // Fallback to generating fresh data
-            $pages = [
-                ['loc' => route('home'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '1.0'],
-                ['loc' => route('products.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '0.9'],
-                ['loc' => route('categories.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'weekly', 'priority' => '0.8'],
-                ['loc' => route('banner-wisuda-makassar'), 'lastmod' => now()->toISOString(), 'changefreq' => 'weekly', 'priority' => '0.8'],
-                ['loc' => route('cetak-spanduk-online-makassar'), 'lastmod' => now()->toISOString(), 'changefreq' => 'weekly', 'priority' => '0.8'],
-                ['loc' => route('promo.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '0.8'],
-                ['loc' => route('digital-products.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'weekly', 'priority' => '0.8'],
-                ['loc' => route('blog.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'daily', 'priority' => '0.8'],
-                ['loc' => route('about-us'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.7'],
-                ['loc' => route('how-to-order'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-                ['loc' => route('shipping-info'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-                ['loc' => route('faqs'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-                ['loc' => route('privacy-policy'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.5'],
-                ['loc' => route('help.index'), 'lastmod' => now()->toISOString(), 'changefreq' => 'monthly', 'priority' => '0.6'],
-            ];
-        }
+        $pages = self::staticPages();
 
         return response()->view('sitemap.pages', compact('pages'))
             ->header('Content-Type', 'application/xml')
             ->header('Cache-Control', 'public, max-age=3600');
+    }
+
+    /**
+     * Daftar halaman statis publik yang boleh diindeks. Satu sumber untuk
+     * controller ini dan command sitemap:generate. Hanya halaman yang bisa
+     * dibuka tanpa login. lastmod sengaja tidak diisi karena tanggal "sekarang"
+     * di setiap request tidak akurat dan diabaikan Google.
+     */
+    public static function staticPages(): array
+    {
+        $page = fn (string $route, string $changefreq, string $priority) => [
+            'loc' => route($route),
+            'lastmod' => null,
+            'changefreq' => $changefreq,
+            'priority' => $priority,
+        ];
+
+        return [
+            $page('home', 'daily', '1.0'),
+            $page('products.index', 'daily', '0.9'),
+            $page('categories.index', 'weekly', '0.8'),
+            $page('cetak-spanduk-online-makassar', 'weekly', '0.9'),
+            $page('cetak-brosur-murah-makassar', 'weekly', '0.9'),
+            $page('banner-wisuda-makassar', 'weekly', '0.9'),
+            $page('promo.index', 'daily', '0.8'),
+            $page('digital-products.index', 'weekly', '0.8'),
+            $page('blog.index', 'daily', '0.8'),
+            $page('about-us', 'monthly', '0.7'),
+            $page('how-to-order', 'monthly', '0.6'),
+            $page('shipping-info', 'monthly', '0.6'),
+            $page('faqs', 'monthly', '0.6'),
+            $page('privacy-policy', 'monthly', '0.3'),
+        ];
     }
 
     /**
@@ -99,6 +111,7 @@ class SitemapController extends Controller
     public function products(): Response
     {
         $products = Product::select(['slug', 'updated_at'])
+            ->where('is_active', true)
             ->where('is_digital', false)
             ->orderBy('updated_at', 'desc')
             ->get()
@@ -120,6 +133,7 @@ class SitemapController extends Controller
     public function categories(): Response
     {
         $categories = Category::select(['slug', 'updated_at'])
+            ->where('is_active', true)
             ->orderBy('updated_at', 'desc')
             ->get()
             ->map(fn($category) => [
@@ -184,6 +198,7 @@ class SitemapController extends Controller
     public function digitalProducts(): Response
     {
         $digitalProducts = Product::select(['slug', 'updated_at'])
+            ->where('is_active', true)
             ->where('is_digital', true)
             ->orderBy('updated_at', 'desc')
             ->get()
@@ -218,23 +233,37 @@ class SitemapController extends Controller
      */
     public function robots(): Response
     {
+        // Catatan:
+        // - Tanpa garis miring di akhir agar "/cart" ikut terblokir (bukan hanya "/cart/...").
+        // - /build/assets TIDAK diblokir: Google butuh JS/CSS untuk me-render halaman.
+        // - /api/products tetap boleh (dipakai infinite scroll saat render).
+        $disallow = [
+            '/admin',
+            '/api/shipping',
+            '/checkout',
+            '/cart',
+            '/orders',
+            '/account',
+            '/settings',
+            '/payment',
+            '/transactions',
+            '/liked-products',
+            '/help',
+            '/rating',
+            '/midtrans',
+            '/login',
+            '/register',
+            '/forgot-password',
+            '/reset-password',
+            '/digital-products/download',
+        ];
+
         $content = "User-agent: *\n";
         $content .= "Allow: /\n";
-        $content .= "Allow: /cetak-spanduk-online-makassar\n";
-        $content .= "Allow: /banner-wisuda-makassar\n";
-        $content .= "Allow: /cetak-brosur-murah-makassar\n\n";
-        $content .= "Disallow: /admin/\n";
-        $content .= "Disallow: /api/\n";
-        $content .= "Disallow: /checkout/\n";
-        $content .= "Disallow: /cart/\n";
-        $content .= "Disallow: /orders/\n";
-        $content .= "Disallow: /account/\n";
-        $content .= "Disallow: /settings/\n";
-        $content .= "Disallow: /payment/\n";
-        $content .= "Disallow: /login\n";
-        $content .= "Disallow: /register\n";
-        $content .= "Disallow: /digital-products/download/\n";
-        $content .= "Disallow: /build/assets/\n\n";
+        foreach ($disallow as $path) {
+            $content .= "Disallow: {$path}\n";
+        }
+        $content .= "Disallow: /*?*search=\n\n";
         $content .= "Sitemap: " . url('/sitemap.xml') . "\n";
 
         return response($content)

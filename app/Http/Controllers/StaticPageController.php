@@ -61,4 +61,42 @@ class StaticPageController extends Controller
             ]
         ]);
     }
+
+    // ------------------------------------------------------------------
+    // Landing page kata kunci lokal (judul & deskripsi sama dengan SEO.vue
+    // di halaman masing-masing, supaya HTML server sudah lengkap).
+    // ------------------------------------------------------------------
+
+    public function bannerWisudaMakassar(): Response
+    {
+        return Inertia::render('BannerWisudaMakassar')->withViewData([
+            'meta' => [
+                'title' => 'Banner Wisuda Makassar Murah & Unik - Template Terbaik - ' . config('app.name'),
+                'description' => 'Banner wisuda Makassar murah dengan desain unik dan berkualitas tinggi. Pilih dari berbagai template menarik untuk wisuda Anda. Harga terjangkau, kualitas premium.',
+                'url' => route('banner-wisuda-makassar'),
+            ]
+        ]);
+    }
+
+    public function cetakSpandukOnlineMakassar(): Response
+    {
+        return Inertia::render('CetakSpandukOnlineMakassar')->withViewData([
+            'meta' => [
+                'title' => 'Cetak Spanduk Online Makassar Murah & Berkualitas - ' . config('app.name'),
+                'description' => 'Jasa cetak spanduk online Makassar dengan harga murah dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama. Hubungi sekarang!',
+                'url' => route('cetak-spanduk-online-makassar'),
+            ]
+        ]);
+    }
+
+    public function cetakBrosurMurahMakassar(): Response
+    {
+        return Inertia::render('CetakBrosurMurahMakassar')->withViewData([
+            'meta' => [
+                'title' => 'Cetak Brosur Murah Makassar Berkualitas - ' . config('app.name'),
+                'description' => 'Jasa cetak brosur murah Makassar dengan harga terjangkau dan kualitas premium. Pengerjaan cepat, desain custom, dan hasil tahan lama. Hubungi sekarang!',
+                'url' => route('cetak-brosur-murah-makassar'),
+            ]
+        ]);
+    }
 }

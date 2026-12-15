@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, Fragment, h } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 
 interface SEOProps {
@@ -11,11 +11,11 @@ interface SEOProps {
     type?: string;
     price?: number;
     currency?: string;
-    structuredData?: object;
+    robots?: string;
+    structuredData?: object | object[];
 }
 
 const page = usePage();
-const appName = page.props.name as string || 'Daeng Digital Printing';
 
 const props = withDefaults(defineProps<SEOProps>(), {
     title: '',
@@ -23,53 +23,100 @@ const props = withDefaults(defineProps<SEOProps>(), {
     keywords: 'percetakan, digital printing, spanduk, banner, brosur',
     image: '/images/logo.png',
     type: 'website',
-    currency: 'IDR'
+    currency: 'IDR',
+});
+
+const appName = computed(() => (page.props.name as string) || 'Daeng Digital Printing');
+
+// URL request dari server (tanpa query string) — tersedia juga saat SSR,
+// dan otomatis mengikuti domain yang sedang dipakai.
+const requestUrl = computed(() => {
+    const location = (page.props as any).ziggy?.location as string | undefined;
+    if (location) return location;
+    return typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
+});
+
+const origin = computed(() => {
+    try {
+        return new URL(requestUrl.value).origin;
+    } catch {
+        return '';
+    }
 });
 
 const absoluteImage = computed(() => {
-    if (props.image.startsWith('http')) return props.image;
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://daengdigitalprinting.com';
-    return `${origin}${props.image.startsWith('/') ? '' : '/'}${props.image}`;
+    if (/^https?:\/\//.test(props.image)) return props.image;
+    return `${origin.value}${props.image.startsWith('/') ? '' : '/'}${props.image}`;
 });
 
-const pageTitle = props.title || appName;
-const fullTitle = props.title ? `${props.title} - ${appName}` : `${appName} - Percetakan Murah Makassar`;
-const currentUrl = props.url || (typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '');
+const fullTitle = computed(() =>
+    props.title ? `${props.title} - ${appName.value}` : `${appName.value} - Percetakan Murah Makassar`,
+);
+
+// Deskripsi produk/blog sering berisi HTML dari editor: bersihkan & batasi 160 karakter
+const cleanDescription = computed(() => {
+    const text = (props.description || '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return text.length > 160 ? `${text.slice(0, 157).trimEnd()}...` : text;
+});
+
+const canonicalUrl = computed(() => props.url || requestUrl.value);
+
+const structuredDataList = computed(() => {
+    if (!props.structuredData) return [];
+    return Array.isArray(props.structuredData) ? props.structuredData : [props.structuredData];
+});
+
+// <Head> Inertia tidak mendukung v-html maupun komponen biasa, tetapi menerima
+// functional component yang mengembalikan vnode dengan teks anak. "<" di-escape
+// agar isi JSON tidak bisa menutup tag <script> lebih awal.
+const StructuredData = () =>
+    h(
+        Fragment,
+        structuredDataList.value.map((sd, index) =>
+            h(
+                'script',
+                { type: 'application/ld+json', 'head-key': `ld-json-${index}` },
+                JSON.stringify(sd).replace(/</g, '\\u003c'),
+            ),
+        ),
+    );
 </script>
 
 <template>
     <Head>
         <!-- Basic Meta Tags -->
         <title>{{ fullTitle }}</title>
-        <meta name="description" :content="description" />
-        <meta name="keywords" :content="keywords" />
-        
+        <meta head-key="description" name="description" :content="cleanDescription" />
+        <meta head-key="keywords" name="keywords" :content="keywords" />
+        <meta v-if="robots" head-key="robots" name="robots" :content="robots" />
+
         <!-- Open Graph Meta Tags -->
-        <meta property="og:title" :content="fullTitle" />
-        <meta property="og:description" :content="description" />
-        <meta property="og:image" :content="absoluteImage" />
-        <meta property="og:image:secure_url" :content="absoluteImage" />
-        <meta property="og:url" :content="currentUrl" />
-        <meta property="og:type" :content="type" />
-        <meta property="og:site_name" :content="appName" />
-        
+        <meta head-key="og:site_name" property="og:site_name" :content="appName" />
+        <meta head-key="og:locale" property="og:locale" content="id_ID" />
+        <meta head-key="og:title" property="og:title" :content="fullTitle" />
+        <meta head-key="og:description" property="og:description" :content="cleanDescription" />
+        <meta head-key="og:image" property="og:image" :content="absoluteImage" />
+        <meta head-key="og:url" property="og:url" :content="canonicalUrl" />
+        <meta head-key="og:type" property="og:type" :content="type" />
+
         <!-- Twitter Card Meta Tags -->
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="fullTitle" />
-        <meta name="twitter:description" :content="description" />
-        <meta name="twitter:image" :content="absoluteImage" />
-        
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="fullTitle" />
+        <meta head-key="twitter:description" name="twitter:description" :content="cleanDescription" />
+        <meta head-key="twitter:image" name="twitter:image" :content="absoluteImage" />
+
         <!-- Product Specific Meta Tags -->
-        <meta v-if="price" property="product:price:amount" :content="price.toString()" />
-        <meta v-if="currency" property="product:price:currency" :content="currency" />
-        
+        <meta v-if="price" head-key="product:price:amount" property="product:price:amount" :content="price.toString()" />
+        <meta v-if="price" head-key="product:price:currency" property="product:price:currency" :content="currency" />
+
         <!-- Canonical URL -->
-        <link rel="canonical" :href="currentUrl" />
-        
+        <link head-key="canonical" rel="canonical" :href="canonicalUrl" />
+
         <!-- Structured Data -->
-        <template v-if="structuredData">
-            <script v-if="Array.isArray(structuredData)" v-for="(sd, index) in structuredData" :key="index" type="application/ld+json" v-html="JSON.stringify(sd)"></script>
-            <script v-else type="application/ld+json" v-html="JSON.stringify(structuredData)"></script>
-        </template>
+        <StructuredData />
     </Head>
 </template>

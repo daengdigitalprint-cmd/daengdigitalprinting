@@ -91,19 +91,13 @@ Route::get('/faqs', [StaticPageController::class, 'faqs'])->name('faqs');
 Route::get('/privacy-policy', [StaticPageController::class, 'privacyPolicy'])->name('privacy-policy');
 
 // Banner Wisuda Makassar route
-Route::get('/banner-wisuda-makassar', function () {
-    return Inertia::render('BannerWisudaMakassar');
-})->name('banner-wisuda-makassar');
+Route::get('/banner-wisuda-makassar', [StaticPageController::class, 'bannerWisudaMakassar'])->name('banner-wisuda-makassar');
 
 // Cetak Spanduk Online Makassar route
-Route::get('/cetak-spanduk-online-makassar', function () {
-    return Inertia::render('CetakSpandukOnlineMakassar');
-})->name('cetak-spanduk-online-makassar');
+Route::get('/cetak-spanduk-online-makassar', [StaticPageController::class, 'cetakSpandukOnlineMakassar'])->name('cetak-spanduk-online-makassar');
 
 // Cetak Brosur Murah Makassar route
-Route::get('/cetak-brosur-murah-makassar', function () {
-    return Inertia::render('CetakBrosurMurahMakassar');
-})->name('cetak-brosur-murah-makassar');
+Route::get('/cetak-brosur-murah-makassar', [StaticPageController::class, 'cetakBrosurMurahMakassar'])->name('cetak-brosur-murah-makassar');
 
 // Checkout routes (public access)
 Route::get('/checkout', [OrderController::class, 'checkout'])->name('checkout.index');
@@ -220,8 +214,8 @@ require __DIR__.'/admin.php';
 
 // No content here, just removing the duplicates
 
-Route::fallback(function () {
-    return redirect()->route('404');
-});
+// URL yang tidak dikenal: tampilkan halaman 404 langsung dengan status 404
+// (bukan redirect 302 ke /404 yang menjawab 200 / soft 404).
+Route::fallback([NotFoundController::class, 'index']);
 
 

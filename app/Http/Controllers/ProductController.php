@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use App\Models\Product;
 use App\Models\Category;
@@ -13,7 +14,7 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Product::with('category');
+        $query = Product::with('category')->active();
         
         // Search functionality
         if ($request->has('search')) {
@@ -61,6 +62,9 @@ class ProductController extends Controller
 
     public function show(Product $product)
     {
+        // Produk nonaktif tidak boleh tampil (dan tidak diindeks) -> 404
+        abort_unless($product->is_active, 404);
+
         // Load product with category and format data
         $product->load('category');
         
@@ -92,8 +96,9 @@ class ProductController extends Controller
             'reviewCount' => $ratingCount,
             'stock' => $product->stock,
             'category' => $product->category ? $product->category->name : 'Uncategorized',
-            'brand' => $product->product_details['brand'] ?? 'Brand',
-            'weight' => $product->product_details['dimensions'] ?? '1 kg',
+            'category_slug' => $product->category?->slug,
+            'brand' => $product->product_details['brand'] ?? config('app.name'),
+            'weight' => $product->product_details['weight'] ?? '1 kg',
             'dimensions' => $product->product_details['dimensions'] ?? '10 x 10 x 10 cm',
             'warranty' => $product->product_details['warranty'] ?? '1 tahun',
             'seller' => config('store.seller'),
@@ -107,6 +112,7 @@ class ProductController extends Controller
                     'rating' => $rating->rating,
                     'comment' => $rating->comment,
                     'date' => $rating->created_at->format('d M Y'),
+                    'date_iso' => $rating->created_at->toDateString(),
                 ];
             })->toArray()
         ];
@@ -154,8 +160,8 @@ class ProductController extends Controller
             ]
         ])->withViewData([
             'meta' => [
-                'title' => $product->name,
-                'description' => substr(strip_tags($product->description), 0, 160),
+                'title' => $product->name . ' - ' . config('app.name'),
+                'description' => Str::limit(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string) $product->description)))), 157),
                 'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
                 'url' => route('products.show', $product->slug),
                 'type' => 'product',

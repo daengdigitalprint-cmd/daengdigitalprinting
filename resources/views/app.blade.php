@@ -5,34 +5,54 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        {{-- Dynamic Meta Tags for Social Sharing (Server-side) --}}
-        @if(isset($meta))
-            <title>{{ $meta['title'] ?? config('app.name') }}</title>
-            <meta name="description" content="{{ $meta['description'] ?? '' }}">
-            <link rel="canonical" href="{{ $meta['url'] ?? url()->current() }}">
-
-            <!-- Open Graph / Facebook -->
-            <meta property="og:type" content="{{ $meta['type'] ?? 'website' }}">
-            <meta property="og:url" content="{{ $meta['url'] ?? url()->current() }}">
-            <meta property="og:title" content="{{ $meta['title'] ?? config('app.name') }}">
-            <meta property="og:description" content="{{ $meta['description'] ?? '' }}">
-            <meta property="og:image" content="{{ $meta['image'] ?? asset('images/og-default.jpg') }}">
-            @if(isset($meta['image']))
-                <meta property="og:image:secure_url" content="{{ $meta['image'] }}">
-            @endif
-
-            <!-- Twitter -->
-            <meta name="twitter:card" content="summary_large_image">
-            <meta name="twitter:url" content="{{ $meta['url'] ?? url()->current() }}">
-            <meta name="twitter:title" content="{{ $meta['title'] ?? config('app.name') }}">
-            <meta name="twitter:description" content="{{ $meta['description'] ?? '' }}">
-            <meta name="twitter:image" content="{{ $meta['image'] ?? asset('images/og-default.jpg') }}">
-
-            @if(isset($meta['price']))
-                <meta property="product:price:amount" content="{{ $meta['price'] }}">
-                <meta property="product:price:currency" content="IDR">
-            @endif
+        {{--
+            Meta SEO dirender di server agar terbaca crawler tanpa menjalankan JS.
+            Atribut `inertia` membuat tag ini diganti (bukan diduplikasi) oleh
+            <Head> / komponen SEO.vue setelah aplikasi Vue berjalan.
+        --}}
+        @php
+            // Jalankan SSR lebih awal (sama seperti @inertiaHead). Jika SSR aktif,
+            // head dari SSR sudah lengkap sehingga meta fallback di bawah dilewati.
+            if (!isset($__inertiaSsrDispatched)) {
+                $__inertiaSsrDispatched = true;
+                $__inertiaSsrResponse = app(\Inertia\Ssr\Gateway::class)->dispatch($page);
+            }
+            $siteName = config('app.name');
+            $meta = $meta ?? [];
+            $metaTitle = $meta['title'] ?? ($siteName . ' - Percetakan Murah Makassar');
+            $metaDescription = $meta['description'] ?? 'Percetakan digital terpercaya di Makassar. Cetak spanduk, banner, brosur, kartu nama, dan media promosi lainnya dengan kualitas terbaik dan harga terjangkau.';
+            $metaUrl = $meta['url'] ?? url()->current();
+            $metaImage = $meta['image'] ?? asset('images/logo.png');
+            $metaRobots = $meta['robots'] ?? null;
+        @endphp
+        @unless($__inertiaSsrResponse)
+        <title inertia>{{ $metaTitle }}</title>
+        <meta inertia name="description" content="{{ $metaDescription }}">
+        @if($metaRobots)
+            <meta inertia name="robots" content="{{ $metaRobots }}">
         @endif
+        <link inertia rel="canonical" href="{{ $metaUrl }}">
+
+        <!-- Open Graph / Facebook -->
+        <meta inertia property="og:site_name" content="{{ $siteName }}">
+        <meta inertia property="og:locale" content="id_ID">
+        <meta inertia property="og:type" content="{{ $meta['type'] ?? 'website' }}">
+        <meta inertia property="og:url" content="{{ $metaUrl }}">
+        <meta inertia property="og:title" content="{{ $metaTitle }}">
+        <meta inertia property="og:description" content="{{ $metaDescription }}">
+        <meta inertia property="og:image" content="{{ $metaImage }}">
+
+        <!-- Twitter -->
+        <meta inertia name="twitter:card" content="summary_large_image">
+        <meta inertia name="twitter:title" content="{{ $metaTitle }}">
+        <meta inertia name="twitter:description" content="{{ $metaDescription }}">
+        <meta inertia name="twitter:image" content="{{ $metaImage }}">
+
+        @if(isset($meta['price']))
+            <meta inertia property="product:price:amount" content="{{ $meta['price'] }}">
+            <meta inertia property="product:price:currency" content="IDR">
+        @endif
+        @endunless
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" crossorigin="anonymous" />
@@ -46,11 +66,11 @@
                     $cssFile = $manifest['resources/css/app.css']['file'] ?? null;
                     $jsFile = $manifest['resources/js/app.ts']['file'] ?? null;
                 @endphp
-                
+
                 @if($cssFile)
                     <link rel="stylesheet" href="{{ asset('build/' . $cssFile) }}">
                 @endif
-                
+
                 @if($jsFile)
                     <script type="module" src="{{ asset('build/' . $jsFile) }}"></script>
                 @endif

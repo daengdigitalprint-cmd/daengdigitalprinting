@@ -125,7 +125,7 @@ class BlogController extends Controller
             'meta' => [
                 'title' => $blog->getMetaTitle(),
                 'description' => $blog->getMetaDescription(),
-                'image' => $blog->featured_image_url ?: asset('images/og-default.jpg'),
+                'image' => $blog->featured_image_url ?: asset('images/logo.png'),
                 'url' => route('blog.show', $blog->slug),
                 'type' => 'article',
             ]

@@ -35,7 +35,7 @@ defineProps<Props>();
 <template>
     <StoreLayout>
         <SEO 
-            title="Promo - Daeng Digital Printing"
+            title="Promo"
             description="Temukan promo spesial dan diskon menarik untuk produk cetak di Daeng Digital Printing Makassar. Hemat lebih banyak untuk kebutuhan printing Anda!"
             keywords="promo cetak makassar, diskon printing, promo spanduk, promo banner murah"
             url="https://daengdigitalprinting.com/promo"

@@ -64,7 +64,7 @@ const getIcon = (iconName: string) => {
 <template>
     <StoreLayout>
         <SEO 
-            title="Bantuan - Daeng Digital Printing"
+            title="Bantuan"
             description="Pusat bantuan Daeng Digital Printing. Temukan jawaban untuk pertanyaan Anda tentang pemesanan, pengiriman, pembayaran, dan layanan cetak kami."
             keywords="bantuan, customer service, FAQ, pusat bantuan, digital printing makassar"
             url="https://daengdigitalprinting.com/help"

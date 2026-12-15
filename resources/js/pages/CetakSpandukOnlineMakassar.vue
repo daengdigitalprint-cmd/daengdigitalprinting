@@ -193,7 +193,7 @@ const localBusinessSchema = computed(() => ({
   "@type": "LocalBusiness",
   "name": appName.value,
   "description": `Jasa cetak spanduk online Makassar dengan harga murah dan kualitas premium dari ${appName.value}`,
-  "url": window.location.origin,
+  "url": new URL((page.props as any).ziggy.location).origin,
   "telephone": "+6285159205506",
   "address": {
     "@type": "PostalAddress",

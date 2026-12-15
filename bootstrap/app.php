@@ -38,5 +38,18 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // 404 dari route-model binding (mis. slug produk tidak ada) atau abort(404)
+        // ditampilkan dengan halaman 404 toko, tetap berstatus 404.
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e, \Illuminate\Http\Request $request) {
+            if ($request->expectsJson() || !$request->isMethod('GET') || $request->is('api/*', 'admin/*', 'build/*')) {
+                return null;
+            }
+
+            // Exception binding bisa terjadi sebelum HandleInertiaRequests berjalan,
+            // jadi jalankan middleware itu agar shared props (auth, name, ziggy) tersedia.
+            return app(HandleInertiaRequests::class)->handle(
+                $request,
+                fn ($req) => app(\App\Http\Controllers\NotFoundController::class)->index($req)
+            );
+        });
     })->create();

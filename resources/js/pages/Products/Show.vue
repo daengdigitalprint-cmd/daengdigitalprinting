@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
 import {
@@ -27,6 +27,7 @@ interface Product {
     reviewCount: number;
     stock: number;
     category: string;
+    category_slug?: string | null;
     brand: string;
     weight: string;
     dimensions: string;
@@ -50,6 +51,7 @@ interface Product {
         rating: number;
         comment: string;
         date: string;
+        date_iso?: string;
         images?: string[];
     }>;
 }
@@ -279,13 +281,27 @@ const averageRating = computed(() => {
 });
 
 // JSON-LD Schema Markup for SEO
+const page = usePage();
+const siteOrigin = computed(() => {
+    try {
+        return new URL((page.props as any).ziggy?.location).origin;
+    } catch {
+        return 'https://daengdigitalprinting.com';
+    }
+});
+const productUrl = computed(() => `${siteOrigin.value}/products/${props.product.slug}`);
+const plainDescription = computed(() =>
+    (props.product.description || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(),
+);
+
 const jsonLd = computed(() => {
+    const images = [props.product.image, ...(props.product.images || [])].filter(Boolean);
     const schema: any = {
         '@context': 'https://schema.org',
         '@type': 'Product',
         'name': props.product.name,
-        'description': props.product.description?.substring(0, 500),
-        'image': props.product.image,
+        'description': plainDescription.value.substring(0, 500),
+        'image': images,
         'sku': `DDP-${props.product.id}`,
         'brand': {
             '@type': 'Brand',
@@ -293,9 +309,10 @@ const jsonLd = computed(() => {
         },
         'offers': {
             '@type': 'Offer',
-            'url': typeof window !== 'undefined' ? window.location.href : '',
+            'url': productUrl.value,
             'priceCurrency': 'IDR',
             'price': props.product.price,
+            'itemCondition': 'https://schema.org/NewCondition',
             'availability': props.product.stock > 0
                 ? 'https://schema.org/InStock'
                 : 'https://schema.org/OutOfStock',
@@ -306,11 +323,11 @@ const jsonLd = computed(() => {
         }
     };
 
-    if (averageRating.value > 0) {
+    if (averageRating.value > 0 && props.product.reviewCount > 0) {
         schema.aggregateRating = {
             '@type': 'AggregateRating',
             'ratingValue': averageRating.value.toFixed(1),
-            'reviewCount': props.product.reviewCount || 1,
+            'reviewCount': props.product.reviewCount,
             'bestRating': '5',
             'worstRating': '1'
         };
@@ -326,39 +343,34 @@ const jsonLd = computed(() => {
                 'bestRating': '5'
             },
             'reviewBody': r.comment,
-            'datePublished': r.date
+            // Format ISO 8601 (YYYY-MM-DD) sesuai syarat schema.org
+            'datePublished': r.date_iso || undefined
         }));
     }
+
+    const breadcrumb: any[] = [
+        { '@type': 'ListItem', 'position': 1, 'name': 'Beranda', 'item': `${siteOrigin.value}/` },
+        { '@type': 'ListItem', 'position': 2, 'name': 'Produk', 'item': `${siteOrigin.value}/products` },
+    ];
+    if (props.product.category_slug) {
+        breadcrumb.push({
+            '@type': 'ListItem',
+            'position': 3,
+            'name': props.product.category,
+            'item': `${siteOrigin.value}/categories/${props.product.category_slug}`
+        });
+    }
+    breadcrumb.push({
+        '@type': 'ListItem',
+        'position': breadcrumb.length + 1,
+        'name': props.product.name,
+        'item': productUrl.value
+    });
 
     return [schema, {
         '@context': 'https://schema.org',
         '@type': 'BreadcrumbList',
-        'itemListElement': [
-            {
-                '@type': 'ListItem',
-                'position': 1,
-                'name': 'Beranda',
-                'item': 'https://daengdigitalprinting.com'
-            },
-            {
-                '@type': 'ListItem',
-                'position': 2,
-                'name': 'Produk',
-                'item': 'https://daengdigitalprinting.com/products'
-            },
-            {
-                '@type': 'ListItem',
-                'position': 3,
-                'name': props.product.category || 'Kategori',
-                'item': `https://daengdigitalprinting.com/products?category=${encodeURIComponent(props.product.category || '')}`
-            },
-            {
-                '@type': 'ListItem',
-                'position': 4,
-                'name': props.product.name,
-                'item': typeof window !== 'undefined' ? window.location.href : `https://daengdigitalprinting.com/products/${props.product.slug}`
-            }
-        ]
+        'itemListElement': breadcrumb
     }];
 });
 </script>
@@ -367,9 +379,9 @@ const jsonLd = computed(() => {
     <StoreLayout>
         <SEO 
             :title="product.name"
-            :description="product.description?.substring(0, 160)"
+            :description="plainDescription"
             :image="product.image"
-            :url="`https://daengdigitalprinting.com/products/${product.slug}`"
+            :url="productUrl"
             type="product"
             :price="product.price"
             :structuredData="jsonLd"

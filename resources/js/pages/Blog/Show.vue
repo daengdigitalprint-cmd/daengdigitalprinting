@@ -1,7 +1,7 @@
 <template>
   <StoreLayout>
     <SEO 
-      :title="`${blog.title} - Blog Daeng Digital Printing`"
+      :title="blog.title"
       :description="blog.excerpt || blog.title"
       :keywords="`${blog.category?.name || 'blog'}, digital printing, ${blog.title}`"
       type="article"
