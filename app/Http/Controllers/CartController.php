@@ -73,18 +73,32 @@ class CartController extends Controller
     private function formatItem(Cart $item): array
     {
         $product = $item->product;
+        $max = $this->maxQuantity($product);
+
+        // Status ketersediaan, supaya item yang tidak bisa dibeli ditandai di
+        // keranjang dan tidak ikut checkout (sebelumnya baru ditolak saat
+        // pesanan dibuat).
+        $status = match (true) {
+            !$product->is_active => 'inactive',
+            $max < 1 => 'out_of_stock',
+            $item->quantity > $max => 'exceeds_stock',
+            default => 'available',
+        };
 
         return [
             'id' => $item->id,
             'product_id' => $item->product_id,
             'quantity' => $item->quantity,
+            'status' => $status,
+            'max_quantity' => $max,
             'product' => [
                 'id' => $product->id,
                 'name' => $product->name,
                 'slug' => $product->slug,
                 'price' => (int) $product->price,
                 'original_price' => $product->original_price ? (int) $product->original_price : null,
-                'stock' => (int) $product->stock,
+                // Produk digital tidak punya stok fisik
+                'stock' => $product->is_digital ? null : (int) $product->stock,
                 'weight' => $product->weight,
                 'image' => $product->image_url,
                 'image_url' => $product->image_url,
@@ -111,11 +125,12 @@ class CartController extends Controller
             ->filter(fn (Cart $item) => $item->product !== null)
             ->values();
 
-        $total = $cartItems->sum(function ($item) {
-            return $item->quantity * $item->product->price;
-        });
-
         $cartItems = $cartItems->map(fn (Cart $item) => $this->formatItem($item))->all();
+
+        // Total hanya dari item yang bisa dibeli
+        $total = collect($cartItems)
+            ->where('status', 'available')
+            ->sum(fn ($item) => $item['quantity'] * $item['product']['price']);
 
         $sessionId = null;
         if (!Auth::check()) {
@@ -211,10 +226,14 @@ class CartController extends Controller
             'quantity' => 'required|integer|min:1',
         ]);
 
-        $max = $cart->product ? $this->maxQuantity($cart->product) : 0;
+        $max = ($cart->product && $cart->product->is_active) ? $this->maxQuantity($cart->product) : 0;
         if ((int) $request->quantity > $max) {
             return response()->json([
-                'message' => $max > 0 ? "Stok tersedia hanya {$max}" : 'Stok produk ini sedang habis',
+                'message' => match (true) {
+                    !$cart->product || !$cart->product->is_active => 'Produk ini sedang tidak tersedia',
+                    $max > 0 => "Stok tersedia hanya {$max}",
+                    default => 'Stok produk ini sedang habis',
+                },
             ], 422);
         }
 

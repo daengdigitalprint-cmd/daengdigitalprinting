@@ -176,6 +176,12 @@ onMounted(() => {
                     return;
                 }
                 
+                // Halaman keranjang sudah membawa datanya sendiri (hydrateCart);
+                // tidak perlu memuat ulang /cart
+                if (page.component === 'Cart/Index') {
+                    return;
+                }
+
                 // Check if user is authenticated before loading cart
                 const hasAuthCookie = document.cookie.includes('laravel_session') || document.cookie.includes('XSRF-TOKEN');
                 
@@ -533,7 +539,8 @@ onUnmounted(() => {
     </div>
     
     <!-- Floating WhatsApp Chat Button -->
-    <div class="fixed bottom-12 right-4 z-50">
+    <!-- Di keranjang (HP) tombol dinaikkan agar tidak menutupi bilah checkout -->
+    <div :class="['fixed right-4 z-50', page.component === 'Cart/Index' ? 'bottom-36 lg:bottom-12' : 'bottom-12']">
         <!-- Chat Toggle Button -->
         <div class="relative">
             <!-- Chat Popup -->

@@ -4,19 +4,28 @@ import {
     getCSRFTokenInfo,
 } from '@/lib/domUtils';
 
-interface CartItem {
+export type CartItemStatus = 'available' | 'inactive' | 'out_of_stock' | 'exceeds_stock';
+
+export interface CartItem {
     id: number;
     product_id: number;
     quantity: number;
+    /** Dari server: apakah item ini bisa dibeli sekarang */
+    status?: CartItemStatus;
+    max_quantity?: number;
     product: {
         id: number;
         name: string;
         slug?: string;
         price: number;
+        original_price?: number | null;
         image: string;
         image_url?: string;
-        stock: number;
+        /** null untuk produk digital */
+        stock: number | null;
         weight?: number;
+        is_active?: boolean;
+        is_digital?: boolean;
     };
     created_at?: string;
     updated_at?: string;
