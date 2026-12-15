@@ -279,12 +279,13 @@ class OrderController extends Controller
         return ['items' => $items, 'notices' => $notices];
     }
 
+    /**
+     * Halaman voucher lama: voucher sekarang dipilih di jendela "Pilih
+     * Voucher" pada halaman checkout.
+     */
     public function vouchers(Request $request)
     {
-        return $this->renderCheckout('Checkout/Vouchers', [
-            'checkoutItems' => [],
-            ...$this->getCheckoutSharedData(),
-        ]);
+        return redirect()->route('checkout.index');
     }
 
     /**
@@ -305,7 +306,11 @@ class OrderController extends Controller
 
     private function getCheckoutSharedData(): array
     {
-        $activeVouchers = \App\Models\Promo::active()->get()->map(function ($voucher) {
+        $activeVouchers = \App\Models\Promo::active()
+            ->whereColumn('used_count', '<', 'usage_limit')
+            ->orderBy('min_purchase')
+            ->get()
+            ->map(function ($voucher) {
             return [
                 'id' => $voucher->id,
                 'code' => $voucher->code,
@@ -1035,11 +1040,15 @@ class OrderController extends Controller
     public function validateVoucher(Request $request)
     {
         $request->validate([
-            'code' => 'required|string',
-            'subtotal' => 'required|numeric|min:0'
+            'code' => 'required|string|max:50',
+            'subtotal' => 'required|numeric|min:0',
+            'all_digital' => 'nullable|boolean',
+        ], [
+            'code.required' => 'Masukkan kode voucher.',
+            'code.max' => 'Kode voucher terlalu panjang.',
         ]);
 
-        $code = strtoupper($request->input('code'));
+        $code = strtoupper(trim((string) $request->input('code')));
         $subtotal = $request->input('subtotal');
 
         $voucher = \App\Models\Promo::active()
@@ -1066,6 +1075,13 @@ class OrderController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Minimal pembelian Rp ' . number_format($voucher->min_purchase, 0, ',', '.')
+            ]);
+        }
+
+        if ($voucher->type === 'shipping' && $request->boolean('all_digital')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Voucher gratis ongkir tidak berlaku untuk produk digital (tanpa ongkir).'
             ]);
         }
 

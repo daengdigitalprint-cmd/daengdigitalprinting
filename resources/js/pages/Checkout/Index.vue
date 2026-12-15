@@ -777,12 +777,12 @@ const formatPrice = (price: number) => {
 
 
 // Voucher methods
-const applyVoucher = async (isRetry: boolean = false) => {
+const applyVoucher = async (isRetry: boolean = false): Promise<boolean> => {
     if (!form.value.voucherCode.trim()) {
         voucherMessage.value = 'Masukkan kode voucher';
         isVoucherValid.value = false;
         voucherDiscount.value = 0;
-        return;
+        return false;
     }
 
     isVoucherValidating.value = true;
@@ -798,7 +798,8 @@ const applyVoucher = async (isRetry: boolean = false) => {
             },
             body: JSON.stringify({
                 code: form.value.voucherCode,
-                subtotal: subtotal.value
+                subtotal: subtotal.value,
+                all_digital: isAllDigital.value,
             }),
             credentials: 'same-origin'
         });
@@ -808,7 +809,10 @@ const applyVoucher = async (isRetry: boolean = false) => {
             return await applyVoucher(true);
         }
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok && !data.message) {
+            data.message = response.status === 422 ? 'Kode voucher tidak valid.' : 'Voucher belum bisa diperiksa. Coba lagi.';
+        }
 
         if (data.success) {
             voucherMessage.value = data.message;
@@ -824,8 +828,9 @@ const applyVoucher = async (isRetry: boolean = false) => {
             
             // Update saved form data
             saveFormData();
+            return true;
         } else {
-            voucherMessage.value = data.message;
+            voucherMessage.value = data.message || 'Voucher tidak bisa dipakai.';
             isVoucherValid.value = false;
             voucherDiscount.value = 0;
             appliedVoucher.value = null;
@@ -845,6 +850,7 @@ const applyVoucher = async (isRetry: boolean = false) => {
     } finally {
         isVoucherValidating.value = false;
     }
+    return false;
 };
 
 
@@ -860,28 +866,69 @@ const removeVoucher = () => {
     saveFormData();
 };
 
+// Voucher yang belum memenuhi minimal belanja tetap tampil (redup) beserta
+// kekurangannya. Gratis ongkir disembunyikan bila semua produk digital.
 const filteredVouchers = computed(() => {
-    let vouchers = props.activeVouchers.filter(voucher => 
-        voucher.status === 'active' && 
+    let vouchers = props.activeVouchers.filter(voucher =>
+        voucher.status === 'active' &&
         voucher.used_count < voucher.usage_limit &&
-        canApplyVoucher(voucher)
+        !(isAllDigital.value && voucher.type === 'shipping')
     );
-    
+
     if (voucherSearchQuery.value) {
         const query = voucherSearchQuery.value.toLowerCase();
-        vouchers = vouchers.filter(voucher => 
-            voucher.code.toLowerCase().includes(query) ||
-            voucher.name.toLowerCase().includes(query) ||
-            voucher.description.toLowerCase().includes(query)
+        vouchers = vouchers.filter(voucher =>
+            (voucher.code || '').toLowerCase().includes(query) ||
+            (voucher.name || '').toLowerCase().includes(query) ||
+            (voucher.description || '').toLowerCase().includes(query)
         );
     }
-    
-    return vouchers;
+
+    // Yang bisa dipakai lebih dulu
+    return [...vouchers].sort((a, b) => Number(voucherShortfall(a) > 0) - Number(voucherShortfall(b) > 0));
 });
 
-const canApplyVoucher = (voucher: any) => {
-    return subtotal.value >= voucher.min_purchase;
+const voucherShortfall = (voucher: any) => Math.max(0, (voucher.min_purchase || 0) - subtotal.value);
+const usableVoucherCount = computed(() => filteredVouchers.value.filter(v => voucherShortfall(v) === 0).length);
+
+const voucherTerms = (voucher: any) => {
+    const parts = [voucher.min_purchase > 0 ? `Min. belanja ${formatPrice(voucher.min_purchase)}` : 'Tanpa minimal belanja'];
+    if (voucher.type === 'percentage' && voucher.max_discount) parts.push(`maks. potongan ${formatPrice(voucher.max_discount)}`);
+    return parts.join(' · ');
 };
+
+const formatVoucherDate = (date: string) => {
+    // Tanggal 'YYYY-MM-DD' dibaca sebagai tanggal lokal (bukan UTC)
+    const [y, m, d] = String(date).split('-').map(Number);
+    if (!y || !m || !d) return date;
+    return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+// ----- Jendela pilih voucher -----
+const voucherCodeInput = ref('');
+const voucherModalError = ref('');
+const voucherCodeInputEl = ref<HTMLInputElement | null>(null);
+let voucherModalOpener: HTMLElement | null = null;
+
+const closeVouchersModal = () => {
+    showVouchersModal.value = false;
+    voucherModalError.value = '';
+    nextTick(() => voucherModalOpener?.focus());
+};
+
+const applyCodeFromModal = async () => {
+    const code = voucherCodeInput.value.trim().toUpperCase();
+    if (!code) return;
+    form.value.voucherCode = code;
+    voucherModalError.value = '';
+    if (await applyVoucher()) {
+        voucherCodeInput.value = '';
+        closeVouchersModal();
+    } else {
+        voucherModalError.value = voucherMessage.value || 'Voucher tidak bisa dipakai.';
+    }
+};
+
 
 const getVoucherValue = (voucher: any) => {
     switch (voucher.type) {
@@ -900,10 +947,16 @@ const clearVoucherSearch = () => {
     voucherSearchQuery.value = '';
 };
 
-const selectVoucherFromModal = (voucher: any) => {
+const selectVoucherFromModal = async (voucher: any) => {
+    if (voucherShortfall(voucher) > 0 || isVoucherValidating.value) return;
     form.value.voucherCode = voucher.code;
-    applyVoucher();
-    showVouchersModal.value = false;
+    voucherModalError.value = '';
+    if (await applyVoucher()) {
+        closeVouchersModal();
+    } else {
+        // Tetap di jendela agar pembeli tahu alasannya
+        voucherModalError.value = voucherMessage.value || 'Voucher tidak bisa dipakai.';
+    }
 };
 
 
@@ -1421,7 +1474,10 @@ const goBack = () => {
 };
 
 const goToVouchers = () => {
+    voucherModalOpener = document.activeElement as HTMLElement | null;
+    voucherModalError.value = '';
     showVouchersModal.value = true;
+    nextTick(() => voucherCodeInputEl.value?.focus());
 };
 </script>
 
@@ -1997,13 +2053,18 @@ const goToVouchers = () => {
                                     <h2 class="text-lg font-bold text-gray-900">Voucher Diskon</h2>
                                 </div>
                                 <button
+                                    type="button"
+                                    aria-haspopup="dialog"
                                     @click="goToVouchers"
-                                    class="text-red-600 hover:text-red-700 text-xs font-black uppercase tracking-widest border border-red-200 bg-red-50 px-3 py-1.5 rounded-xl transition-all active:scale-95"
+                                    class="text-red-700 hover:text-red-800 text-sm font-semibold border border-red-200 bg-red-50 px-3 py-1.5 rounded-xl transition-all active:scale-95"
                                 >
-                                    Pilih Voucher
+                                    {{ appliedVoucher ? 'Ganti Voucher' : 'Pilih Voucher' }}
                                 </button>
                             </div>
                         </div>
+
+                        <!-- Pesan voucher gagal (mis. minimal belanja, kuota habis) -->
+                        <p v-if="!appliedVoucher && voucherMessage" role="alert" class="px-4 py-3 text-sm text-red-600">{{ voucherMessage }}</p>
 
                         <!-- Applied Voucher -->
                         <div v-if="appliedVoucher" class="p-4">
@@ -2020,6 +2081,9 @@ const goToVouchers = () => {
                                             <div class="text-xs font-black text-red-600 uppercase tracking-widest">{{ appliedVoucher.code }}</div>
                                             <div class="text-xs font-black text-red-700 uppercase tracking-wider">
                                                 Diskon: {{ formatPrice(voucherDiscount) }}
+                                            </div>
+                                            <div v-if="appliedVoucher.type === 'shipping' && !hasShippingSelected" class="text-sm text-gray-600 mt-0.5">
+                                                Potongan ongkir dihitung setelah Anda memilih pengiriman.
                                             </div>
                                         </div>
                                     </div>
@@ -2237,86 +2301,124 @@ const goToVouchers = () => {
         </div>
 
         <!-- Voucher Selection Modal -->
-        <div v-if="showVouchersModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4 sm:p-0">
-            <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        <div v-if="showVouchersModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4 sm:p-0" @click.self="closeVouchersModal">
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="voucher-modal-title"
+                class="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+                @keydown.esc="closeVouchersModal"
+            >
                 <div class="p-4 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gray-50">
                     <div class="flex items-center space-x-3">
                         <div class="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
-                            <Ticket class="w-5 h-5 text-red-600" />
+                            <Ticket class="w-5 h-5 text-red-600" aria-hidden="true" />
                         </div>
                         <div>
-                            <h3 class="text-lg font-bold text-gray-900">Pilih Voucher</h3>
-                            <p class="text-sm text-gray-500">Tersedia {{ filteredVouchers.length }} voucher untuk Anda</p>
+                            <h3 id="voucher-modal-title" class="text-lg font-bold text-gray-900">Pilih Voucher</h3>
+                            <p class="text-sm text-gray-500">{{ usableVoucherCount }} dari {{ filteredVouchers.length }} voucher bisa dipakai</p>
                         </div>
                     </div>
-                    <button @click="showVouchersModal = false" class="text-gray-400 hover:text-gray-600 hover:bg-gray-200 p-2 rounded-full transition-colors">
-                        <X class="w-6 h-6" />
+                    <button type="button" aria-label="Tutup" @click="closeVouchersModal" class="text-gray-400 hover:text-gray-600 hover:bg-gray-200 p-2 rounded-full transition-colors">
+                        <X class="w-6 h-6" aria-hidden="true" />
                     </button>
                 </div>
-                
+
+                <!-- Ketik kode voucher -->
+                <form class="px-4 sm:px-6 pt-4 bg-white" @submit.prevent="applyCodeFromModal">
+                    <label for="voucher-code-input" class="block text-sm font-medium text-gray-700 mb-1">Punya kode voucher?</label>
+                    <div class="flex gap-2">
+                        <input
+                            id="voucher-code-input"
+                            ref="voucherCodeInputEl"
+                            v-model="voucherCodeInput"
+                            type="text"
+                            autocomplete="off"
+                            autocapitalize="characters"
+                            maxlength="50"
+                            placeholder="Masukkan kode"
+                            :aria-invalid="!!voucherModalError"
+                            :aria-describedby="voucherModalError ? 'voucher-modal-error' : undefined"
+                            class="flex-1 min-w-0 px-3 py-2.5 border border-gray-300 rounded-xl uppercase focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                        />
+                        <button
+                            type="submit"
+                            :disabled="!voucherCodeInput.trim() || isVoucherValidating"
+                            class="px-4 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Pakai
+                        </button>
+                    </div>
+                    <p v-if="voucherModalError" id="voucher-modal-error" role="alert" class="mt-2 text-sm text-red-600">{{ voucherModalError }}</p>
+                </form>
+
                 <div class="px-4 sm:px-6 py-4 bg-white border-b border-gray-100">
                     <div class="relative">
-                        <Search class="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                        <label for="voucher-search-input" class="sr-only">Cari voucher</label>
+                        <Search class="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true" />
                         <input
+                            id="voucher-search-input"
                             v-model="voucherSearchQuery"
-                            type="text"
-                            placeholder="Cari kode atau nama voucher..."
+                            type="search"
+                            placeholder="Cari voucher di daftar..."
                             class="w-full pl-12 pr-12 py-3 bg-gray-50 border-gray-200 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
                         />
                         <button
                             v-if="voucherSearchQuery"
+                            type="button"
+                            aria-label="Hapus pencarian"
                             @click="clearVoucherSearch"
                             class="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                         >
-                            <X class="w-5 h-5" />
+                            <X class="w-5 h-5" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
 
                 <div class="flex-1 overflow-y-auto p-4 sm:p-6 bg-gray-50">
-                    <div v-if="filteredVouchers.length > 0" class="space-y-4">
-                        <div
-                            v-for="voucher in filteredVouchers"
-                            :key="voucher.id"
-                            @click="selectVoucherFromModal(voucher)"
-                            class="group relative bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 hover:border-red-500 hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                        >
-                            <div class="flex items-start space-x-4">
-                                <div class="flex-shrink-0 w-12 h-12 rounded-xl bg-red-50 border border-red-100 flex items-center justify-center">
-                                    <Percent v-if="voucher.type === 'percentage'" class="w-6 h-6 text-red-600" />
-                                    <Banknote v-else-if="voucher.type === 'fixed'" class="w-6 h-6 text-red-600" />
-                                    <Truck v-else class="w-6 h-6 text-red-600" />
-                                </div>
-                                <div class="flex-1 min-w-0">
-                                    <div class="flex items-center space-x-2">
-                                        <span class="font-bold text-gray-900 text-base uppercase group-hover:text-red-700 transition-colors">
-                                            {{ voucher.code }}
+                    <ul v-if="filteredVouchers.length > 0" class="space-y-4">
+                        <li v-for="voucher in filteredVouchers" :key="voucher.id">
+                            <button
+                                type="button"
+                                :disabled="voucherShortfall(voucher) > 0 || isVoucherValidating"
+                                :aria-describedby="`voucher-terms-${voucher.id}`"
+                                @click="selectVoucherFromModal(voucher)"
+                                class="w-full text-left group relative bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 transition-all overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4 enabled:hover:border-red-500 enabled:hover:shadow-md disabled:cursor-not-allowed disabled:bg-gray-50"
+                                :class="{ 'border-red-500 ring-1 ring-red-500': appliedVoucher?.code === voucher.code }"
+                            >
+                                <span class="flex items-start space-x-4" :class="{ 'opacity-60': voucherShortfall(voucher) > 0 }">
+                                    <span class="flex-shrink-0 w-12 h-12 rounded-xl bg-red-50 border border-red-100 flex items-center justify-center">
+                                        <Percent v-if="voucher.type === 'percentage'" class="w-6 h-6 text-red-600" aria-hidden="true" />
+                                        <Banknote v-else-if="voucher.type === 'fixed'" class="w-6 h-6 text-red-600" aria-hidden="true" />
+                                        <Truck v-else class="w-6 h-6 text-red-600" aria-hidden="true" />
+                                    </span>
+                                    <span class="flex-1 min-w-0 block">
+                                        <span class="block font-bold text-gray-900 text-base">{{ voucher.code }}</span>
+                                        <span class="block font-medium text-gray-800 text-sm mt-0.5">{{ voucher.name }}</span>
+                                        <span v-if="voucher.description" class="block text-sm text-gray-500 line-clamp-2 mt-1">{{ voucher.description }}</span>
+                                        <span :id="`voucher-terms-${voucher.id}`" class="block mt-2 text-sm text-gray-600 space-y-0.5">
+                                            <span class="block">{{ voucherTerms(voucher) }}</span>
+                                            <span class="block">Berlaku sampai {{ formatVoucherDate(voucher.end_date) }}</span>
+                                            <span v-if="voucherShortfall(voucher) > 0" class="block font-semibold text-amber-700">
+                                                Belanja {{ formatPrice(voucherShortfall(voucher)) }} lagi untuk memakai voucher ini
+                                            </span>
                                         </span>
-                                    </div>
-                                    <h3 class="font-medium text-gray-800 text-sm mt-0.5">{{ voucher.name }}</h3>
-                                    <p class="text-xs text-gray-500 line-clamp-2 mt-1">{{ voucher.description }}</p>
-                                    
-                                    <div class="flex items-center mt-2 space-x-3">
-                                        <div class="flex items-center text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-md">
-                                            <Clock class="w-3 h-3 mr-1" />
-                                            Berakhir: {{ new Date(voucher.end_date).toLocaleDateString('id-ID') }}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                                    </span>
+                                </span>
 
-                            <div class="flex items-center justify-between sm:flex-col sm:items-end sm:text-right border-t border-dashed sm:border-0 pt-3 sm:pt-0 border-gray-200">
-                                <div class="text-lg sm:text-xl font-black text-red-600 mb-0 sm:mb-2">
-                                    {{ getVoucherValue(voucher) }}
-                                </div>
-                                <button 
-                                    class="px-4 py-1.5 bg-red-50 text-red-700 border border-red-200 rounded-lg font-bold text-sm hover:bg-red-600 hover:text-white hover:border-red-600 transition-colors"
-                                >
-                                    Gunakan
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                                <span class="flex items-center justify-between sm:flex-col sm:items-end sm:text-right border-t border-dashed sm:border-0 pt-3 sm:pt-0 border-gray-200">
+                                    <span class="text-lg sm:text-xl font-black text-red-600 mb-0 sm:mb-2">{{ getVoucherValue(voucher) }}</span>
+                                    <span
+                                        aria-hidden="true"
+                                        class="px-4 py-1.5 rounded-lg font-bold text-sm border"
+                                        :class="voucherShortfall(voucher) > 0 ? 'bg-gray-100 text-gray-500 border-gray-200' : 'bg-red-50 text-red-700 border-red-200 group-hover:bg-red-600 group-hover:text-white group-hover:border-red-600'"
+                                    >
+                                        {{ appliedVoucher?.code === voucher.code ? 'Dipakai' : 'Gunakan' }}
+                                    </span>
+                                </span>
+                            </button>
+                        </li>
+                    </ul>
 
                     <!-- Empty State -->
                     <div v-else class="bg-white rounded-2xl p-10 text-center border border-gray-100 shadow-sm h-full flex flex-col justify-center items-center">
@@ -2327,10 +2429,11 @@ const goToVouchers = () => {
                             {{ voucherSearchQuery ? 'Voucher tidak ditemukan' : 'Belum ada voucher tersedia' }}
                         </h3>
                         <p class="text-sm text-gray-500 max-w-sm mx-auto">
-                            {{ voucherSearchQuery ? 'Coba periksa kembali kata kunci pencarian Anda.' : 'Voucher yang memenuhi syarat untuk keranjang Anda akan muncul di sini.' }}
+                            {{ voucherSearchQuery ? 'Coba periksa kembali kata kunci pencarian Anda, atau ketik kodenya di kolom di atas.' : 'Saat ini belum ada voucher. Punya kode? Ketik di kolom di atas.' }}
                         </p>
                         <button 
                             v-if="voucherSearchQuery"
+                            type="button"
                             @click="clearVoucherSearch"
                             class="mt-6 px-6 py-2 border border-gray-200 text-gray-700 font-medium rounded-xl hover:bg-gray-50 transition-all text-sm"
                         >

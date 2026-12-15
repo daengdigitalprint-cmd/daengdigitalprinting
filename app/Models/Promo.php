@@ -34,10 +34,17 @@ class Promo extends Model
         'end_date' => 'date',
     ];
 
+    /**
+     * Voucher aktif hari ini (zona waktu toko). Tanggal disimpan tanpa jam,
+     * jadi dibandingkan per tanggal: voucher masih berlaku sepanjang hari
+     * terakhirnya (sebelumnya mati sejak pukul 00:00 di hari itu).
+     */
     public function scopeActive($query)
     {
+        $today = now(config('store.timezone', 'Asia/Makassar'))->toDateString();
+
         return $query->where('status', 'active')
-                    ->where('start_date', '<=', now())
-                    ->where('end_date', '>=', now());
+                    ->whereDate('start_date', '<=', $today)
+                    ->whereDate('end_date', '>=', $today);
     }
 } 
