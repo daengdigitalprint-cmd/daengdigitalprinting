@@ -188,6 +188,7 @@ Route::middleware(['ajax.auth'])->group(function () {
     Route::post('/addresses', [AddressController::class, 'store'])->name('addresses.store');
     Route::put('/addresses/{address}', [AddressController::class, 'update'])->name('addresses.update');
     Route::delete('/addresses/{address}', [AddressController::class, 'destroy'])->name('addresses.destroy');
+    Route::patch('/addresses/{address}/primary', [AddressController::class, 'setPrimary'])->name('addresses.primary');
     
     // Product likes
     Route::post('/products/{product}/like', [ProductLikeController::class, 'toggle'])->whereNumber('product')->middleware('throttle:30,1')->name('products.like');

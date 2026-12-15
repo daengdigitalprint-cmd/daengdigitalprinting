@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class AccountController extends Controller
@@ -62,57 +64,71 @@ class AccountController extends Controller
     public function updatePhoto(Request $request)
     {
         $request->validate([
-            'avatar' => 'required|image|mimes:jpeg,png,jpg,gif|max:2048'
+            'avatar' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:2048',
+        ], [
+            'avatar.required' => 'Pilih foto terlebih dahulu.',
+            'avatar.image' => 'File harus berupa gambar.',
+            'avatar.mimes' => 'Format foto harus JPG, PNG, WebP, atau GIF.',
+            'avatar.max' => 'Ukuran foto maksimal 2 MB.',
+            'avatar.uploaded' => 'Foto gagal diunggah. Coba foto lain.',
         ]);
 
         $user = $request->user();
-        
-        if ($request->hasFile('avatar')) {
-            // Delete old avatar if exists
-            if ($user->avatar) {
-                $oldAvatarPath = storage_path('app/public/' . $user->avatar);
-                if (file_exists($oldAvatarPath)) {
-                    unlink($oldAvatarPath);
-                }
-            }
-            
-            // Store new avatar
-            $avatarPath = $request->file('avatar')->store('avatars', 'public');
-            
-            // Update user avatar
-            $user->update([
-                'avatar' => $avatarPath
-            ]);
-            
-            return redirect()->back()->with('success', 'Foto profil berhasil diperbarui!');
+        $oldAvatar = $user->avatar;
+
+        $path = $request->file('avatar')->store('avatars', 'public');
+        if (! $path) {
+            return redirect()->back()->with('error', 'Foto profil gagal disimpan. Coba lagi.');
         }
-        
-        return redirect()->back()->with('error', 'Gagal mengupload foto profil.');
+
+        $user->update(['avatar' => $path]);
+
+        // Hapus foto lama setelah foto baru tersimpan
+        if ($oldAvatar && $oldAvatar !== $path) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
+
+        return redirect()->back()->with('success', 'Foto profil berhasil diperbarui.');
     }
 
     public function updateProfile(Request $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $request->user()->id,
-            'phone' => 'nullable|string|max:20',
-        ]);
-
         $user = $request->user();
 
-        $user->fill([
-            'name' => $request->name,
-            'email' => $request->email,
-            'phone' => $request->phone,
+        // Rapikan masukan sebelum divalidasi: spasi dan tanda hubung di nomor telepon
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+            'email' => strtolower(trim((string) $request->input('email'))),
+            'phone' => ($phone = preg_replace('/[\s\-().]/', '', (string) $request->input('phone'))) !== '' ? $phone : null,
         ]);
+
+        $validated = $request->validate([
+            'name' => 'required|string|min:2|max:100',
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'regex:/^(\+62|62|0)8[0-9]{7,12}$/'],
+        ], [
+            'name.required' => 'Nama wajib diisi.',
+            'name.min' => 'Nama minimal 2 huruf.',
+            'name.max' => 'Nama maksimal 100 karakter.',
+            'email.required' => 'Email wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+            'email.unique' => 'Email ini sudah dipakai akun lain.',
+            'phone.regex' => 'Nomor HP tidak valid. Contoh: 081234567890.',
+        ]);
+
+        $user->fill($validated);
 
         // Email berubah: status verifikasi lama tidak berlaku lagi
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;
         }
 
+        if (! $user->isDirty()) {
+            return redirect()->back()->with('success', 'Tidak ada perubahan.');
+        }
+
         $user->save();
-        
-        return redirect()->back()->with('success', 'Profil berhasil diperbarui!');
+
+        return redirect()->back()->with('success', 'Profil berhasil diperbarui.');
     }
-} 
+}

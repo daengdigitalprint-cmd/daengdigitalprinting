@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { useShipping } from '../composables/useShipping';
-import { alertError } from '@/lib/sweetalert';
-
 import { Home, User, Phone, ChevronDown, X } from 'lucide-vue-next';
 
 interface Address {
@@ -27,16 +25,13 @@ interface Props {
     isOpen: boolean;
     address?: Address | null;
     isEdit?: boolean;
-}
-
-interface Emits {
-    (e: 'close'): void;
+    /** Alamat pertama selalu menjadi alamat utama */
+    isFirst?: boolean;
 }
 
 const props = defineProps<Props>();
-const emit = defineEmits<Emits>();
+const emit = defineEmits<{ (e: 'close'): void }>();
 
-// RajaOngkir shipping composable
 const {
     provinces,
     cities,
@@ -48,528 +43,449 @@ const {
     loadCities,
     loadDistricts,
     loadSubdistricts,
-    selectProvince,
-    selectCity,
-    selectDistrict,
-    selectSubdistrict
 } = useShipping();
 
-// Form state
-const form = ref({
-    name: props.address?.name || '',
-    phone: props.address?.phone || '',
-    address: props.address?.address || '',
-    province: null as any,
-    city: null as any,
-    district: null as any,
-    subdistrict: null as any,
-    city_name: props.address?.city_name || '',
-    postal_code: props.address?.postal_code || '',
-    is_primary: props.address?.is_primary || false,
+type Region = { id: number | string; name: string; postal_code?: string } | null;
+
+const emptyForm = () => ({
+    name: '',
+    phone: '',
+    address: '',
+    province: null as Region,
+    city: null as Region,
+    district: null as Region,
+    subdistrict: null as Region,
+    postal_code: '',
+    is_primary: false,
 });
 
-// Address change handlers
+const form = ref(emptyForm());
+const errors = ref<Record<string, string>>({});
+const isSubmitting = ref(false);
+const isPopulating = ref(false);
+const firstField = ref<HTMLInputElement | null>(null);
+
+const sameId = (a: unknown, b: unknown) => a != null && b != null && String(a) === String(b);
+
+// Isian wilayah berikutnya dikosongkan saat wilayah di atasnya berubah
 const onProvinceChange = async () => {
-    console.log('AddressModal: Province changed:', form.value.province);
-    if (form.value.province && typeof form.value.province === 'object') {
-        console.log('AddressModal: Loading cities for province:', form.value.province);
-        await selectProvince(form.value.province);
-        form.value.city = null;
-        form.value.district = null;
-        form.value.subdistrict = null;
-        console.log('AddressModal: Cities loaded:', cities.value);
-    }
+    form.value.city = form.value.district = form.value.subdistrict = null;
+    clearError('province_id');
+    if (form.value.province) await loadCities(form.value.province.id as number);
 };
 
 const onCityChange = async () => {
-    console.log('AddressModal: City changed:', form.value.city);
-    if (form.value.city && typeof form.value.city === 'object') {
-        console.log('AddressModal: Loading districts for city:', form.value.city);
-        await selectCity(form.value.city);
-        form.value.district = null;
-        form.value.subdistrict = null;
-        
-        // Update postal code if available
-        if (form.value.city.postal_code) {
-            form.value.postal_code = form.value.city.postal_code;
-        }
-        // Update city name for backward compatibility
-        form.value.city_name = form.value.city.name;
-        console.log('AddressModal: Districts loaded:', districts.value);
-    }
+    form.value.district = form.value.subdistrict = null;
+    clearError('city_id');
+    if (!form.value.city) return;
+    if (form.value.city.postal_code) form.value.postal_code = form.value.city.postal_code;
+    await loadDistricts(form.value.city.id as number);
 };
 
 const onDistrictChange = async () => {
-    if (form.value.district && typeof form.value.district === 'object') {
-        await selectDistrict(form.value.district);
-        form.value.subdistrict = null;
+    form.value.subdistrict = null;
+    clearError('district_id');
+    if (form.value.district) await loadSubdistricts(form.value.district.id as number);
+};
+
+const onSubdistrictChange = () => clearError('subdistrict_id');
+
+const clearError = (key: string) => {
+    if (errors.value[key]) {
+        const next = { ...errors.value };
+        delete next[key];
+        errors.value = next;
     }
 };
 
-const onSubdistrictChange = () => {
-    if (form.value.subdistrict && typeof form.value.subdistrict === 'object') {
-        selectSubdistrict(form.value.subdistrict);
-    }
+// Muat wilayah alamat yang diubah; kota, kecamatan, dan kelurahan dimuat bersamaan
+const populate = async (address: Address) => {
+    form.value.name = address.name || '';
+    form.value.phone = address.phone || '';
+    form.value.address = address.address || '';
+    form.value.postal_code = address.postal_code || '';
+    form.value.is_primary = !!address.is_primary;
+
+    const province = provinces.value.find((p) => sameId(p.id, address.province_id));
+    if (!province) return;
+    form.value.province = province;
+
+    await Promise.all([
+        loadCities(province.id),
+        address.city_id ? loadDistricts(address.city_id) : null,
+        address.district_id ? loadSubdistricts(address.district_id) : null,
+    ]);
+
+    form.value.city = cities.value.find((c) => sameId(c.id, address.city_id)) || null;
+    form.value.district = form.value.city ? districts.value.find((d) => sameId(d.id, address.district_id)) || null : null;
+    form.value.subdistrict = form.value.district
+        ? subdistricts.value.find((s) => sameId(s.id, address.subdistrict_id)) || null
+        : null;
 };
 
-// Load RajaOngkir data when modal opens
-onMounted(async () => {
-    if (props.isOpen) {
-        console.log('AddressModal: onMounted - Modal is open, loading provinces...');
-        console.log('AddressModal: Current provinces value:', provinces.value);
-        console.log('AddressModal: isShippingLoading value:', isShippingLoading.value);
-        
-        try {
-            console.log('AddressModal: Calling loadProvinces()...');
-            await loadProvinces();
-            console.log('AddressModal: loadProvinces completed');
-            console.log('AddressModal: Provinces loaded from API:', provinces.value);
-            console.log('AddressModal: Provinces length:', provinces.value.length);
-            console.log('AddressModal: isShippingLoading after load:', isShippingLoading.value);
-            
-            // If editing, populate form with existing address data
-            if (props.isEdit && props.address) {
-                await populateFormWithAddressData(props.address);
-            }
-        } catch (error) {
-            console.error('AddressModal: Error loading provinces from API:', error);
-            if (error instanceof Error) {
-                console.error('AddressModal: Error details:', {
-                    message: error.message,
-                    stack: error.stack,
-                    provinces: provinces.value,
-                    isShippingLoading: isShippingLoading.value
-                });
-            }
+const onKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') handleClose();
+};
+
+watch(
+    () => props.isOpen,
+    async (open) => {
+        if (typeof document !== 'undefined') {
+            document.body.style.overflow = open ? 'hidden' : '';
+            if (open) document.addEventListener('keydown', onKeydown);
+            else document.removeEventListener('keydown', onKeydown);
         }
+        if (!open) return;
+
+        form.value = emptyForm();
+        form.value.is_primary = !!props.isFirst;
+        errors.value = {};
+        nextTick(() => firstField.value?.focus());
+
+        try {
+            if (!provinces.value.length) await loadProvinces();
+            if (props.isEdit && props.address) {
+                isPopulating.value = true;
+                await populate(props.address);
+            }
+        } finally {
+            isPopulating.value = false;
+        }
+    },
+    { immediate: true },
+);
+
+onBeforeUnmount(() => {
+    if (typeof document !== 'undefined') {
+        document.body.style.overflow = '';
+        document.removeEventListener('keydown', onKeydown);
     }
 });
 
-// Watch for modal open/close
-watch(() => props.isOpen, async (isOpen) => {
-    if (isOpen) {
-        console.log('AddressModal: watch - Modal opened, loading provinces from API...');
-        console.log('AddressModal: Current provinces value:', provinces.value);
-        console.log('AddressModal: isShippingLoading value:', isShippingLoading.value);
-        
-        try {
-            console.log('AddressModal: Calling loadProvinces()...');
-            await loadProvinces();
-            console.log('AddressModal: loadProvinces completed');
-            console.log('AddressModal: Provinces loaded from API:', provinces.value);
-            console.log('AddressModal: Provinces length:', provinces.value.length);
-            console.log('AddressModal: isShippingLoading after load:', isShippingLoading.value);
-            
-            // If editing, populate form with existing address data
-            if (props.isEdit && props.address) {
-                await populateFormWithAddressData(props.address);
-            }
-        } catch (error) {
-            console.error('AddressModal: Error loading provinces from API:', error);
-            if (error instanceof Error) {
-                console.error('AddressModal: Error details:', {
-                    message: error.message,
-                    stack: error.stack,
-                    provinces: provinces.value,
-                    isShippingLoading: isShippingLoading.value
-                });
-            }
-        }
-    }
-});
+const normalizedPhone = computed(() => form.value.phone.replace(/[\s\-().]/g, ''));
 
-// Function to populate form with existing address data
-const populateFormWithAddressData = async (address: Address) => {
-    console.log('AddressModal: Populating form with address data:', address);
-    
-    // Set basic form data
-    form.value.name = address.name;
-    form.value.phone = address.phone;
-    form.value.address = address.address;
-    form.value.postal_code = address.postal_code;
-    form.value.is_primary = address.is_primary;
-    
-    // If we have province_id, try to load and select province
-    if (address.province_id) {
-        const provinceObj = provinces.value.find(p => p.id === address.province_id);
-        if (provinceObj) {
-            console.log('AddressModal: Found province:', provinceObj);
-            form.value.province = provinceObj;
-            
-            // Load cities for this province
-            try {
-                await loadCities(provinceObj.id);
-                
-                // If we have city_id, try to load and select city
-                if (address.city_id) {
-                    const cityObj = cities.value.find(c => c.id === address.city_id);
-                    if (cityObj) {
-                        console.log('AddressModal: Found city:', cityObj);
-                        form.value.city = cityObj;
-                        form.value.city_name = cityObj.name;
-                        
-                        // Load districts for this city
-                        try {
-                            await loadDistricts(cityObj.id);
-                            
-                            // If we have district_id, try to load and select district
-                            if (address.district_id) {
-                                const districtObj = districts.value.find(d => d.id === address.district_id);
-                                if (districtObj) {
-                                    console.log('AddressModal: Found district:', districtObj);
-                                    form.value.district = districtObj;
-                                    
-                                    // Load subdistricts for this district
-                                    try {
-                                        await loadSubdistricts(districtObj.id);
-                                        
-                                        // If we have subdistrict_id, try to load and select subdistrict
-                                        if (address.subdistrict_id) {
-                                            const subdistrictObj = subdistricts.value.find(s => s.id === address.subdistrict_id);
-                                            if (subdistrictObj) {
-                                                console.log('AddressModal: Found subdistrict:', subdistrictObj);
-                                                form.value.subdistrict = subdistrictObj;
-                                            }
-                                        }
-                                    } catch (error) {
-                                        console.error('AddressModal: Error loading subdistricts:', error);
-                                    }
-                                }
-                            }
-                        } catch (error) {
-                            console.error('AddressModal: Error loading districts:', error);
-                        }
-                    }
-                }
-            } catch (error) {
-                console.error('AddressModal: Error loading cities:', error);
-            }
-        }
-    }
+const validate = () => {
+    const e: Record<string, string> = {};
+    if (!form.value.name.trim()) e.name = 'Nama penerima wajib diisi.';
+    if (!normalizedPhone.value) e.phone = 'Nomor HP wajib diisi.';
+    else if (!/^(\+62|62|0)8[0-9]{7,12}$/.test(normalizedPhone.value)) e.phone = 'Nomor HP tidak valid. Contoh: 081234567890.';
+    if (form.value.address.trim().length < 10) e.address = 'Sertakan nama jalan dan nomor rumah.';
+    if (!form.value.province) e.province_id = 'Pilih provinsi.';
+    if (!form.value.city) e.city_id = 'Pilih kota/kabupaten.';
+    if (!form.value.district) e.district_id = 'Pilih kecamatan.';
+    if (!form.value.subdistrict) e.subdistrict_id = 'Pilih kelurahan/desa.';
+    if (!/^[0-9]{5}$/.test(form.value.postal_code.trim())) e.postal_code = 'Kode pos harus 5 angka.';
+    errors.value = e;
+    return Object.keys(e).length === 0;
 };
 
-const isSubmitting = ref(false);
+// Pesan server untuk *_name ditampilkan di isian wilayah yang sama
+const mapServerErrors = (serverErrors: Record<string, string>) => {
+    const mapped: Record<string, string> = {};
+    for (const [key, message] of Object.entries(serverErrors)) {
+        mapped[key.replace(/_name$/, '_id').replace(/^city$/, 'city_id')] ??= message;
+    }
+    return mapped;
+};
+
+const focusFirstError = () =>
+    nextTick(() => {
+        const el = document.querySelector<HTMLElement>('#address-modal [aria-invalid="true"]');
+        el?.focus();
+    });
 
 const handleSubmit = () => {
-    // Validate required fields
-    if (!form.value.name || !form.value.phone || !form.value.address) {
-        alertError('Lengkapi Data', 'Mohon lengkapi data alamat (nama, telepon, dan alamat)');
+    if (isSubmitting.value) return;
+    if (!validate()) {
+        focusFirstError();
         return;
     }
-
-    // Validation bypassed for testing
-    /*
-    if (!form.value.province) {
-        alertError('Pilih Provinsi', 'Mohon pilih provinsi');
-        return;
-    }
-
-    if (!form.value.city) {
-        alertError('Pilih Kota', 'Mohon pilih kota/kabupaten');
-        return;
-    }
-
-    if (!form.value.district) {
-        alertError('Pilih Kecamatan', 'Mohon pilih kecamatan');
-        return;
-    }
-
-    if (!form.value.subdistrict) {
-        alertError('Pilih Kelurahan', 'Mohon pilih kelurahan/desa');
-        return;
-    }
-    */
 
     isSubmitting.value = true;
-    
-    const url = props.isEdit ? `/addresses/${props.address?.id}` : '/addresses';
-    const method = props.isEdit ? 'put' : 'post';
-    
-    // Prepare form data with RajaOngkir structure
-    const formData = {
-        name: form.value.name,
-        phone: form.value.phone,
-        address: form.value.address,
+    const payload = {
+        name: form.value.name.trim(),
+        phone: normalizedPhone.value,
+        address: form.value.address.trim(),
         province_id: form.value.province?.id,
         province_name: form.value.province?.name,
         city_id: form.value.city?.id,
         city_name: form.value.city?.name,
+        city: form.value.city?.name,
         district_id: form.value.district?.id,
         district_name: form.value.district?.name,
         subdistrict_id: form.value.subdistrict?.id,
         subdistrict_name: form.value.subdistrict?.name,
-        city: form.value.city_name, // For backward compatibility
-        postal_code: form.value.postal_code,
+        postal_code: form.value.postal_code.trim(),
         is_primary: form.value.is_primary,
-        _token: document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
     };
-    
-    router[method](url, formData, {
+    const options = {
         preserveScroll: true,
-        onSuccess: () => {
-            isSubmitting.value = false;
-            handleClose();
+        onSuccess: () => emit('close'),
+        onError: (serverErrors: Record<string, string>) => {
+            errors.value = mapServerErrors(serverErrors);
+            focusFirstError();
         },
         onFinish: () => {
             isSubmitting.value = false;
         },
-        onError: (errors) => {
-            console.error('Address form submission error:', errors);
-            isSubmitting.value = false;
-        }
-    });
+    };
+
+    if (props.isEdit && props.address?.id) router.put(`/addresses/${props.address.id}`, payload, options);
+    else router.post('/addresses', payload, options);
 };
 
 const handleClose = () => {
-    form.value = {
-        name: props.address?.name || '',
-        phone: props.address?.phone || '',
-        address: props.address?.address || '',
-        province: null as any,
-        city: null as any,
-        district: null as any,
-        subdistrict: null as any,
-        city_name: props.address?.city_name || '',
-        postal_code: props.address?.postal_code || '',
-        is_primary: props.address?.is_primary || false,
-    };
+    if (isSubmitting.value) return;
     emit('close');
 };
+
+const inputClass = (key: string) => [
+    'w-full h-11 border rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400',
+    errors.value[key] ? 'border-red-400' : 'border-gray-300',
+];
+
+const selectPlaceholder = (label: string, parentChosen: boolean) =>
+    isShippingLoading.value && parentChosen ? 'Memuat...' : `Pilih ${label}`;
 </script>
 
 <template>
-    <!-- Modal Overlay -->
-    <div v-if="isOpen" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
-            <!-- Header -->
-            <div class="flex items-center justify-between p-6 border-b border-gray-200">
+    <div
+        v-if="isOpen"
+        class="fixed inset-0 z-[60] bg-black/50 flex items-end sm:items-center justify-center"
+        @click.self="handleClose"
+    >
+        <div
+            id="address-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="address-modal-title"
+            class="bg-white w-full sm:max-w-lg sm:mx-4 rounded-t-3xl sm:rounded-2xl shadow-xl max-h-[92dvh] flex flex-col"
+        >
+            <div class="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-gray-100">
                 <div>
-                    <h3 class="text-lg font-semibold text-gray-900">
-                        {{ props.isEdit ? 'Edit Alamat' : 'Tambah Alamat Baru' }}
-                    </h3>
-                    <p class="text-gray-600 mt-1 text-sm">
-                        {{ props.isEdit ? 'Update informasi alamat Anda' : 'Tambahkan alamat pengiriman baru' }}
-                    </p>
+                    <h2 id="address-modal-title" class="text-lg font-bold text-gray-900">
+                        {{ props.isEdit ? 'Ubah Alamat' : 'Tambah Alamat' }}
+                    </h2>
+                    <p class="text-sm text-gray-600 mt-0.5">Alamat lengkap sampai kelurahan agar ongkir bisa dihitung.</p>
                 </div>
                 <button
+                    type="button"
                     @click="handleClose"
-                    class="text-gray-400 hover:text-gray-600 transition-colors"
+                    aria-label="Tutup"
+                    class="-mr-2 -mt-1 w-10 h-10 flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-700"
                 >
                     <X class="w-5 h-5" />
                 </button>
             </div>
-            
-            <form @submit.prevent="handleSubmit" class="p-6 space-y-4">
-                <!-- Error Message -->
-                <div v-if="shippingError" class="bg-red-50 border border-red-200 rounded-lg p-3">
-                    <p class="text-sm text-red-600">{{ shippingError }}</p>
+
+            <form id="address-form" @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4" novalidate>
+                <div v-if="shippingError" role="alert" class="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">
+                    {{ shippingError }}
                 </div>
 
-                <!-- Name -->
-                <div class="space-y-2">
-                    <label for="name" class="block text-sm font-medium text-gray-700">
-                        Nama Penerima
-                    </label>
-                    <div class="relative">
-                        <User class="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <input
-                            id="name"
-                            v-model="form.name"
-                            type="text"
-                            placeholder="Masukkan nama penerima"
-                            class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                            required
-                        />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <label for="addr-name" class="block text-sm font-medium text-gray-700">Nama Penerima</label>
+                        <div class="relative">
+                            <User class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+                            <input
+                                ref="firstField"
+                                id="addr-name"
+                                v-model="form.name"
+                                @input="clearError('name')"
+                                type="text"
+                                autocomplete="name"
+                                placeholder="Nama penerima"
+                                maxlength="100"
+                                :class="[inputClass('name'), 'pl-10 pr-3']"
+                                :aria-invalid="!!errors.name"
+                                aria-describedby="addr-name-error"
+                            />
+                        </div>
+                        <p v-if="errors.name" id="addr-name-error" class="text-sm text-red-600">{{ errors.name }}</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="addr-phone" class="block text-sm font-medium text-gray-700">Nomor HP</label>
+                        <div class="relative">
+                            <Phone class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+                            <input
+                                id="addr-phone"
+                                v-model="form.phone"
+                                @input="clearError('phone')"
+                                type="tel"
+                                inputmode="tel"
+                                autocomplete="tel"
+                                placeholder="08xxxxxxxxxx"
+                                :class="[inputClass('phone'), 'pl-10 pr-3']"
+                                :aria-invalid="!!errors.phone"
+                                aria-describedby="addr-phone-error"
+                            />
+                        </div>
+                        <p v-if="errors.phone" id="addr-phone-error" class="text-sm text-red-600">{{ errors.phone }}</p>
                     </div>
                 </div>
 
-                <!-- Phone -->
-                <div class="space-y-2">
-                    <label for="phone" class="block text-sm font-medium text-gray-700">
-                        Nomor Telepon
-                    </label>
+                <div class="space-y-1.5">
+                    <label for="addr-address" class="block text-sm font-medium text-gray-700">Alamat Lengkap</label>
                     <div class="relative">
-                        <Phone class="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <input
-                            id="phone"
-                            v-model="form.phone"
-                            type="tel"
-                            placeholder="Masukkan nomor telepon"
-                            class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                            required
-                        />
-                    </div>
-                </div>
-
-                <!-- Address -->
-                <div class="space-y-2">
-                    <label for="address" class="block text-sm font-medium text-gray-700">
-                        Alamat Lengkap
-                    </label>
-                    <div class="relative">
-                        <Home class="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <input
-                            id="address"
+                        <Home class="absolute left-3 top-3.5 w-4 h-4 text-gray-400" aria-hidden="true" />
+                        <textarea
+                            id="addr-address"
                             v-model="form.address"
+                            @input="clearError('address')"
+                            rows="3"
+                            maxlength="500"
+                            autocomplete="street-address"
+                            placeholder="Nama jalan, nomor rumah, RT/RW, patokan"
+                            :class="[inputClass('address'), 'h-auto pl-10 pr-3 py-2.5 resize-none']"
+                            :aria-invalid="!!errors.address"
+                            aria-describedby="addr-address-error"
+                        ></textarea>
+                    </div>
+                    <p v-if="errors.address" id="addr-address-error" class="text-sm text-red-600">{{ errors.address }}</p>
+                </div>
+
+                <p v-if="isPopulating" class="text-sm text-gray-500" role="status">Memuat wilayah alamat...</p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <label for="addr-province" class="block text-sm font-medium text-gray-700">Provinsi</label>
+                        <div class="relative">
+                            <select
+                                id="addr-province"
+                                v-model="form.province"
+                                @change="onProvinceChange"
+                                :disabled="isShippingLoading && !provinces.length"
+                                :class="[inputClass('province_id'), 'pl-3 pr-10 appearance-none bg-white']"
+                                :aria-invalid="!!errors.province_id"
+                                aria-describedby="addr-province-error"
+                            >
+                                <option :value="null">{{ selectPlaceholder('provinsi', true) }}</option>
+                                <option v-for="province in provinces" :key="province.id" :value="province">{{ province.name }}</option>
+                            </select>
+                            <ChevronDown class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
+                        </div>
+                        <p v-if="errors.province_id" id="addr-province-error" class="text-sm text-red-600">{{ errors.province_id }}</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="addr-city" class="block text-sm font-medium text-gray-700">Kota/Kabupaten</label>
+                        <div class="relative">
+                            <select
+                                id="addr-city"
+                                v-model="form.city"
+                                @change="onCityChange"
+                                :disabled="!form.province || isShippingLoading"
+                                :class="[inputClass('city_id'), 'pl-3 pr-10 appearance-none bg-white']"
+                                :aria-invalid="!!errors.city_id"
+                                aria-describedby="addr-city-error"
+                            >
+                                <option :value="null">{{ selectPlaceholder('kota/kabupaten', !!form.province) }}</option>
+                                <option v-for="city in cities" :key="city.id" :value="city">{{ city.name }}</option>
+                            </select>
+                            <ChevronDown class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
+                        </div>
+                        <p v-if="errors.city_id" id="addr-city-error" class="text-sm text-red-600">{{ errors.city_id }}</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="addr-district" class="block text-sm font-medium text-gray-700">Kecamatan</label>
+                        <div class="relative">
+                            <select
+                                id="addr-district"
+                                v-model="form.district"
+                                @change="onDistrictChange"
+                                :disabled="!form.city || isShippingLoading"
+                                :class="[inputClass('district_id'), 'pl-3 pr-10 appearance-none bg-white']"
+                                :aria-invalid="!!errors.district_id"
+                                aria-describedby="addr-district-error"
+                            >
+                                <option :value="null">{{ selectPlaceholder('kecamatan', !!form.city) }}</option>
+                                <option v-for="district in districts" :key="district.id" :value="district">{{ district.name }}</option>
+                            </select>
+                            <ChevronDown class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
+                        </div>
+                        <p v-if="errors.district_id" id="addr-district-error" class="text-sm text-red-600">{{ errors.district_id }}</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="addr-subdistrict" class="block text-sm font-medium text-gray-700">Kelurahan/Desa</label>
+                        <div class="relative">
+                            <select
+                                id="addr-subdistrict"
+                                v-model="form.subdistrict"
+                                @change="onSubdistrictChange"
+                                :disabled="!form.district || isShippingLoading"
+                                :class="[inputClass('subdistrict_id'), 'pl-3 pr-10 appearance-none bg-white']"
+                                :aria-invalid="!!errors.subdistrict_id"
+                                aria-describedby="addr-subdistrict-error"
+                            >
+                                <option :value="null">{{ selectPlaceholder('kelurahan/desa', !!form.district) }}</option>
+                                <option v-for="subdistrict in subdistricts" :key="subdistrict.id" :value="subdistrict">{{ subdistrict.name }}</option>
+                            </select>
+                            <ChevronDown class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
+                        </div>
+                        <p v-if="errors.subdistrict_id" id="addr-subdistrict-error" class="text-sm text-red-600">{{ errors.subdistrict_id }}</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="addr-postal" class="block text-sm font-medium text-gray-700">Kode Pos</label>
+                        <input
+                            id="addr-postal"
+                            v-model="form.postal_code"
+                            @input="clearError('postal_code')"
                             type="text"
-                            placeholder="Masukkan alamat lengkap"
-                            class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                            required
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            maxlength="5"
+                            autocomplete="postal-code"
+                            placeholder="5 angka"
+                            :class="[inputClass('postal_code'), 'px-3']"
+                            :aria-invalid="!!errors.postal_code"
+                            aria-describedby="addr-postal-error"
                         />
+                        <p v-if="errors.postal_code" id="addr-postal-error" class="text-sm text-red-600">{{ errors.postal_code }}</p>
                     </div>
                 </div>
 
-                <!-- Province -->
-                <div class="space-y-2">
-                    <label for="province" class="block text-sm font-medium text-gray-700">
-                        Provinsi *
-                    </label>
-                    <div class="relative">
-
-                        <select
-                            id="province"
-                            v-model="form.province"
-                            @change="onProvinceChange"
-                            class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent appearance-none"
-                            :disabled="isShippingLoading"
-                        >
-                            <option value="">Pilih Provinsi</option>
-                            <option
-                                v-for="province in provinces"
-                                :key="province.id"
-                                :value="province"
-                            >
-                                {{ province.name }}
-                            </option>
-                        </select>
-                        <ChevronDown class="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                    </div>
-                </div>
-
-                <!-- City -->
-                <div class="space-y-2">
-                    <label for="city" class="block text-sm font-medium text-gray-700">
-                        Kota/Kabupaten *
-                    </label>
-                    <div class="relative">
-                        <select
-                            id="city"
-                            v-model="form.city"
-                            @change="onCityChange"
-                            class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent appearance-none"
-                            :disabled="!form.province || isShippingLoading"
-                        >
-                            <option value="">Pilih Kota/Kabupaten</option>
-                            <option
-                                v-for="city in cities"
-                                :key="city.id"
-                                :value="city"
-                            >
-                                {{ city.name }}
-                            </option>
-                        </select>
-                        <ChevronDown class="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                    </div>
-                </div>
-
-                <!-- District -->
-                <div class="space-y-2">
-                    <label for="district" class="block text-sm font-medium text-gray-700">
-                        Kecamatan *
-                    </label>
-                    <div class="relative">
-                        <select
-                            id="district"
-                            v-model="form.district"
-                            @change="onDistrictChange"
-                            class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent appearance-none"
-                            :disabled="!form.city || isShippingLoading"
-                        >
-                            <option value="">Pilih Kecamatan</option>
-                            <option
-                                v-for="district in districts"
-                                :key="district.id"
-                                :value="district"
-                            >
-                                {{ district.name }}
-                            </option>
-                        </select>
-                        <ChevronDown class="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                    </div>
-                </div>
-
-                <!-- Subdistrict -->
-                <div class="space-y-2">
-                    <label for="subdistrict" class="block text-sm font-medium text-gray-700">
-                        Kelurahan/Desa *
-                    </label>
-                    <div class="relative">
-                        <select
-                            id="subdistrict"
-                            v-model="form.subdistrict"
-                            @change="onSubdistrictChange"
-                            class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent appearance-none"
-                            :disabled="!form.district || isShippingLoading"
-                        >
-                            <option value="">Pilih Kelurahan/Desa</option>
-                            <option
-                                v-for="subdistrict in subdistricts"
-                                :key="subdistrict.id"
-                                :value="subdistrict"
-                            >
-                                {{ subdistrict.name }}
-                            </option>
-                        </select>
-                        <ChevronDown class="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                    </div>
-                </div>
-
-                <!-- Postal Code -->
-                <div class="space-y-2">
-                    <label for="postal_code" class="block text-sm font-medium text-gray-700">
-                        Kode Pos
-                    </label>
+                <label
+                    v-if="!(props.isEdit && props.address?.is_primary)"
+                    for="addr-primary"
+                    class="flex items-center gap-3 min-h-[44px] cursor-pointer"
+                >
                     <input
-                        id="postal_code"
-                        v-model="form.postal_code"
-                        type="text"
-                        placeholder="Masukkan kode pos"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                        required
-                    />
-                </div>
-
-                <!-- Primary Address -->
-                <div class="flex items-center space-x-2">
-                    <input
-                        id="is_primary"
+                        id="addr-primary"
                         v-model="form.is_primary"
                         type="checkbox"
-                                                    class="w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500"
+                        :disabled="props.isFirst"
+                        class="w-5 h-5 text-red-600 border-gray-300 rounded focus:ring-red-500"
                     />
-                    <label for="is_primary" class="text-sm text-gray-700">
+                    <span class="text-sm text-gray-700">
                         Jadikan alamat utama
-                    </label>
-                </div>
-
-                <!-- Footer -->
-                <div class="flex items-center justify-end space-x-3 pt-4 border-t border-gray-200">
-                    <button
-                        type="button"
-                        @click="handleClose"
-                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
-                    >
-                        Batal
-                    </button>
-                    <button
-                        type="submit"
-                        :disabled="isSubmitting"
-                        class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-lg hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {{ isSubmitting ? 'Menyimpan...' : (props.isEdit ? 'Update' : 'Simpan') }}
-                    </button>
-                </div>
+                        <span v-if="props.isFirst" class="block text-gray-500">Alamat pertama otomatis menjadi alamat utama.</span>
+                    </span>
+                </label>
+                <p v-else class="text-sm text-gray-600">Ini alamat utama Anda.</p>
             </form>
+
+            <div class="flex items-center gap-3 px-5 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-gray-100">
+                <button
+                    type="button"
+                    @click="handleClose"
+                    class="flex-1 sm:flex-none h-11 px-5 text-sm font-semibold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-50"
+                >
+                    Batal
+                </button>
+                <button
+                    type="submit"
+                    form="address-form"
+                    :disabled="isSubmitting || isPopulating"
+                    class="flex-1 sm:flex-none sm:ml-auto h-11 px-5 text-sm font-bold text-white bg-red-600 rounded-xl hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                    {{ isSubmitting ? 'Menyimpan...' : props.isEdit ? 'Simpan Perubahan' : 'Simpan Alamat' }}
+                </button>
+            </div>
         </div>
     </div>
-</template> 
+</template>

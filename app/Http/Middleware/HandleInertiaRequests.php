@@ -60,6 +60,11 @@ class HandleInertiaRequests extends Middleware
                 ...(new Ziggy($request->is('admin', 'admin/*') ? null : 'public'))->toArray(),
                 'location' => $request->url(),
             ],
+            // Pesan sekali tampil dari redirect()->with('success'|'error', ...)
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+            ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
 
