@@ -4,7 +4,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import CheckoutLayout from '@/layouts/CheckoutLayout.vue';
 import AddressSelector from '@/components/AddressSelector.vue';
 import { useShipping } from '@/composables/useShipping';
-import { clearCart } from '@/composables/useCart';
+import { useCart } from '@/composables/useCart';
 import { ArrowLeft, MapPin, User, CreditCard, Truck, Shield, CheckCircle, ShoppingBag, Banknote, Store, Ticket, Search, X, Percent, Clock } from 'lucide-vue-next';
 import { getCSRFTokenInfo } from '@/lib/domUtils';
 import { alertError } from '@/lib/sweetalert';
@@ -95,6 +95,12 @@ const props = withDefaults(defineProps<Props>(), {
 // isGuest saja tidak cukup: bila hilang (default false), data tamu tidak
 // terkirim dan server menolak pesanan ("guest name field is required").
 const page = usePage();
+// Setelah pesanan dibuat, server hanya menghapus produk yang dipesan; muat
+// ulang keranjang agar badge tetap menghitung produk yang tidak dipilih.
+const { loadCart } = useCart();
+const refreshCartAfterOrder = () => {
+    loadCart().catch(() => { /* badge dimuat ulang di halaman berikutnya */ });
+};
 const isGuest = computed(() => props.isGuest || !(page.props as any).auth?.user);
 
 const checkoutItems = ref<CheckoutItem[]>(props.checkoutItems || []);
@@ -536,7 +542,7 @@ const form = ref({
 });
 
 const midtransPayments = [
-    { id: 'bca', name: 'BCA', logo: 'https://upload.wikimedia.org/wikipedia/commons/5/5c/Bank_Central_Asia.svg', type: 'bca_va' }, // Keeping CDN for BCA as it's missing in local
+    { id: 'bca', name: 'BCA', logo: '/logo/bca.png', type: 'bca_va' },
     { id: 'mandiri', name: 'Mandiri', logo: '/logo/mandiri.png', type: 'echannel' },
     { id: 'bni', name: 'BNI', logo: '/logo/BNI.png', type: 'bni_va' },
     { id: 'bri', name: 'BRI', logo: '/logo/BRI.png', type: 'bri_va' },
@@ -545,7 +551,7 @@ const midtransPayments = [
 
 const getBankLogo = (bankName: string) => {
     const name = bankName.toLowerCase();
-    if (name.includes('bca')) return 'https://upload.wikimedia.org/wikipedia/commons/5/5c/Bank_Central_Asia.svg';
+    if (name.includes('bca')) return '/logo/bca.png';
     if (name.includes('mandiri')) return '/logo/mandiri.png';
     if (name.includes('bni')) return '/logo/BNI.png';
     if (name.includes('bri')) return '/logo/BRI.png';
@@ -614,10 +620,17 @@ const onSubdistrictChange = async () => {
 };
 
 // Bank account methods
+const copiedAccount = ref<string | null>(null);
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+const markCopied = (accountNumber: string) => {
+    copiedAccount.value = accountNumber;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => { copiedAccount.value = null; }, 2000);
+};
 const copyAccountNumber = async (accountNumber: string) => {
     try {
         await navigator.clipboard.writeText(accountNumber);
-        // You can add a toast notification here if needed
+        markCopied(accountNumber);
     } catch (error) {
         console.error('Error copying to clipboard:', error);
         // Fallback: try to copy using document.execCommand
@@ -628,8 +641,10 @@ const copyAccountNumber = async (accountNumber: string) => {
             textArea.select();
             document.execCommand('copy');
             document.body.removeChild(textArea);
+            markCopied(accountNumber);
         } catch (fallbackError) {
             console.error('Fallback copy also failed:', fallbackError);
+            alertError('Gagal Menyalin', 'Salin nomor rekening secara manual.');
         }
     }
 };
@@ -1037,39 +1052,29 @@ const openAddressSelector = () => {
 };
 
 const submitOrder = async () => {
-    if (!form.value.name || !form.value.phone) {
-        alertError('Data Kontak', 'Mohon lengkapi data kontak (nama dan telepon)');
+    fieldErrors.value = {};
+    const errors: Record<string, string> = {};
+    const phonePattern = /^\+?[0-9][0-9 \-]{7,18}$/;
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!form.value.name.trim()) errors.name = 'Nama lengkap wajib diisi.';
+    if (!form.value.phone.trim()) errors.phone = 'Nomor telepon wajib diisi.';
+    else if (!phonePattern.test(form.value.phone.trim())) errors.phone = 'Nomor telepon tidak valid, contoh 081234567890.';
+    if (isGuest.value && !form.value.email.trim()) errors.email = 'Email wajib diisi untuk pelacakan pesanan.';
+    else if (form.value.email.trim() && !emailPattern.test(form.value.email.trim())) errors.email = 'Format email tidak valid.';
+
+    if (!isAllDigital.value) {
+        if (!form.value.address.trim()) errors.address = 'Alamat lengkap wajib diisi.';
+        if (!form.value.province) errors.province = 'Pilih provinsi.';
+        else if (!form.value.city) errors.city = 'Pilih kota/kabupaten.';
+    }
+
+    if (Object.keys(errors).length) {
+        showFieldErrors(errors);
         return;
     }
 
-    if (isGuest.value && !form.value.email) {
-        alertError('Email Diperlukan', 'Mohon isi email untuk pelacakan pesanan Anda');
-        return;
-    }
-
-    // For digital products, only require basic contact info
-    if (isAllDigital.value) {
-        if (!form.value.name || !form.value.phone) {
-            alertError('Data Kontak', 'Mohon lengkapi data kontak (nama dan telepon)');
-            return;
-        }
-    } else {
-        // For physical products, require full shipping address
-        if (!form.value.address) {
-            alertError('Alamat Pengiriman', 'Mohon lengkapi data pengiriman (alamat)');
-            return;
-        }
-
-        if (!form.value.province) {
-            alertError('Pilih Provinsi', 'Mohon pilih provinsi');
-            return;
-        }
-
-        if (!form.value.city) {
-            alertError('Pilih Kota', 'Mohon pilih kota/kabupaten');
-            return;
-        }
-
+    if (!isAllDigital.value) {
         if (isLoadingShipping.value) {
             alertError('Metode Pengiriman', 'Ongkos kirim sedang dihitung, tunggu sebentar.');
             return;
@@ -1165,10 +1170,11 @@ const submitOrder = async () => {
         // Tombol tetap terkunci sampai server menjawab (cegah pesanan ganda).
         router.post('/orders', orderData, {
             onSuccess: () => {
-                clearCart();
+                refreshCartAfterOrder();
                 clearLocalStorage();
             },
             onError: (errors: Record<string, string>) => {
+                if (!errors.order && applyServerErrors(errors)) return;
                 const message = errors.order || Object.values(errors)[0] || 'Terjadi kesalahan saat memproses pesanan';
                 alertError('Pesanan Gagal', message);
                 // Ongkir kedaluwarsa / isi berubah: hitung ulang tarif
@@ -1209,6 +1215,7 @@ const handleMidtransPayment = async (orderData: any) => {
 
         if (!createResponse.ok) {
             const errorData = await createResponse.json().catch(() => null);
+            if (createResponse.status === 422 && applyServerErrors(errorData?.errors)) return;
             throw new Error(errorData?.message || 'Gagal membuat pesanan');
         }
 
@@ -1222,7 +1229,7 @@ const handleMidtransPayment = async (orderData: any) => {
         // Mulai sini, kegagalan apa pun diarahkan ke halaman pesanan agar
         // pembeli membayar dari sana, bukan membuat pesanan baru.
         orderCreatedId = createResult.order_id;
-        clearCart();
+        refreshCartAfterOrder();
         clearLocalStorage();
 
         // Step 2: Get Snap token
@@ -1344,18 +1351,72 @@ const clearLocalStorage = () => {
     }
 };
 
+// Kesalahan isian ditampilkan di bawah kolomnya; kolom pertama difokuskan.
+// Bila kolom sedang tersembunyi (mis. alamat tersimpan dipilih), pakai popup.
+const fieldErrors = ref<Record<string, string>>({});
+const FIELD_ORDER = ['name', 'phone', 'email', 'province', 'city', 'address'];
+const showFieldErrors = async (errors: Record<string, string>) => {
+    fieldErrors.value = errors;
+    const first = FIELD_ORDER.find((key) => errors[key]);
+    if (!first) return;
+    await nextTick();
+    const el = document.getElementById(`checkout-${first}`);
+    if (el && el.offsetParent !== null) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        (el as HTMLElement).focus({ preventScroll: true });
+    } else {
+        alertError('Data Belum Lengkap', errors[first]);
+    }
+};
+// Kesalahan hilang begitu kolomnya diubah
+watch(() => [form.value.name, form.value.phone, form.value.email, form.value.address, form.value.province, form.value.city], (now, before) => {
+    if (!Object.keys(fieldErrors.value).length) return;
+    const keys = ['name', 'phone', 'email', 'address', 'province', 'city'];
+    const next = { ...fieldErrors.value };
+    keys.forEach((key, i) => { if (now[i] !== before?.[i]) delete next[key]; });
+    fieldErrors.value = next;
+});
+// Kesalahan validasi dari server (nama kolom server -> kolom form)
+const SERVER_FIELD_MAP: Record<string, string> = {
+    'shipping_address.name': 'name', guest_name: 'name',
+    'shipping_address.phone': 'phone', guest_phone: 'phone',
+    'shipping_address.email': 'email', guest_email: 'email',
+    'shipping_address.address': 'address',
+};
+const applyServerErrors = (errors: Record<string, any> | null | undefined) => {
+    if (!errors) return false;
+    const mapped: Record<string, string> = {};
+    for (const [key, value] of Object.entries(errors)) {
+        const field = SERVER_FIELD_MAP[key];
+        if (field && !mapped[field]) mapped[field] = Array.isArray(value) ? value[0] : String(value);
+    }
+    if (!Object.keys(mapped).length) return false;
+    showFieldErrors(mapped);
+    return true;
+};
+
+// Beli langsung (produk digital) tidak lewat keranjang
+const isDirectBuy = computed(() => checkoutItems.value.length > 0 && checkoutItems.value.every((item: CheckoutItem) => String(item.id).startsWith('direct_')));
+const backLabel = computed(() => (isDirectBuy.value ? 'Kembali ke Produk' : 'Kembali ke Keranjang'));
+
 const goBack = () => {
-    // Clear saved form data when going back to cart
+    // Isian form (sessionStorage) sengaja TIDAK dihapus agar tidak perlu
+    // diketik ulang; pilihan item & voucher dihapus.
     try {
-        sessionStorage.removeItem('checkoutFormData');
-        localStorage.removeItem('checkoutFormData');
         localStorage.removeItem('checkoutItems');
         localStorage.removeItem('checkout_items');
         localStorage.removeItem('selectedVoucher');
-    } catch (error) {
-        console.error('Error clearing localStorage in goBack:', error);
+    } catch {
+        // penyimpanan diblokir: abaikan
     }
-    
+
+    if (isDirectBuy.value) {
+        const product: any = checkoutItems.value[0]?.product;
+        if (product?.slug) {
+            router.visit(product.is_digital ? `/digital-products/${product.slug}` : `/products/${product.slug}`);
+            return;
+        }
+    }
     router.visit('/cart');
 };
 
@@ -1396,7 +1457,7 @@ const goToVouchers = () => {
                                 class="inline-flex items-center text-gray-600 hover:text-gray-900 transition-colors"
                             >
                                 <ArrowLeft class="w-5 h-5 mr-2" />
-                                Kembali ke Keranjang
+                                {{ backLabel }}
                             </button>
                             <div class="w-px h-6 bg-gray-300"></div>
                             <div>
@@ -1420,7 +1481,7 @@ const goToVouchers = () => {
                         class="inline-flex items-center text-gray-600 hover:text-gray-900 mb-2"
                     >
                         <ArrowLeft class="w-4 h-4 mr-2" />
-                        Kembali ke Keranjang
+                        {{ backLabel }}
                     </button>
                 </div>
 
@@ -1567,50 +1628,66 @@ const goToVouchers = () => {
                             <div v-show="showManualAddressForm || !selectedAddress" class="space-y-4">
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    <label for="checkout-name" class="block text-sm font-medium text-gray-700 mb-1">
                                         Nama Lengkap *
                                     </label>
                                     <input
+                                        id="checkout-name"
                                         v-model="form.name"
+                                        :aria-invalid="!!fieldErrors.name"
+                                        :aria-describedby="fieldErrors.name ? 'checkout-name-error' : undefined"
                                         autocomplete="name"
                                         type="text"
-                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        :class="fieldErrors.name ? 'border-red-500' : 'border-gray-300'"
+                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="Masukkan nama lengkap"
                                     />
+                                    <p v-if="fieldErrors.name" id="checkout-name-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.name }}</p>
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    <label for="checkout-phone" class="block text-sm font-medium text-gray-700 mb-1">
                                         Nomor Telepon *
                                     </label>
                                     <input
+                                        id="checkout-phone"
                                         v-model="form.phone"
+                                        :aria-invalid="!!fieldErrors.phone"
+                                        :aria-describedby="fieldErrors.phone ? 'checkout-phone-error' : undefined"
                                         autocomplete="tel" inputmode="tel"
                                         type="tel"
-                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        :class="fieldErrors.phone ? 'border-red-500' : 'border-gray-300'"
+                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="08xxxxxxxxxx"
                                     />
+                                    <p v-if="fieldErrors.phone" id="checkout-phone-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.phone }}</p>
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">
                                         Email {{ isGuest ? '*' : '' }}
                                     </label>
                                     <input
+                                        id="checkout-email"
                                         v-model="form.email"
+                                        :aria-invalid="!!fieldErrors.email"
+                                        :aria-describedby="fieldErrors.email ? 'checkout-email-error' : undefined"
                                         autocomplete="email"
                                         type="email"
-                                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                        :class="fieldErrors.email ? 'border-red-500' : 'border-gray-300'"
+                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                         placeholder="email@example.com"
                                     />
+                                    <p v-if="fieldErrors.email" id="checkout-email-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.email }}</p>
                                     <p v-if="isGuest" class="text-xs text-gray-500 mt-1">Diperlukan untuk pelacakan pesanan</p>
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    <label for="checkout-postal-code" class="block text-sm font-medium text-gray-700 mb-1">
                                         Kode Pos
                                     </label>
                                     <input
+                                        id="checkout-postal-code"
                                         v-model="form.postalCode"
                                         autocomplete="postal-code" inputmode="numeric"
                                         type="text"
@@ -1627,8 +1704,11 @@ const goToVouchers = () => {
                                 <select
                                     id="checkout-province"
                                     v-model="form.province"
+                                    :aria-invalid="!!fieldErrors.province"
+                                    :aria-describedby="fieldErrors.province ? 'checkout-province-error' : undefined"
                                     @change="onProvinceChange"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                    :class="fieldErrors.province ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                     required
                                 >
                                     <option value="">Pilih Provinsi</option>
@@ -1640,6 +1720,7 @@ const goToVouchers = () => {
                                         {{ province.name }}
                                     </option>
                                 </select>
+                                <p v-if="fieldErrors.province" id="checkout-province-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.province }}</p>
                             </div>
 
                             <div>
@@ -1649,8 +1730,11 @@ const goToVouchers = () => {
                                 <select
                                     id="checkout-city"
                                     v-model="form.city"
+                                    :aria-invalid="!!fieldErrors.city"
+                                    :aria-describedby="fieldErrors.city ? 'checkout-city-error' : undefined"
                                     @change="onCityChange"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                    :class="fieldErrors.city ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                     :disabled="!form.province || typeof form.province !== 'object'"
                                     required
                                 >
@@ -1663,6 +1747,7 @@ const goToVouchers = () => {
                                         {{ city.name }}
                                     </option>
                                 </select>
+                                <p v-if="fieldErrors.city" id="checkout-city-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.city }}</p>
                             </div>
 
                             <div>
@@ -1711,23 +1796,29 @@ const goToVouchers = () => {
                             </div>
 
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                <label for="checkout-address" class="block text-sm font-medium text-gray-700 mb-1">
                                     Alamat Lengkap *
                                 </label>
                                 <textarea
+                                    id="checkout-address"
                                     v-model="form.address"
+                                        :aria-invalid="!!fieldErrors.address"
+                                        :aria-describedby="fieldErrors.address ? 'checkout-address-error' : undefined"
                                     autocomplete="street-address"
                                     rows="3"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                                    :class="fieldErrors.address ? 'border-red-500' : 'border-gray-300'"
+                                        class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                                     placeholder="Jl. Contoh No. 123, RT/RW 001/002"
                                 ></textarea>
+                                    <p v-if="fieldErrors.address" id="checkout-address-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.address }}</p>
                             </div>
 
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                <label for="checkout-notes" class="block text-sm font-medium text-gray-700 mb-1">
                                     Catatan (Opsional)
                                 </label>
                                 <textarea
+                                    id="checkout-notes"
                                     v-model="form.notes"
                                     rows="2"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
@@ -1956,7 +2047,7 @@ const goToVouchers = () => {
                             <!-- Instant Payment Group (Midtrans) -->
                             <div>
                                 <div class="flex items-center justify-between mb-3 px-1">
-                                    <h3 class="text-sm font-black text-gray-900 tracking-wider uppercase flex items-center">
+                                    <h3 class="text-sm font-bold text-gray-900 flex items-center">
                                         <Clock class="w-4 h-4 mr-2 text-blue-600" />
                                         Verifikasi Otomatis (Instan)
                                     </h3>
@@ -1995,7 +2086,7 @@ const goToVouchers = () => {
                             <!-- Manual Payment Group -->
                             <div v-if="activeBankAccounts.length > 0">
                                 <div class="flex items-center mb-3 px-1">
-                                    <h3 class="text-sm font-black text-gray-900 tracking-wider uppercase flex items-center">
+                                    <h3 class="text-sm font-bold text-gray-900 flex items-center">
                                         <Banknote class="w-4 h-4 mr-2 text-green-600" />
                                         Transfer Bank (Manual)
                                     </h3>
@@ -2035,7 +2126,7 @@ const goToVouchers = () => {
                                                    <p class="text-xs font-black text-gray-900 tracking-widest break-all">{{ account.account_number }}</p>
                                                    <p class="text-xs text-green-700 italic">a.n {{ account.account_name }}</p>
                                                </div>
-                                               <button type="button" :aria-label="`Salin nomor rekening ${account.bank_name}`" @click.stop="copyAccountNumber(account.account_number)" class="ml-2 flex-shrink-0 text-xs font-black text-green-600 bg-green-50 px-2 py-1 rounded hover:bg-green-100 transition-colors">SALIN</button>
+                                               <button type="button" :aria-label="`Salin nomor rekening ${account.bank_name}`" @click.stop="copyAccountNumber(account.account_number)" aria-live="polite" class="ml-2 flex-shrink-0 text-xs font-bold text-green-700 bg-green-50 px-2 py-1 rounded hover:bg-green-100 transition-colors">{{ copiedAccount === account.account_number ? 'Tersalin ✓' : 'Salin' }}</button>
                                            </div>
                                         </div>
                                     </div>
@@ -2083,7 +2174,10 @@ const goToVouchers = () => {
                             <template v-if="!showMidtransEmbedded">
                                 <div class="fixed bottom-[52px] left-0 right-0 bg-white border-t border-gray-200 p-3 lg:static lg:border-none lg:p-0 lg:bg-transparent z-[45] lg:shadow-none">
                                     <div class="flex items-center justify-between lg:hidden mb-2">
-                                        <span class="text-gray-500 text-sm font-medium">Total Pembayaran</span>
+                                        <span class="text-gray-500 text-sm font-medium">
+                                            Total Pembayaran
+                                            <span v-if="!isAllDigital && !hasShippingSelected" class="block text-xs text-gray-500">belum termasuk ongkir</span>
+                                        </span>
                                         <span class="text-lg font-bold text-red-600">{{ formatPrice(total) }}</span>
                                     </div>
                                     <button
