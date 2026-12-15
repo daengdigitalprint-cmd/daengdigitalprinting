@@ -21,54 +21,93 @@ class OrderController extends Controller
     /** Berat default (gram) untuk produk tanpa berat; sama dengan checkout. */
     public const DEFAULT_WEIGHT_GRAMS = 500;
 
-    public function index()
+    /** Tab di halaman Pesanan Saya => status pesanan. */
+    private const ORDER_TABS = [
+        'semua' => null,
+        'berlangsung' => ['pending', 'processing', 'shipped'],
+        'selesai' => ['delivered', 'completed'],
+        'dibatalkan' => ['cancelled'],
+    ];
+
+    public function index(Request $request)
     {
         $user = Auth::user();
-        
-        $orders = Order::with(['items.product'])
+
+        $tab = strtolower((string) $request->query('tab', 'semua'));
+        // Tautan lama memakai ?status=pending dst.
+        if ($status = $request->query('status')) {
+            foreach (self::ORDER_TABS as $key => $statuses) {
+                if ($statuses && in_array($status, $statuses, true)) {
+                    $tab = $key;
+                }
+            }
+        }
+        if (!array_key_exists($tab, self::ORDER_TABS)) {
+            $tab = 'semua';
+        }
+
+        $statusCounts = Order::where('user_id', $user->id)
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $counts = [];
+        foreach (self::ORDER_TABS as $key => $statuses) {
+            $counts[$key] = $statuses
+                ? (int) collect($statuses)->sum(fn ($status) => $statusCounts[$status] ?? 0)
+                : (int) $statusCounts->sum();
+        }
+
+        $query = Order::with(['items.product'])
             ->where('user_id', $user->id)
-            ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(function ($order) {
-                $firstItem = $order->items->first();
-                $product = $firstItem ? $firstItem->product : null;
-                
-                return [
-                    'id' => $order->id,
-                    'order_number' => $order->order_number,
-                    'status' => $order->status,
-                    'total' => $order->total,
-                    'created_at' => $order->created_at->format('Y-m-d H:i:s'),
-                    'items_count' => $order->items->count(),
-                    'delivered_at' => $order->delivered_at ? $order->delivered_at->format('Y-m-d H:i:s') : null,
-                    'first_product' => $product ? [
-                        'name' => $product->name,
-                        'image_url' => $product->image_url,
-                    ] : null,
-                    'products_list' => $order->items->map(function($item) {
-                        return [
-                            'name' => $item->product ? $item->product->name : 'Produk',
-                            'quantity' => $item->quantity,
-                        ];
-                    }),
-                    'payment_method' => $order->payment_method,
-                    'payment_name' => $this->getPaymentName($order),
-                    'midtrans_payment_type' => (function($order) {
-                        $type = $order->midtrans_payment_type ?? ($order->midtrans_response['payment_type'] ?? null);
-                        if ($type === 'bank_transfer' && isset($order->midtrans_response['va_numbers'][0]['bank'])) {
-                            return $order->midtrans_response['va_numbers'][0]['bank'] . '_va';
-                        }
-                        return $type;
-                    })($order),
-                ];
-            });
+            ->latest('created_at')
+            ->latest('id');
+        if (self::ORDER_TABS[$tab]) {
+            $query->whereIn('status', self::ORDER_TABS[$tab]);
+        }
+
+        $orders = $query->paginate(10)->withQueryString()->through(function ($order) {
+            $items = $order->items;
+            $firstProduct = $items->first()?->product;
+            $isPaid = (bool) $order->paid_at
+                || in_array($order->status, ['processing', 'shipped', 'delivered', 'completed'], true);
+
+            $midtransType = $order->midtrans_payment_type ?: data_get($order->midtrans_response, 'payment_type');
+            if ($midtransType === 'bank_transfer' && data_get($order->midtrans_response, 'va_numbers.0.bank')) {
+                $midtransType = data_get($order->midtrans_response, 'va_numbers.0.bank') . '_va';
+            }
+
+            return [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status,
+                'needs_payment' => $order->status === 'pending' && !$isPaid,
+                'total' => (int) $order->total,
+                'created_at_label' => $this->localDateLabel($order->created_at),
+                'total_quantity' => (int) $items->sum('quantity'),
+                'product_names' => $items->map(fn ($item) => $item->product->name ?? 'Produk tidak tersedia')->values(),
+                'first_image' => $firstProduct?->image ? asset('storage/' . $firstProduct->image) : null,
+                'payment_method' => $order->payment_method,
+                'payment_name' => $this->getPaymentName($order),
+                // Dipakai untuk memilih logo bank/e-wallet lokal
+                'payment_logo_key' => $order->payment_method === 'bank_transfer'
+                    ? data_get($order->bank_account, 'bank_name')
+                    : $midtransType,
+            ];
+        });
 
         return Inertia::render('Orders/Index', [
             'orders' => $orders,
-            'whatsapp' => [
-                'number' => \App\Helpers\WhatsAppHelper::getWhatsAppNumber(),
-                'business_name' => \App\Helpers\WhatsAppHelper::getBusinessName()
-            ]
+            'tab' => $tab,
+            'counts' => $counts,
+            'whatsappNumber' => $this->storeWhatsappNumber(),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Pesanan Saya - ' . config('app.name'),
+                'description' => 'Daftar pesanan Anda di ' . config('app.name') . '.',
+                'url' => route('orders.index'),
+                'robots' => 'noindex, nofollow',
+            ],
         ]);
     }
 
@@ -801,51 +840,67 @@ class OrderController extends Controller
 
     public function tracking()
     {
-        return Inertia::render('Orders/Tracking');
+        return Inertia::render('Orders/Tracking', [
+            'isGuest' => !Auth::check(),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Lacak Pesanan - ' . config('app.name'),
+                'description' => 'Lacak status pesanan Anda di ' . config('app.name') . ' dengan nomor pesanan.',
+                'url' => route('orders.tracking'),
+                'robots' => 'noindex, follow',
+            ],
+        ]);
     }
 
     public function searchOrder(Request $request)
     {
-        $orderNumber = $request->input('order_number');
-        
-        if (!$orderNumber) {
-            return back()->with('error', 'Masukkan nomor pesanan');
+        // Dipanggil lewat fetch dari halaman Lacak Pesanan: selalu balas JSON.
+        $fail = fn (string $message, int $status = 422) => response()->json(['success' => false, 'message' => $message], $status);
+        $notFound = 'Pesanan tidak ditemukan. Periksa kembali nomor pesanan dan data yang Anda masukkan.';
+
+        $orderNumber = trim((string) $request->input('order_number'));
+        if ($orderNumber === '') {
+            return $fail('Masukkan nomor pesanan.');
         }
-        
+
         $order = Order::where('order_number', $orderNumber)->first();
-        
-        if (!$order) {
-            return back()->with('error', 'Pesanan tidak ditemukan');
-        }
 
         if (Auth::check()) {
-            if ($order->user_id !== Auth::id()) {
-                return back()->with('error', 'Pesanan tidak ditemukan');
+            if (!$order || $order->user_id !== Auth::id()) {
+                return $fail($notFound, 404);
             }
-            return redirect()->route('orders.show', $order->id);
+            return response()->json(['success' => true, 'redirect' => route('orders.show', $order->id)]);
         }
 
-        if (!$order->isGuest()) {
-            return redirect()->route('login');
+        $email = strtolower(trim((string) $request->input('email')));
+        $phone = preg_replace('/\D+/', '', (string) $request->input('phone'));
+
+        if ($email === '' && $phone === '') {
+            return $fail('Masukkan email atau nomor HP yang dipakai saat memesan.');
         }
 
-        $email = $request->input('email');
-        $phone = $request->input('phone');
-
-        if (!$email && !$phone) {
-            return back()->with('error', 'Masukkan email atau nomor telepon yang digunakan saat pemesanan');
+        if ($order && !$order->isGuest()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan ini dibuat dengan akun. Silakan masuk untuk melihatnya.',
+                'login' => route('login'),
+            ], 403);
         }
 
-        $match = false;
-        if ($email && strtolower($order->guest_email) === strtolower($email)) {
-            $match = true;
-        }
-        if ($phone && $order->guest_phone === $phone) {
-            $match = true;
-        }
+        $normalizePhone = function (?string $value): string {
+            $digits = preg_replace('/\D+/', '', (string) $value);
+            return str_starts_with($digits, '62') ? '0' . substr($digits, 2) : $digits;
+        };
 
+        $match = $order && (
+            ($email !== '' && strtolower((string) $order->guest_email) === $email)
+            || ($phone !== '' && $order->guest_phone && $normalizePhone($order->guest_phone) === $normalizePhone($phone))
+        );
+
+        // Pesan sama untuk "tidak ada" dan "data tidak cocok" agar nomor
+        // pesanan orang lain tidak bisa ditebak-tebak.
         if (!$match) {
-            return back()->with('error', 'Email atau nomor telepon tidak sesuai dengan pesanan');
+            return $fail($notFound, 404);
         }
 
         // Tamu sudah terverifikasi: izinkan melihat order ini di session ini
@@ -854,7 +909,7 @@ class OrderController extends Controller
         $access[] = $order->id;
         $request->session()->put('guest_order_access', array_values(array_unique(array_slice($access, -20))));
 
-        return redirect()->route('orders.show', $order->id);
+        return response()->json(['success' => true, 'redirect' => route('orders.show', $order->id)]);
     }
 
     /**
