@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // Kode verifikasi Google Search Console (meta google-site-verification).
+    // Bukan rahasia: kode ini memang tampil di HTML halaman.
+    'google' => [
+        'site_verification' => env('GOOGLE_SITE_VERIFICATION', 'hVnknzOedE3MBf0MSzUdBfzhtGfk2luNCackHrnvZ8o'),
+    ],
+
 ];
