@@ -116,7 +116,7 @@ class ProductController extends Controller
             'weight' => 'nullable|numeric|min:0',
             'original_price' => 'nullable|numeric|min:0',
             'shopee_link' => 'nullable|url|max:255',
-            'images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:8192',
         ]);
 
         $product = Product::create([
@@ -131,8 +131,9 @@ class ProductController extends Controller
             'shopee_link' => $validated['shopee_link'],
             'product_details' => json_decode($request->input('product_details', '{}'), true),
             'specifications' => json_decode($request->input('specifications', '{}'), true),
-            'is_featured' => $request->input('is_featured', false),
-            'is_active' => true,
+            'is_featured' => $request->boolean('is_featured'),
+            // Pilihan Status di form (sebelumnya diabaikan, produk selalu aktif)
+            'is_active' => $request->input('status', 'active') !== 'inactive',
         ]);
 
         if ($request->hasFile('images')) {
@@ -205,7 +206,7 @@ class ProductController extends Controller
                 'stock' => 'required|integer|min:0',
                 'weight' => 'nullable|numeric|min:0',
                 'shopee_link' => 'nullable|url|max:255',
-                'images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+                'images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:8192',
             ]);
 
             $product->update([
@@ -220,28 +221,34 @@ class ProductController extends Controller
                 'shopee_link' => $validated['shopee_link'],
                 'specifications' => json_decode($request->input('specifications', '{}'), true),
                 'is_featured' => $request->boolean('is_featured'),
+                'is_active' => $request->filled('status')
+                    ? $request->input('status') !== 'inactive'
+                    : $product->is_active,
             ]);
 
-            if ($request->hasFile('images')) {
-                if ($product->images && is_array($product->images)) {
-                    foreach ($product->images as $oldImage) {
-                        HostingUploadService::deleteFile($oldImage, 'public');
-                    }
-                }
+            $current = is_array($product->images) ? array_values($product->images) : [];
 
+            // Form baru mengirim gambar lama yang dipertahankan (indeks). Form lama
+            // tanpa images_state: unggahan baru mengganti semua gambar seperti dulu.
+            if ($request->boolean('images_state')) {
+                $keep = array_unique(array_map('intval', (array) $request->input('keep_images', [])));
+                $kept = array_values(array_filter($current, fn ($path, $i) => in_array($i, $keep, true), ARRAY_FILTER_USE_BOTH));
+            } else {
+                $kept = $request->hasFile('images') ? [] : $current;
+            }
+
+            $newImages = [];
+            if ($request->hasFile('images')) {
                 $uploadResult = HostingUploadService::uploadMultipleFiles(
-                    $request->file('images'), 
-                    'products', 
+                    $request->file('images'),
+                    'products',
                     'public'
                 );
-
-                if ($uploadResult['success']) {
-                    $images = array_map(function($result) {
-                        return $result['path'];
-                    }, $uploadResult['results']);
-                    
-                    $product->update(['images' => $images]);
-                } else {
+                $newImages = array_values(array_map(fn ($result) => $result['path'], array_filter(
+                    $uploadResult['results'] ?? [],
+                    fn ($result) => !empty($result['path'])
+                )));
+                if (!$uploadResult['success']) {
                     Log::error('Product image update failed', [
                         'product_id' => $id,
                         'failed_count' => $uploadResult['failed_count'],
@@ -249,8 +256,15 @@ class ProductController extends Controller
                 }
             }
 
-            if ($product->images && count($product->images) > 0) {
-                $product->update(['image' => $product->images[0]]);
+            $images = array_values(array_merge($kept, $newImages));
+            if ($images !== $current) {
+                // Hapus file yang tidak dipakai lagi, setelah unggahan baru berhasil
+                foreach (array_diff($current, $images) as $oldImage) {
+                    HostingUploadService::deleteFile($oldImage, 'public');
+                }
+                $product->update(['images' => $images, 'image' => $images[0] ?? null]);
+            } elseif ($images) {
+                $product->update(['image' => $images[0]]);
             }
 
             return redirect()->route('admin.products.index')
