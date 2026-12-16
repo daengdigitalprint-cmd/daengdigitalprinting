@@ -95,6 +95,10 @@ const serviceLinks = [
     { href: '/banner-wedding-makassar', label: 'Banner Wedding Makassar' },
     { href: '/cetak-spanduk-online-makassar', label: 'Cetak Spanduk Online Makassar' },
     { href: '/cetak-brosur-murah-makassar', label: 'Cetak Brosur Murah Makassar' },
+    { href: '/cetak-stiker-makassar', label: 'Cetak Stiker Makassar' },
+    { href: '/cetak-kartu-nama-makassar', label: 'Cetak Kartu Nama Makassar' },
+    { href: '/x-banner-makassar', label: 'X-Banner & Roll Up Makassar' },
+    { href: '/banner-ulang-tahun-makassar', label: 'Banner Ulang Tahun Makassar' },
 ];
 
 // Alamat jalan hanya dicantumkan bila sudah diisi (bukan sekadar "Makassar, Sulawesi Selatan").

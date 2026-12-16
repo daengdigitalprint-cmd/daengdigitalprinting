@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\User;
+use App\Support\ServiceLandings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -101,6 +102,37 @@ class StaticPageController extends Controller
                 'title' => 'Banner Wedding Makassar - Cetak Backdrop & Welcome Sign Pernikahan - ' . config('app.name'),
                 'description' => 'Cetak banner wedding di Makassar: backdrop pelaminan, welcome sign, banner photobooth dan spanduk pernikahan. Ukuran custom, bisa bantu desain, pesan lewat WhatsApp.',
                 'url' => route('banner-wedding-makassar'),
+            ],
+        ]);
+    }
+
+    /**
+     * Halaman layanan lokal dari App\Support\ServiceLandings (slug dari default rute).
+     */
+    public function service(string $slug): Response
+    {
+        $page = ServiceLandings::find($slug);
+        abort_if($page === null, 404);
+
+        $products = $this->landingProducts($page['terms'], $page['exclude'] ?? []);
+        $matched = $products->isNotEmpty();
+        if (! $matched && ! empty($page['fallback'])) {
+            $products = $this->landingProducts($page['fallback'], $page['fallbackExclude'] ?? []);
+        }
+
+        $url = route('service.' . $slug);
+
+        return Inertia::render('ServiceLanding', [
+            'slug' => $slug,
+            'page' => collect($page)->except(['terms', 'exclude', 'fallback', 'fallbackExclude'])->all(),
+            'products' => $products,
+            'productsTitle' => $matched ? 'Produk ' . $page['name'] : 'Pilihan Banner & Spanduk',
+            'minPrice' => $matched ? $products->min('price') : null,
+        ])->withViewData([
+            'meta' => [
+                'title' => $page['title'] . ' - ' . config('app.name'),
+                'description' => $page['description'],
+                'url' => $url,
             ],
         ]);
     }

@@ -14,7 +14,7 @@
         <div class="flex items-center justify-between">
           <div class="flex-1">
             <p class="text-gray-800 font-bold text-lg">{{ category.name }}</p>
-            <p class="text-gray-600 text-sm">{{ category.description }}</p>
+            <p class="text-gray-600 text-sm">{{ leadParagraph }}</p>
           </div>
         </div>
       </div>
@@ -73,7 +73,7 @@
             <!-- Category Info -->
             <div class="flex-1">
               <h1 class="text-gray-800 font-bold text-4xl mb-2">{{ category.name }}</h1>
-              <p class="text-gray-600 text-lg max-w-2xl">{{ category.description }}</p>
+              <p class="text-gray-600 text-lg max-w-2xl">{{ leadParagraph }}</p>
             </div>
           </div>
         </div>
@@ -126,6 +126,25 @@
         </div>
       </div>
     </div>
+
+    <!-- Deskripsi lengkap kategori (paragraf kedua dst.) dan tautan halaman layanan terkait -->
+    <section
+      v-if="moreParagraphs.length || relatedServices.length"
+      class="container mx-auto px-4 pt-4 pb-24 lg:px-8 lg:pb-12"
+      :aria-label="`Tentang ${category.name}`"
+    >
+      <div class="rounded-xl border border-gray-200 bg-white p-5 md:p-8">
+        <h2 class="mb-3 text-xl font-bold text-gray-900 md:text-2xl">Tentang {{ category.name }} di Makassar</h2>
+        <p v-for="(paragraph, i) in moreParagraphs" :key="i" class="mb-3 whitespace-pre-line leading-relaxed text-gray-600">{{ paragraph }}</p>
+        <ul v-if="relatedServices.length" class="mt-4 flex flex-wrap gap-2">
+          <li v-for="link in relatedServices" :key="link.href">
+            <Link :href="link.href" class="inline-block rounded-full border border-gray-300 px-4 py-2 text-sm text-gray-700 transition-colors hover:border-red-600 hover:text-red-600">
+              {{ link.label }}
+            </Link>
+          </li>
+        </ul>
+      </div>
+    </section>
   </StoreLayout>
 </template>
 
@@ -163,6 +182,30 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+// Deskripsi kategori boleh panjang: paragraf pertama tampil di judul,
+// sisanya (dipisah baris kosong) di bagian "Tentang" di bawah produk.
+const paragraphs = computed(() =>
+  (props.category.description || '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean),
+);
+const leadParagraph = computed(() => paragraphs.value[0] ?? '');
+const moreParagraphs = computed(() => paragraphs.value.slice(1));
+
+// Halaman layanan yang relevan dengan kategori ini (tautan internal)
+const serviceLinksByKeyword: { match: RegExp; href: string; label: string }[] = [
+  { match: /banner|spanduk/i, href: '/banner-wisuda-makassar', label: 'Banner Wisuda Makassar' },
+  { match: /banner|spanduk/i, href: '/banner-wedding-makassar', label: 'Banner Wedding Makassar' },
+  { match: /banner|spanduk/i, href: '/banner-ulang-tahun-makassar', label: 'Banner Ulang Tahun Makassar' },
+  { match: /spanduk|banner/i, href: '/cetak-spanduk-online-makassar', label: 'Cetak Spanduk Online Makassar' },
+  { match: /x-?banner|roll/i, href: '/x-banner-makassar', label: 'X-Banner & Roll Up Makassar' },
+  { match: /sticker|stiker|label/i, href: '/cetak-stiker-makassar', label: 'Cetak Stiker Makassar' },
+  { match: /brosur|flyer|kartu/i, href: '/cetak-brosur-murah-makassar', label: 'Cetak Brosur Murah Makassar' },
+  { match: /brosur|kartu/i, href: '/cetak-kartu-nama-makassar', label: 'Cetak Kartu Nama Makassar' },
+];
+const relatedServices = computed(() => serviceLinksByKeyword.filter((link) => link.match.test(props.category.name)));
 
 const categoryStructuredData = computed(() => ({
     '@context': 'https://schema.org',

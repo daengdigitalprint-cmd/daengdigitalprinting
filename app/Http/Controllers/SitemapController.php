@@ -95,6 +95,10 @@ class SitemapController extends Controller
             $page('cetak-brosur-murah-makassar', 'weekly', '0.9'),
             $page('banner-wisuda-makassar', 'weekly', '0.9'),
             $page('banner-wedding-makassar', 'weekly', '0.9'),
+            ...array_map(
+                fn (string $slug) => $page('service.' . $slug, 'weekly', '0.9'),
+                array_keys(\App\Support\ServiceLandings::all()),
+            ),
             $page('promo.index', 'daily', '0.8'),
             $page('digital-products.index', 'weekly', '0.8'),
             $page('blog.index', 'daily', '0.8'),

@@ -111,6 +111,13 @@ Route::get('/banner-wisuda-makassar', [StaticPageController::class, 'bannerWisud
 // Banner Wedding Makassar route
 Route::get('/banner-wedding-makassar', [StaticPageController::class, 'bannerWeddingMakassar'])->name('banner-wedding-makassar');
 
+// Halaman layanan lokal (isi di App\Support\ServiceLandings)
+foreach (array_keys(\App\Support\ServiceLandings::all()) as $serviceSlug) {
+    Route::get('/' . $serviceSlug, [StaticPageController::class, 'service'])
+        ->defaults('slug', $serviceSlug)
+        ->name('service.' . $serviceSlug);
+}
+
 // Cetak Spanduk Online Makassar route
 Route::get('/cetak-spanduk-online-makassar', [StaticPageController::class, 'cetakSpandukOnlineMakassar'])->name('cetak-spanduk-online-makassar');
 

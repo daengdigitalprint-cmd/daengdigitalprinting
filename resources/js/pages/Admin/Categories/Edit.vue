@@ -26,11 +26,15 @@
             </label>
             <textarea 
               v-model="form.description"
-              rows="4"
+              rows="8"
               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
               placeholder="Masukkan deskripsi kategori"
               required
             ></textarea>
+            <p class="mt-1 text-xs text-gray-500">
+              Paragraf pertama tampil di bawah judul kategori. Paragraf berikutnya (pisahkan dengan satu baris kosong)
+              tampil di bagian "Tentang" di bawah daftar produk: isi dengan jenis, bahan, ukuran dan kegunaan agar mudah ditemukan di Google.
+            </p>
           </div>
 
           <!-- Upload Gambar -->

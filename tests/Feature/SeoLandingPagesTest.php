@@ -65,3 +65,51 @@ test('the sitemap lists the wedding banner page', function () {
         ->assertOk()
         ->assertSee(route('banner-wedding-makassar'), false);
 });
+
+test('every service page renders with its own products and is in the sitemap', function () {
+    $category = Category::create(['name' => 'Sticker', 'slug' => 'sticker', 'is_active' => true]);
+    landingProduct('Cetak Stiker Label Bulat Chromo Makassar', $category);
+    landingProduct('Buat Kartu Nama Makassar', $category);
+
+    $this->get('/cetak-stiker-makassar')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('ServiceLanding')
+            ->where('slug', 'cetak-stiker-makassar')
+            ->where('page.name', 'Cetak Stiker Makassar')
+            ->missing('page.terms')
+            ->has('products', 1)
+            ->where('products.0.name', 'Cetak Stiker Label Bulat Chromo Makassar')
+            ->where('minPrice', 80000));
+
+    $sitemap = $this->get('/sitemap-pages.xml')->assertOk();
+    foreach (array_keys(\App\Support\ServiceLandings::all()) as $slug) {
+        $this->get('/' . $slug)->assertOk();
+        $sitemap->assertSee(route('service.' . $slug), false);
+    }
+});
+
+test('the birthday banner page falls back to general banners, never graduation banners', function () {
+    $category = Category::create(['name' => 'Banner', 'slug' => 'banner', 'is_active' => true]);
+    landingProduct('Banner Promosi Toko', $category);
+    landingProduct('Banner Wisuda Netflix', $category);
+
+    $this->get('/banner-ulang-tahun-makassar')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('products', 1)
+            ->where('products.0.name', 'Banner Promosi Toko')
+            ->where('minPrice', null));
+});
+
+test('the blog draft seeder creates hidden drafts once', function () {
+    \App\Models\User::factory()->create();
+
+    $this->seed(\Database\Seeders\SeoBlogDraftsSeeder::class);
+    $this->seed(\Database\Seeders\SeoBlogDraftsSeeder::class);
+
+    expect(\App\Models\Blog::count())->toBe(4)
+        ->and(\App\Models\Blog::where('status', 'draft')->count())->toBe(4)
+        ->and(\App\Models\Blog::published()->count())->toBe(0);
+    $this->get('/blog/cara-menyiapkan-file-desain-siap-cetak')->assertNotFound();
+});
