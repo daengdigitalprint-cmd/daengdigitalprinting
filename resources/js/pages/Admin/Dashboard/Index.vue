@@ -61,6 +61,16 @@
             </div>
         </div>
 
+        <div v-if="setupIssues.length" role="alert" class="-mt-4 mb-8 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <p class="flex items-center gap-2 font-semibold"><AlertCircle class="w-4 h-4 shrink-0" /> Toko belum siap menerima pembayaran</p>
+            <ul class="mt-2 space-y-1.5 pl-6 list-disc">
+                <li v-for="issue in setupIssues" :key="issue.message">
+                    {{ issue.message }}
+                    <Link :href="issue.href" class="font-semibold underline hover:text-red-900">Atur</Link>
+                </li>
+            </ul>
+        </div>
+
         <Link v-if="stats.lowStockProducts > 0" href="/admin/products" class="-mt-4 mb-8 flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 hover:bg-orange-100">
             <AlertCircle class="w-4 h-4 shrink-0" />
             {{ stats.lowStockProducts }} produk stoknya di bawah 10. Periksa stok produk.
@@ -314,6 +324,11 @@ import {
     AlertCircle,
 } from 'lucide-vue-next';
 
+interface SetupIssue {
+    message: string;
+    href: string;
+}
+
 interface Stats {
     totalProducts: number;
     totalOrders: number;
@@ -378,6 +393,7 @@ interface TopCustomer {
 }
 
 interface Props {
+    setupIssues?: SetupIssue[];
     stats: Stats;
     monthlyRevenue: MonthlyRevenue[];
     recentOrders: Order[];
@@ -386,7 +402,7 @@ interface Props {
     orderStatusDistribution: Record<string, number>;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { setupIssues: () => [] });
 
 const statusConfig: Record<string, { label: string; color: string }> = {
     pending: { label: 'Menunggu', color: '#f59e0b' },

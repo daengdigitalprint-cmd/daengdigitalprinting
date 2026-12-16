@@ -342,7 +342,9 @@ class OrderController extends Controller
             'addresses' => $addresses,
             'bankAccounts' => $bankAccounts,
             'originCityId' => config('shipping.default_origin_city_id', 151),
-            'midtransClientKey' => config('midtrans.client_key'),
+            // Kunci sandbox tidak ditawarkan di situs live (kode bayar palsu)
+            'midtransAvailable' => \App\Support\Payments::midtransAvailable(),
+            'midtransClientKey' => \App\Support\Payments::midtransAvailable() ? config('midtrans.client_key') : '',
             'midtransSnapUrl' => config('midtrans.snap_url'),
         ];
     }
@@ -387,7 +389,8 @@ class OrderController extends Controller
 
         if ($isGuest) {
             $validatorRules['guest_name'] = 'required|string|max:255';
-            $validatorRules['guest_email'] = 'required|email|max:255';
+            // Email opsional: pesanan tamu bisa dilacak dengan nomor HP
+            $validatorRules['guest_email'] = 'nullable|email|max:255';
             $validatorRules['guest_phone'] = ['required', 'string', 'regex:/^\+?[0-9][0-9 \-]{7,18}$/'];
         }
 
@@ -556,6 +559,10 @@ class OrderController extends Controller
                     'account_number' => $account->account_number,
                     'account_name' => $account->account_name,
                 ];
+            }
+
+            if ($validated['payment_method'] === 'midtrans' && !\App\Support\Payments::midtransAvailable()) {
+                return $this->orderError($request, 'Pembayaran otomatis belum tersedia. Silakan pilih transfer bank.', 422);
             }
 
             // Prepare order data with defaults

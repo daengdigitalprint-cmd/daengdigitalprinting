@@ -64,6 +64,7 @@ interface Props {
     originCityId?: string | number;
     midtransClientKey?: string;
     midtransSnapUrl?: string;
+    midtransAvailable?: boolean;
     isGuest?: boolean;
     itemNotices?: string[];
 }
@@ -87,6 +88,7 @@ const props = withDefaults(defineProps<Props>(), {
     originCityId: () => 6742, // Default to Makassar District
     midtransClientKey: '',
     midtransSnapUrl: '',
+    midtransAvailable: true,
     isGuest: false,
     itemNotices: () => [],
 });
@@ -377,9 +379,10 @@ const NO_SHIPPING_MESSAGE = 'Ongkir belum bisa dihitung untuk alamat ini. Silaka
 // bergantung pada berat, jadi diingat sebentar (quote_id berlaku 6 jam)
 // alih-alih diambil ulang setiap kali ongkir dihitung.
 const STORE_COURIER_CACHE_MS = 30 * 60 * 1000;
-const storeCourierCache = new Map<number, { at: number; methods: any[] }>();
-const fetchStoreCourierMethods = async (weightKg: number): Promise<any[]> => {
-    const cached = storeCourierCache.get(weightKg);
+const storeCourierCache = new Map<string, { at: number; methods: any[] }>();
+const fetchStoreCourierMethods = async (weightKg: number, city = ''): Promise<any[]> => {
+    const cacheKey = `${weightKg}|${city}`;
+    const cached = storeCourierCache.get(cacheKey);
     if (cached && Date.now() - cached.at < STORE_COURIER_CACHE_MS) return cached.methods;
     try {
         const csrfInfo = await getCSRFTokenInfo();
@@ -390,14 +393,14 @@ const fetchStoreCourierMethods = async (weightKg: number): Promise<any[]> => {
                 [csrfInfo.header]: csrfInfo.value,
                 'Accept': 'application/json',
             },
-            body: JSON.stringify({ weight: weightKg }),
+            body: JSON.stringify({ weight: weightKg, city }),
             credentials: 'same-origin'
         });
         if (!response.ok) return [];
         const data = await response.json();
         if (!data.success) return [];
         const methods = (Array.isArray(data.methods) ? data.methods : []).map((method: any) => ({ ...method, icon: Store }));
-        storeCourierCache.set(weightKg, { at: Date.now(), methods });
+        storeCourierCache.set(cacheKey, { at: Date.now(), methods });
         return methods;
     } catch (error) {
         console.error('Error loading store couriers:', error);
@@ -424,7 +427,8 @@ const etaDays = (method: any): number => {
 
 // Label di lembar kurir: satu "Termurah" dan satu "Tercepat"
 const shippingBadges = computed<Record<string, string>>(() => {
-    const methods = shippingMethods.value as any[];
+    // "Ambil di toko" (gratis) tidak dibandingkan dengan kurir
+    const methods = (shippingMethods.value as any[]).filter((m) => m.id !== 'pickup');
     if (methods.length < 2) return {};
     const cheapest = methods.reduce((best, m) => (Number(m.price) < Number(best.price) ? m : best));
     const withEta = methods.filter((m) => etaDays(m) < 99);
@@ -536,7 +540,7 @@ const loadShippingMethods = async (address: Address) => {
             });
         }
 
-        const storeMethods = await fetchStoreCourierMethods(weightKg);
+        const storeMethods = await fetchStoreCourierMethods(weightKg, destinationCityName());
         if (!isCurrent()) return;
 
         // Hanya tarif yang dihitung server (punya quote_id) yang bisa dipakai
@@ -550,10 +554,12 @@ const loadShippingMethods = async (address: Address) => {
             shippingError.value = NO_SHIPPING_MESSAGE;
         }
 
-        // Pertahankan pilihan pembeli bila masih tersedia, selain itu pilih yang termurah
+        // Pertahankan pilihan pembeli bila masih tersedia, selain itu pilih kurir
+        // termurah. "Ambil di toko" tidak pernah dipilih otomatis: pembeli harus
+        // memilihnya sendiri.
         if (!shippingPickedByUser.value || !available.some(method => method.id === form.value.shippingMethod)) {
             shippingPickedByUser.value = false;
-            form.value.shippingMethod = available[0]?.id || '';
+            form.value.shippingMethod = (available.find(method => method.id !== 'pickup') ?? available[0])?.id || '';
         }
     } catch (error) {
         console.error('Error loading shipping methods:', error);
@@ -584,7 +590,9 @@ const loadFormData = () => {
             form.value.postalCode = parsedData.postalCode || '';
             form.value.notes = parsedData.notes || '';
             // Transfer manual hanya bila toko punya rekening yang bisa dipilih
-            form.value.paymentMethod = parsedData.paymentMethod === 'bank_transfer' && props.bankAccounts.length > 0 ? 'bank_transfer' : 'midtrans';
+            form.value.paymentMethod = parsedData.paymentMethod === 'bank_transfer' && props.bankAccounts.length > 0
+                ? 'bank_transfer'
+                : (props.midtransAvailable ? 'midtrans' : defaultPaymentMethod());
             form.value.shippingMethod = parsedData.shippingMethod || '';
             shippingPickedByUser.value = parsedData.shippingPickedByUser === true;
             form.value.province = parsedData.province || null;
@@ -596,6 +604,12 @@ const loadFormData = () => {
         }
     }
 };
+
+// Metode awal: QRIS bila pembayaran otomatis tersedia, selain itu transfer manual
+function defaultPaymentMethod(): 'midtrans' | 'bank_transfer' | '' {
+    if (props.midtransAvailable) return 'midtrans';
+    return props.bankAccounts.length > 0 ? 'bank_transfer' : '';
+}
 
 // Form data
 const form = ref({
@@ -609,13 +623,16 @@ const form = ref({
     subdistrict: null as any,
     postalCode: '',
     notes: '',
-    paymentMethod: 'midtrans', // default method
-    midtransType: 'qris', // default sub-method
+    paymentMethod: defaultPaymentMethod(),
+    midtransType: props.midtransAvailable ? 'qris' : '',
     shippingMethod: '',
     voucherCode: '',
     showShippingDropdown: false,
     showPaymentDropdown: false,
 });
+
+// Tanpa metode pembayaran yang sah, pesanan tidak bisa dibuat
+const noPaymentAvailable = computed(() => !props.midtransAvailable && props.bankAccounts.length === 0);
 
 const midtransPayments = [
     { id: 'bca', name: 'BCA', logo: '/logo/bca.png', type: 'bca_va' },
@@ -791,6 +808,20 @@ let addressFillSeq = 0;
 const objectId = (value: any) => (value && typeof value === 'object' ? value.id : null);
 
 // Alamat tujuan dari isian form saat ini (untuk menghitung ongkir)
+// Provinsi toko (Sulawesi Selatan) di paling atas: sebagian besar pembeli dari sana
+const provincesForSelect = computed(() => {
+    const list = [...(provinces.value as any[])];
+    const i = list.findIndex((p) => /sulawesi selatan/i.test(String(p?.name ?? '')));
+    if (i > 0) list.unshift(...list.splice(i, 1));
+    return list;
+});
+
+// Nama kota tujuan, untuk menawarkan "Ambil di toko" bila sekota dengan toko
+const destinationCityName = (): string => {
+    const city: any = form.value.city;
+    return String(city?.name ?? city?.city_name ?? selectedAddress.value?.city_name ?? '');
+};
+
 const shippingAddressFromForm = () => ({
     city_id: objectId(form.value.city) ?? selectedAddress.value?.city_id,
     district_id: objectId(form.value.district) ?? selectedAddress.value?.district_id,
@@ -1207,8 +1238,7 @@ const submitOrder = async () => {
     if (!form.value.name.trim()) errors.name = 'Nama lengkap wajib diisi.';
     if (!form.value.phone.trim()) errors.phone = 'Nomor telepon wajib diisi.';
     else if (!phonePattern.test(form.value.phone.trim())) errors.phone = 'Nomor telepon tidak valid, contoh 081234567890.';
-    if (isGuest.value && !form.value.email.trim()) errors.email = 'Email wajib diisi untuk pelacakan pesanan.';
-    else if (form.value.email.trim() && !emailPattern.test(form.value.email.trim())) errors.email = 'Format email tidak valid.';
+    if (form.value.email.trim() && !emailPattern.test(form.value.email.trim())) errors.email = 'Format email tidak valid.';
 
     if (!isAllDigital.value) {
         if (!form.value.address.trim()) errors.address = 'Alamat lengkap wajib diisi.';
@@ -1240,6 +1270,10 @@ const submitOrder = async () => {
     }
 
     // Validate bank account selection for bank transfer
+    if (noPaymentAvailable.value) {
+        alertError('Pembayaran Belum Tersedia', 'Toko belum bisa menerima pembayaran online. Silakan hubungi toko untuk memesan.');
+        return;
+    }
     if (form.value.paymentMethod === 'bank_transfer' && !selectedBankAccount.value) {
         showPaymentSheet.value = true;
         return;
@@ -1595,7 +1629,7 @@ const chooseShipping = (id: string) => {
 const paymentLabel = (payment: { name: string; type: string }) => (payment.type === 'qris' ? 'QRIS' : `${payment.name} Virtual Account`);
 const selectedPayment = computed(() => {
     if (form.value.paymentMethod === 'bank_transfer' && selectedBankAccount.value) {
-        return { name: `Transfer ${selectedBankAccount.value.bank_name}`, note: 'Dicek manual, kirim bukti lewat WhatsApp', logo: getBankLogo(selectedBankAccount.value.bank_name) };
+        return { name: `Transfer ${selectedBankAccount.value.bank_name}`, note: 'Dicek manual oleh toko', logo: getBankLogo(selectedBankAccount.value.bank_name) };
     }
     const payment = midtransPayments.find((p) => p.type === form.value.midtransType);
     if (form.value.paymentMethod === 'midtrans' && payment) {
@@ -1804,7 +1838,7 @@ const goToVouchers = () => {
                                     <p v-if="fieldErrors.phone" id="checkout-phone-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.phone }}</p>
                                 </div>
                                 <div class="md:col-span-2">
-                                    <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email {{ isGuest ? '*' : '(opsional)' }}</label>
+                                    <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email (opsional)</label>
                                     <input
                                         id="checkout-email"
                                         v-model="form.email"
@@ -1817,7 +1851,7 @@ const goToVouchers = () => {
                                         placeholder="email@contoh.com"
                                     />
                                     <p v-if="fieldErrors.email" id="checkout-email-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.email }}</p>
-                                    <p v-else-if="isGuest" id="checkout-email-hint" class="text-xs text-gray-500 mt-1">Untuk mengirim bukti pesanan dan melacak pengiriman.</p>
+                                    <p v-else-if="isGuest" id="checkout-email-hint" class="text-xs text-gray-500 mt-1">Untuk menerima bukti pesanan. Pesanan juga bisa dilacak dengan nomor HP.</p>
                                 </div>
 
                                 <div v-if="regionError" role="alert" class="md:col-span-2 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3">
@@ -1844,7 +1878,7 @@ const goToVouchers = () => {
                                         required
                                     >
                                         <option :value="null">Pilih provinsi</option>
-                                        <option v-for="province in provinces" :key="province.id" :value="province">{{ province.name }}</option>
+                                        <option v-for="province in provincesForSelect" :key="province.id" :value="province">{{ province.name }}</option>
                                     </select>
                                     <p v-if="fieldErrors.province" id="checkout-province-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.province }}</p>
                                 </div>
@@ -1945,7 +1979,7 @@ const goToVouchers = () => {
                                 <p v-if="fieldErrors.phone" id="checkout-phone-error" class="mt-1 text-sm text-red-600">{{ fieldErrors.phone }}</p>
                             </div>
                             <div class="md:col-span-2">
-                                <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email {{ isGuest ? '*' : '(opsional)' }}</label>
+                                <label for="checkout-email" class="block text-sm font-medium text-gray-700 mb-1">Email (opsional)</label>
                                 <input id="checkout-email" v-model="form.email" autocomplete="email" inputmode="email" type="email"
                                     :aria-invalid="!!fieldErrors.email" :aria-describedby="fieldErrors.email ? 'checkout-email-error' : undefined"
                                     :class="fieldErrors.email ? 'border-red-500' : 'border-gray-300'"
@@ -2021,14 +2055,14 @@ const goToVouchers = () => {
                                 <span class="flex-1 min-w-0">
                                     <template v-if="selectedShipping">
                                         <span class="block text-sm font-semibold text-gray-900 truncate">{{ selectedShipping.name }}</span>
-                                        <span v-if="selectedShipping.description" class="block text-xs text-gray-500 truncate">Estimasi {{ selectedShipping.description }}</span>
+                                        <span v-if="selectedShipping.description" class="block text-xs text-gray-500 truncate">{{ selectedShipping.id === 'pickup' ? selectedShipping.description : `Estimasi ${selectedShipping.description}` }}</span>
                                     </template>
                                     <template v-else>
                                         <span class="block text-sm font-semibold text-red-700">Pilih pengiriman</span>
                                         <span class="block text-xs text-gray-500">{{ shippingMethods.length }} pilihan kurir tersedia</span>
                                     </template>
                                 </span>
-                                <span v-if="selectedShipping" class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ formatPrice(selectedShipping.price) }}</span>
+                                <span v-if="selectedShipping" class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ Number(selectedShipping.price) === 0 ? 'Gratis' : formatPrice(selectedShipping.price) }}</span>
                                 <ChevronRight class="w-4 h-4 text-gray-400 flex-shrink-0" aria-hidden="true" />
                             </button>
                             <p v-else-if="!shippingError" class="flex items-center gap-2 text-sm text-gray-500">
@@ -2102,7 +2136,11 @@ const goToVouchers = () => {
                     <!-- Metode pembayaran: satu baris, pilihan lengkap di lembar bawah -->
                     <section aria-labelledby="co-payment-title" class="bg-white rounded-2xl border border-gray-100">
                         <h2 id="co-payment-title" class="px-4 pt-3 text-xs font-bold uppercase tracking-wide text-gray-500">Metode Pembayaran</h2>
+                        <p v-if="noPaymentAvailable" role="alert" class="mx-4 my-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                            Toko belum bisa menerima pembayaran online. Silakan hubungi toko untuk memesan.
+                        </p>
                         <button
+                            v-else
                             id="checkout-payment"
                             type="button"
                             aria-haspopup="dialog"
@@ -2198,7 +2236,7 @@ const goToVouchers = () => {
                                     </div>
                                     <button
                                         @click="submitOrder()"
-                                        :disabled="isProcessing"
+                                        :disabled="isProcessing || noPaymentAvailable"
                                         class="flex-shrink-0 h-12 lg:w-full bg-red-600 text-white px-6 rounded-xl font-bold hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 text-base"
                                     >
                                         <div v-if="isProcessing" class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
@@ -2286,10 +2324,10 @@ const goToVouchers = () => {
                                         :class="['rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none', shippingBadges[method.id] === 'Termurah' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700']"
                                     >{{ shippingBadges[method.id] }}</span>
                                 </span>
-                                <span v-if="method.description" class="block text-xs text-gray-500">Estimasi {{ method.description }}</span>
+                                <span v-if="method.description" class="block text-xs text-gray-500">{{ method.id === 'pickup' ? method.description : `Estimasi ${method.description}` }}</span>
                                 <span v-if="method.note" class="block text-xs text-gray-500">{{ method.note }}</span>
                             </span>
-                            <span class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ formatPrice(method.price) }}</span>
+                            <span class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ Number(method.price) === 0 ? 'Gratis' : formatPrice(method.price) }}</span>
                             <span
                                 :class="['w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center', form.shippingMethod === method.id ? 'border-red-600' : 'border-gray-300']"
                                 aria-hidden="true"
@@ -2316,6 +2354,7 @@ const goToVouchers = () => {
                     </button>
                 </div>
                 <div class="overflow-y-auto">
+                    <template v-if="midtransAvailable">
                     <p id="pay-auto-title" class="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-gray-500">Dicek otomatis</p>
                     <ul class="divide-y divide-gray-100" role="radiogroup" aria-labelledby="pay-auto-title">
                         <li v-for="payment in midtransPayments" :key="payment.id">
@@ -2342,6 +2381,7 @@ const goToVouchers = () => {
                             </button>
                         </li>
                     </ul>
+                    </template>
 
                     <template v-if="activeBankAccounts.length > 0">
                         <p id="pay-manual-title" class="px-4 pt-4 pb-1 text-xs font-bold uppercase tracking-wide text-gray-500">Transfer manual</p>
@@ -2360,7 +2400,7 @@ const goToVouchers = () => {
                                     </span>
                                     <span class="flex-1 min-w-0">
                                         <span class="block text-sm font-semibold text-gray-900">Transfer {{ account.bank_name }}</span>
-                                        <span class="block text-xs text-gray-500">Dicek manual, kirim bukti lewat WhatsApp</span>
+                                        <span class="block text-xs text-gray-500">Dicek manual oleh toko</span>
                                     </span>
                                     <span
                                         :class="['w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center', form.paymentMethod === 'bank_transfer' && selectedBankAccount?.id === account.id ? 'border-red-600' : 'border-gray-300']"

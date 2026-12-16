@@ -247,20 +247,16 @@ const addToCartHandler = async () => {
     }
 };
 
-const buyNow = async () => {
-    if (isOutOfStock.value) return;
-    try {
-        const result = await addToCart(props.product.id, quantity.value);
-        
-        if (result.success) {
-            // Langsung ke keranjang, tanpa popup dan jeda 2 detik
-            router.visit('/cart');
-        } else {
-            showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-        }
-    } catch {
-        showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
-    }
+// Beli Sekarang: langsung ke checkout untuk produk ini saja (keranjang tidak berubah)
+const isBuying = ref(false);
+const buyNow = () => {
+    if (isOutOfStock.value || isBuying.value) return;
+    isBuying.value = true;
+    router.visit('/checkout', {
+        method: 'post',
+        data: { products: [{ id: props.product.id, quantity: quantity.value }] },
+        onFinish: () => { isBuying.value = false; },
+    });
 };
 
 // Hanya dipanggil bila nomor toko sudah diisi (tombol disembunyikan bila belum)

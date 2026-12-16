@@ -36,10 +36,17 @@ return [
     ],
 
     // Nomor contoh dari template; dianggap belum diisi.
+    // Ambil sendiri di toko: hanya ditawarkan untuk alamat di kota toko
+    'pickup' => [
+        'enabled' => (bool) env('STORE_PICKUP', true),
+        'city' => env('STORE_PICKUP_CITY', 'Makassar'),
+    ],
+
     'placeholder_numbers' => ['6281234567890', '62812345678901', '628123456789', '02112345678'],
 
     // Nomor rekening contoh dari BankAccountSeeder; tidak ditampilkan ke
     // pembeli. Isi rekening asli lewat Admin > Rekening Bank.
-    'placeholder_bank_accounts' => ['1234567890', '0987654321', '1122334455'],
+    // Nomor rekening contoh dari BankAccountSeeder (template): tidak pernah ditawarkan ke pembeli
+    'placeholder_bank_accounts' => ['1234567890', '0987654321', '1122334455', '5566778899'],
 
 ];

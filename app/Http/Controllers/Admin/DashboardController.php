@@ -155,6 +155,8 @@ class DashboardController extends Controller
             'topProducts' => $topProducts,
             'topCustomers' => $topCustomers,
             'orderStatusDistribution' => $orderStatusDistribution,
+            // Pengaturan yang membuat toko belum bisa menerima pembayaran
+            'setupIssues' => \App\Support\Payments::setupIssues(),
         ]);
     }
 
