@@ -157,6 +157,23 @@
                             <p class="mt-1 text-sm text-gray-500">Estimasi waktu pengiriman dalam hari kerja</p>
                         </div>
 
+                        <!-- Area layanan -->
+                        <div>
+                            <label for="service_area" class="block text-sm font-medium text-gray-700 mb-2">
+                                Area Layanan
+                            </label>
+                            <input
+                                id="service_area"
+                                v-model="form.service_area"
+                                type="text"
+                                maxlength="100"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                                placeholder="Contoh: Makassar"
+                            />
+                            <p class="mt-1 text-sm text-gray-500">Kurir hanya muncul di checkout untuk alamat di kota ini. Kosongkan bila mengantar ke semua kota.</p>
+                            <p v-if="(page.props.errors as Record<string, string>)?.service_area" class="mt-1 text-sm text-red-600">{{ (page.props.errors as Record<string, string>).service_area }}</p>
+                        </div>
+
                         <!-- Ikon kurir -->
                         <CourierLogoInput
                             v-model:file="logoFile"
@@ -258,6 +275,7 @@ interface StoreCourier {
     free_shipping?: boolean;
     free_shipping_min_order?: number;
     free_shipping_city?: string | null;
+    service_area?: string | null;
 }
 
 interface Props {
@@ -287,6 +305,7 @@ const form = ref({
     free_shipping: !!props.courier.free_shipping,
     free_shipping_min_order: (props.courier.free_shipping_min_order ?? 0) as number | string,
     free_shipping_city: props.courier.free_shipping_city ?? '',
+    service_area: props.courier.service_area ?? '',
 });
 
 const submitForm = async () => {

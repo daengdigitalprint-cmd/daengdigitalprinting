@@ -27,7 +27,7 @@ class ShippingQuotes
      * @param  string|null $destination Kode tujuan yang dipakai (desa/kecamatan/kota)
      */
     /**
-     * @param  array{min_subtotal?: int, city?: string|null}  $conditions  Syarat gratis ongkir yang dicek ulang saat pesanan dibuat
+     * @param  array{min_subtotal?: int, city?: string|null, service_area?: string|null}  $conditions  Syarat gratis ongkir yang dicek ulang saat pesanan dibuat
      */
     public static function remember(int $price, string $name, float $weightGrams, ?string $destination = null, array $conditions = []): string
     {
@@ -41,6 +41,7 @@ class ShippingQuotes
             'destination' => $destination,
             'min_subtotal' => (int) ($conditions['min_subtotal'] ?? 0),
             'city' => $conditions['city'] ?? null,
+            'service_area' => $conditions['service_area'] ?? null,
             'at' => time(),
         ];
 

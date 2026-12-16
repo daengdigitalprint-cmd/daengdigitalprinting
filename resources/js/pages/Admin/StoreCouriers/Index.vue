@@ -75,6 +75,7 @@
                                     <div class="text-sm text-gray-900">
                                         <div>Base: {{ formatPrice(courier.base_price) }}</div>
                                         <div class="text-gray-500">+{{ formatPrice(courier.price_per_kg) }}/kg</div>
+                                        <div class="mt-1 text-xs text-gray-600">Area: {{ courier.service_area || 'Semua kota' }}</div>
                                         <div v-if="courier.free_shipping" class="mt-1 inline-block rounded bg-green-100 px-1.5 py-0.5 text-xs font-semibold text-green-700">
                                             Gratis Ongkir<template v-if="courier.free_shipping_min_order"> min. {{ formatPrice(courier.free_shipping_min_order) }}</template><template v-if="courier.free_shipping_city"> · {{ courier.free_shipping_city }}</template>
                                         </div>
@@ -170,6 +171,7 @@ interface StoreCourier {
     free_shipping?: boolean;
     free_shipping_min_order?: number;
     free_shipping_city?: string | null;
+    service_area?: string | null;
     notes?: string;
 }
 

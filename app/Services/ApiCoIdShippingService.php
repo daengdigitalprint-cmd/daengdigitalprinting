@@ -49,6 +49,57 @@ class ApiCoIdShippingService
         return [];
     }
 
+    /** Masalah ongkir terakhir, untuk peringatan di dashboard admin */
+    public const PROBLEM_CACHE_KEY = 'shipping_api_problem';
+
+    /** Api Cek Ongkir v2 (berbasis kode kecamatan, banyak layanan per kurir) */
+    private const RATES_ENDPOINT = '/courier/v2/rates';
+
+    private function quotaCacheKey(): string
+    {
+        return 'apicoid_v2_quota_exceeded_' . md5((string) $this->apiKey);
+    }
+
+    /**
+     * 429: kuota bulanan habis (quota_exceeded) atau terlalu banyak
+     * permintaan dalam waktu singkat.
+     */
+    private function handleRateLimit(array $body): array
+    {
+        if (($body['error'] ?? '') === 'quota_exceeded') {
+            try {
+                $reset = \Illuminate\Support\Carbon::parse($body['reset_at'] ?? now()->addDay());
+            } catch (\Throwable) {
+                $reset = now()->addDay();
+            }
+            // Paling lama 31 hari, paling cepat 10 menit
+            $reset = $reset->max(now()->addMinutes(10))->min(now()->addDays(31));
+            $label = $reset->copy()->timezone('Asia/Makassar')->locale('id')->translatedFormat('j F Y');
+
+            Cache::put($this->quotaCacheKey(), ['reset_label' => $label], $reset);
+            $this->reportProblem(sprintf(
+                'Kuota ongkir api.co.id habis (%s dari %s panggilan, paket %s) sampai %s. Pembeli hanya melihat kurir toko. Upgrade paket api.co.id atau pakai RajaOngkir di Pengaturan > Pengiriman.',
+                $body['hits_used'] ?? '?', $body['hit_limit'] ?? '?', $body['current_tier'] ?? '-', $label
+            ), $reset);
+
+            return [
+                'success' => false,
+                'unavailable' => true,
+                'message' => "Kuota ongkir api.co.id habis sampai {$label}.",
+            ];
+        }
+
+        return [
+            'success' => false,
+            'message' => 'Rate limit exceeded. Coba lagi nanti.',
+        ];
+    }
+
+    private function reportProblem(string $message, $until = null): void
+    {
+        Cache::put(self::PROBLEM_CACHE_KEY, ['message' => $message, 'at' => now()->toIso8601String()], $until ?? now()->addDay());
+    }
+
     public function __construct()
     {
         $this->apiKey = config('shipping.api_co_id_api_key', '');
@@ -93,10 +144,12 @@ class ApiCoIdShippingService
             // Try a simple request to test the API key
             $response = Http::withHeaders([
                 'x-api-co-id' => $keyToTest,
-            ])->timeout(15)->get($this->baseUrl . '/expedition/shipping-cost', [
-                'origin_village_code' => '3172051003', // Pademangan, Jakarta
-                'destination_village_code' => '3204282004', // Bojongloa, Bandung
+            ])->acceptJson()->timeout(15)->get($this->baseUrl . self::RATES_ENDPOINT, [
+                'origin_district_code' => '317205', // Pademangan, Jakarta
+                'destination_district_code' => '320428', // Bojongloa Kidul, Bandung
                 'weight' => 1,
+                'item_value' => 100000,
+                'insurance' => 'false',
             ]);
 
             if ($response->successful()) {
@@ -104,12 +157,11 @@ class ApiCoIdShippingService
                 $isSuccess = ($data['is_success'] ?? false) === true || ($data['status'] ?? '') === 'success';
                 
                 if ($isSuccess) {
-                    $results = $this->findCourierResults($data);
-                    $courierCount = count($results);
-                    
+                    $courierCount = count((array) data_get($data, 'data.rates', []));
+
                     return [
                         'success' => true,
-                        'message' => "Koneksi berhasil! api.co.id aktif. {$courierCount} kurir tersedia.",
+                        'message' => "Koneksi berhasil! Api Cek Ongkir v2 aktif. {$courierCount} layanan kurir tersedia.",
                     ];
                 }
             }
@@ -177,7 +229,21 @@ class ApiCoIdShippingService
             ];
         }
 
-        $cacheKey = "apicoid_cost_{$originVillageCode}_{$destinationVillageCode}_{$weight}";
+        // Kuota habis: jangan memanggil api.co.id lagi sampai kuota direset
+        if ($quota = Cache::get($this->quotaCacheKey())) {
+            return [
+                'success' => false,
+                'unavailable' => true,
+                'message' => 'Kuota ongkir api.co.id habis sampai ' . ($quota['reset_label'] ?? 'periode berikutnya') . '.',
+            ];
+        }
+
+        // v2 menghitung per kecamatan: 6 digit pertama kode desa. Hasil yang
+        // sama dipakai ulang untuk semua desa di kecamatan itu (hemat kuota).
+        $originDistrict = substr((string) $originVillageCode, 0, 6);
+        $destinationDistrict = substr((string) $destinationVillageCode, 0, 6);
+        $weight = round((float) $weight, 2);
+        $cacheKey = "apicoid_v2_cost_{$originDistrict}_{$destinationDistrict}_{$weight}";
 
         // Check cache first
         $cached = Cache::get($cacheKey);
@@ -200,27 +266,29 @@ class ApiCoIdShippingService
                 return $cached;
             }
 
-            return $this->requestCost($cacheKey, $originVillageCode, $destinationVillageCode, $weight);
+            return $this->requestCost($cacheKey, $originDistrict, $destinationDistrict, $weight);
         } finally {
             $lock?->release();
         }
     }
 
-    private function requestCost(string $cacheKey, $originVillageCode, $destinationVillageCode, $weight): array
+    private function requestCost(string $cacheKey, string $originDistrict, string $destinationDistrict, float $weight): array
     {
         try {
-            Log::info('ApiCoIdShippingService: Calculating cost', [
-                'origin' => $originVillageCode,
-                'destination' => $destinationVillageCode,
+            Log::info('ApiCoIdShippingService: Calculating cost (v2)', [
+                'origin_district' => $originDistrict,
+                'destination_district' => $destinationDistrict,
                 'weight' => $weight,
             ]);
 
             $response = Http::withHeaders([
                 'x-api-co-id' => $this->apiKey,
-            ])->connectTimeout(5)->timeout(20)->get($this->baseUrl . '/expedition/shipping-cost', [
-                'origin_village_code' => $originVillageCode,
-                'destination_village_code' => $destinationVillageCode,
+            ])->acceptJson()->connectTimeout(5)->timeout(20)->get($this->baseUrl . self::RATES_ENDPOINT, [
+                'origin_district_code' => $originDistrict,
+                'destination_district_code' => $destinationDistrict,
                 'weight' => $weight,
+                'item_value' => 0,
+                'insurance' => 'false',
             ]);
 
             if ($response->successful()) {
@@ -228,37 +296,42 @@ class ApiCoIdShippingService
                 $isSuccess = ($data['is_success'] ?? false) === true || ($data['status'] ?? '') === 'success';
 
                 if ($isSuccess) {
-                    $results = $this->findCourierResults($data);
-                    
-                    // Filter out couriers with price = 0
-                    $filteredResults = array_filter($results, function ($item) {
-                        return (isset($item['price']) && $item['price'] > 0);
-                    });
+                    $costs = [];
+                    foreach ((array) data_get($data, 'data.rates', []) as $rate) {
+                        $price = (int) ($rate['price'] ?? 0) + (int) ($rate['handling_fee'] ?? 0);
+                        if ($price <= 0) {
+                            continue;
+                        }
+                        $etd = trim((string) ($rate['etd'] ?? ''));
+                        $courierName = (string) ($rate['courier_name'] ?? strtoupper((string) ($rate['courier_code'] ?? '')));
+                        $serviceName = (string) ($rate['service_name'] ?? $rate['service_code'] ?? '');
 
-                    $costs = array_values(array_map(function ($item) {
-                        return [
-                            'courier_code' => $item['courier_code'] ?? '',
-                            'courier_name' => $item['courier_name'] ?? '',
-                            'service' => $item['courier_code'] ?? '',
-                            'description' => $item['courier_name'] ?? '',
-                            'cost' => (int) ($item['price'] ?? 0),
-                            'price' => (int) ($item['price'] ?? 0),
-                            'weight' => $item['weight'] ?? 1,
-                            // "1 - 2 days" -> "1 - 2 hari"
-                            'etd' => isset($item['estimation'])
-                                ? trim(preg_replace('/\bdays?\b/i', 'hari', (string) $item['estimation']))
-                                : '',
-                            'estimation' => $item['estimation'] ?? null,
+                        $costs[] = [
+                            'courier_code' => (string) ($rate['courier_code'] ?? ''),
+                            'courier_name' => $courierName,
+                            'service' => (string) ($rate['service_code'] ?? ''),
+                            'service_name' => $serviceName,
+                            'description' => trim($courierName . ' ' . $serviceName),
+                            'cost' => $price,
+                            'price' => $price,
+                            'normal_price' => isset($rate['normal_price']) && (int) $rate['normal_price'] > $price ? (int) $rate['normal_price'] : null,
+                            'weight' => $weight,
+                            // "2-3" -> "2-3 hari"
+                            'etd' => $etd !== '' ? $etd . ' hari' : '',
+                            'estimation' => $etd !== '' ? $etd . ' hari' : null,
+                            'logo' => (string) ($rate['courier_image'] ?? ''),
                             'note' => '',
                         ];
-                    }, $filteredResults));
+                    }
 
                     $result = [
                         'success' => true,
-                        'provider' => 'api_co_id',
+                        'provider' => 'api_co_id_v2',
                         'costs' => $costs,
                         'total_couriers' => count($costs),
                     ];
+
+                    Cache::forget(self::PROBLEM_CACHE_KEY);
 
                     // Hanya hasil yang berisi tarif yang disimpan
                     if ($costs) {
@@ -281,8 +354,11 @@ class ApiCoIdShippingService
             }
 
             if ($statusCode === 401) {
+                $this->reportProblem('API key api.co.id ditolak. Periksa API key di Pengaturan > Pengiriman.');
+
                 return [
                     'success' => false,
+                    'unavailable' => true,
                     'message' => 'API key tidak valid',
                 ];
             }
@@ -295,10 +371,7 @@ class ApiCoIdShippingService
             }
 
             if ($statusCode === 429) {
-                return [
-                    'success' => false,
-                    'message' => 'Rate limit exceeded. Coba lagi nanti.',
-                ];
+                return $this->handleRateLimit(is_array($body) ? $body : []);
             }
 
             return [

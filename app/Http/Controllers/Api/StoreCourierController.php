@@ -35,9 +35,13 @@ class StoreCourierController extends Controller
                 (string) $method['name'],
                 (float) $weight * 1000, // kg -> gram
                 'store',
-                $method['free_shipping'] ? ['min_subtotal' => $method['free_shipping_min_order'], 'city' => $method['free_shipping_city']] : []
+                array_filter([
+                    'min_subtotal' => $method['free_shipping'] ? $method['free_shipping_min_order'] : 0,
+                    'city' => $method['free_shipping'] ? $method['free_shipping_city'] : null,
+                    'service_area' => $method['service_area'],
+                ])
             );
-            unset($method['free_shipping_min_order'], $method['free_shipping_city']);
+            unset($method['free_shipping_min_order'], $method['free_shipping_city'], $method['service_area']);
             return $method;
         }, $this->storeCourierService->getShippingMethods($weight, $subtotal, $city));
 

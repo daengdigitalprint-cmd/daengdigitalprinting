@@ -260,7 +260,8 @@ class ShippingController extends Controller
                     $cost = $this->withCourierName($cost);
                     $cost['quote_id'] = ShippingQuotes::remember(
                         (int) ($cost['price'] ?? $cost['cost'] ?? 0),
-                        (string) ($cost['courier_name'] ?? $cost['description'] ?? $cost['service'] ?? 'Kurir'),
+                        // Nama kurir + layanan, mis. "JNE Express REG"
+                        (string) ($cost['description'] ?? $cost['courier_name'] ?? $cost['service'] ?? 'Kurir'),
                         (float) $request->weight * 1000, // kg -> gram
                         (string) $request->destination_village_code
                     );

@@ -36,6 +36,11 @@ class StoreCourierService
         $methods = [];
 
         foreach ($couriers as $courier) {
+            // Kurir toko hanya ditawarkan di area layanannya
+            if (!$courier->servesCity($city)) {
+                continue;
+            }
+
             $cost = $this->calculateShippingCost($courier->id, $weight);
             
             if ($cost !== null) {
@@ -57,6 +62,8 @@ class StoreCourierService
                     // Syarat yang dicek ulang saat pesanan dibuat
                     'free_shipping_min_order' => $free ? (int) $courier->free_shipping_min_order : 0,
                     'free_shipping_city' => $free ? (trim((string) $courier->free_shipping_city) ?: null) : null,
+                    // Dicek ulang dengan kota di alamat pesanan
+                    'service_area' => trim((string) $courier->service_area) ?: null,
                     'courier' => 'store',
                     'service' => $courier->code,
                     'etd' => $courier->estimated_days,

@@ -166,6 +166,12 @@ class Payments
             ];
         }
 
+        // Ongkir ekspedisi gagal (kuota api.co.id habis, API key ditolak)
+        $shipping = \Illuminate\Support\Facades\Cache::get(\App\Services\ApiCoIdShippingService::PROBLEM_CACHE_KEY);
+        if (is_array($shipping) && !empty($shipping['message'])) {
+            $issues[] = ['message' => $shipping['message'], 'href' => '/admin/settings/shipping'];
+        }
+
         $wa = preg_replace('/\D+/', '', (string) config('store.contact.whatsapp'));
         if (str_starts_with($wa, '0')) {
             $wa = '62' . substr($wa, 1);

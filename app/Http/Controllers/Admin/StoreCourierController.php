@@ -45,6 +45,7 @@ class StoreCourierController extends Controller
             'free_shipping' => 'boolean',
             'free_shipping_min_order' => 'integer|min:0|max:1000000000',
             'free_shipping_city' => 'nullable|string|max:100',
+            'service_area' => 'nullable|string|max:100',
             'notes' => 'nullable|string'
         ], self::LOGO_MESSAGES);
 
@@ -83,6 +84,7 @@ class StoreCourierController extends Controller
             'free_shipping' => 'boolean',
             'free_shipping_min_order' => 'integer|min:0|max:1000000000',
             'free_shipping_city' => 'nullable|string|max:100',
+            'service_area' => 'nullable|string|max:100',
             'notes' => 'nullable|string'
         ], self::LOGO_MESSAGES);
 
@@ -109,6 +111,7 @@ class StoreCourierController extends Controller
             'free_shipping' => $request->boolean('free_shipping'),
             'free_shipping_min_order' => $min === '' ? 0 : (int) $min,
             'free_shipping_city' => trim((string) $request->input('free_shipping_city', '')) ?: null,
+            'service_area' => trim((string) $request->input('service_area', '')) ?: null,
         ]);
     }
 

@@ -27,6 +27,7 @@ class StoreCourier extends Model
         'free_shipping',
         'free_shipping_min_order',
         'free_shipping_city',
+        'service_area',
     ];
 
     protected $casts = [
@@ -47,6 +48,16 @@ class StoreCourier extends Model
         // Label "Gratis Ongkir" di kartu produk dibaca dari cache
         static::saved(fn () => Cache::forget(self::FREE_SHIPPING_CACHE));
         static::deleted(fn () => Cache::forget(self::FREE_SHIPPING_CACHE));
+    }
+
+    /**
+     * Kurir ini mengantar ke kota tujuan ini? Area kosong = semua kota.
+     */
+    public function servesCity(?string $city): bool
+    {
+        $area = trim((string) $this->service_area);
+
+        return $area === '' || stripos((string) $city, $area) !== false;
     }
 
     /**

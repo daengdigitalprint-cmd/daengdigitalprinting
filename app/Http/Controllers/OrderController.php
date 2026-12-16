@@ -504,6 +504,9 @@ class OrderController extends Controller
                 if (($quote['min_subtotal'] ?? 0) > $subtotal) {
                     return $this->orderError($request, 'Belanja belum mencapai minimal gratis ongkir (Rp ' . number_format($quote['min_subtotal'], 0, ',', '.') . '). Silakan pilih ulang metode pengiriman.', 422);
                 }
+                if (!empty($quote['service_area']) && stripos((string) data_get($validated, 'shipping_address.city', ''), $quote['service_area']) === false) {
+                    return $this->orderError($request, 'Kurir ini hanya mengantar ke ' . $quote['service_area'] . '. Silakan pilih kurir lain.', 422);
+                }
                 if (!empty($quote['city']) && stripos((string) data_get($validated, 'shipping_address.city', ''), $quote['city']) === false) {
                     return $this->orderError($request, 'Gratis ongkir hanya untuk alamat di ' . $quote['city'] . '. Silakan pilih ulang metode pengiriman.', 422);
                 }

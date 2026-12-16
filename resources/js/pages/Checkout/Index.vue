@@ -187,6 +187,15 @@ const shippingMethods = ref<any[]>([]);
 const shippingPickedByUser = ref(false);
 const isLoadingShipping = ref(false);
 const shippingError = ref('');
+// Ongkir ekspedisi (JNE, J&T, dll.) gagal dihitung, mis. kuota API habis
+const expeditionUnavailable = ref(false);
+const storeWhatsappLink = computed(() => {
+    const number = (page.props as any).storeWhatsapp as string | null | undefined;
+    if (!number) return '';
+    const city = destinationCityName();
+    const text = `Halo, saya mau pesan dan minta info ongkir ke ${city || 'alamat saya'}.`;
+    return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+});
 
 // Midtrans state
 const isMidtransLoaded = ref(false);
@@ -465,6 +474,7 @@ const loadShippingMethods = async (address: Address) => {
 
     isLoadingShipping.value = true;
     shippingError.value = '';
+    expeditionUnavailable.value = false;
 
     try {
         const weightGrams = totalWeightGrams.value;
@@ -490,14 +500,19 @@ const loadShippingMethods = async (address: Address) => {
             );
             if (!isCurrent()) return;
 
+            if (!result.success) expeditionUnavailable.value = true;
             if (result.success && result.costs) {
                 result.costs.forEach((cost: any) => {
                     // "1 - 2 days" -> "1 - 2 hari"
                     const eta = String(cost.estimation || cost.etd || '').replace(/\bdays?\b/gi, 'hari').trim();
+                    // Satu kurir bisa punya beberapa layanan (JNE REG, JNE YES, ...)
+                    const serviceKey = `${cost.courier_code || ''}_${cost.service || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
                     results.push({
-                        id: `apicoid_${(cost.courier_code || cost.service || '').toLowerCase().replace(/\s+/g, '_')}`,
+                        id: `apicoid_${serviceKey}`,
                         quote_id: cost.quote_id,
-                        name: cost.courier_name || cost.description,
+                        name: cost.description || cost.courier_name,
+                        logo: cost.logo || undefined,
+                        original_price: cost.normal_price || undefined,
                         description: eta,
                         price: cost.cost || cost.price,
                         courier: (cost.courier_code || '').toLowerCase(),
@@ -526,6 +541,7 @@ const loadShippingMethods = async (address: Address) => {
             ));
             if (!isCurrent()) return;
 
+            if (responses.every((result: any) => !result?.success)) expeditionUnavailable.value = true;
             responses.forEach((result: any, index: number) => {
                 if (!result?.success || !result.costs) return;
                 result.costs.forEach((cost: any) => {
@@ -2045,6 +2061,23 @@ const goToVouchers = () => {
                                 >
                                     Lengkapi alamat
                                 </button>
+                            </div>
+
+                            <div
+                                v-if="!isLoadingShipping && (expeditionUnavailable || shippingError) && storeWhatsappLink"
+                                :class="['mb-2 p-3 rounded-xl border', shippingError ? 'bg-white border-red-200' : 'bg-amber-50 border-amber-200']"
+                            >
+                                <p v-if="!shippingError" class="text-sm text-amber-900">
+                                    Ongkir ekspedisi (JNE, J&amp;T, dll.) sedang tidak bisa dihitung. Untuk pengiriman ke luar area kurir toko, hubungi kami lewat WhatsApp.
+                                </p>
+                                <a
+                                    :href="storeWhatsappLink"
+                                    target="_blank"
+                                    rel="noopener"
+                                    :class="['inline-flex items-center h-9 px-3 rounded-lg bg-green-600 text-sm font-semibold text-white hover:bg-green-700', shippingError ? '' : 'mt-2']"
+                                >
+                                    Tanya ongkir via WhatsApp
+                                </a>
                             </div>
 
                             <div v-if="isLoadingShipping" class="flex items-center gap-3 h-14 px-3 rounded-xl border border-gray-200" role="status">
