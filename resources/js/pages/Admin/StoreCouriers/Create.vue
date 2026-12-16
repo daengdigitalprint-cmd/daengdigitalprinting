@@ -5,7 +5,7 @@
         <div class="px-4 py-6">
             <div class="mb-6">
                 <Link
-                    :href="route('admin.store-couriers.index')"
+                    :href="'/admin/store-couriers'"
                     class="inline-flex items-center text-sm text-gray-500 hover:text-gray-700 mb-4"
                 >
                     <ArrowLeft class="w-4 h-4 mr-2" />
@@ -98,6 +98,14 @@
                             />
                             <p class="mt-1 text-sm text-gray-500">Harga tambahan untuk setiap kilogram berat barang</p>
                         </div>
+
+                        <!-- Gratis ongkir -->
+                        <CourierFreeShippingFields
+                            v-model:enabled="form.free_shipping"
+                            v-model:min-order="form.free_shipping_min_order"
+                            v-model:city="form.free_shipping_city"
+                            :errors="page.props.errors as Record<string, string>"
+                        />
 
                         <!-- Berat Minimum -->
                         <div>
@@ -205,7 +213,7 @@
                     <!-- Action Buttons -->
                     <div class="flex items-center justify-end space-x-3 mt-8 pt-6 border-t border-gray-200">
                         <Link
-                            :href="route('admin.store-couriers.index')"
+                            :href="'/admin/store-couriers'"
                             class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
                         >
                             Batal
@@ -229,6 +237,7 @@
 import { ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import CourierLogoInput from '@/components/admin/CourierLogoInput.vue';
+import CourierFreeShippingFields from '@/components/admin/CourierFreeShippingFields.vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { ArrowLeft } from 'lucide-vue-next';
 
@@ -250,7 +259,10 @@ const form = ref({
     is_active: true,
     sort_order: 0,
     logo: '',
-    notes: ''
+    notes: '',
+    free_shipping: false,
+    free_shipping_min_order: 0 as number | string,
+    free_shipping_city: '',
 });
 
 const submitForm = async () => {
@@ -259,7 +271,7 @@ const submitForm = async () => {
     const data: Record<string, unknown> = { ...form.value };
     delete data.logo;
     if (logoFile.value) data.logo_file = logoFile.value;
-    router.post(route('admin.store-couriers.store'), data as any, {
+    router.post('/admin/store-couriers', data as any, {
         forceFormData: true,
         preserveScroll: true,
         onFinish: () => {

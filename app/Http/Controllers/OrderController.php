@@ -500,6 +500,14 @@ class OrderController extends Controller
                     return $this->orderError($request, 'Isi pesanan berubah. Silakan pilih ulang metode pengiriman.', 422);
                 }
 
+                // Gratis ongkir: syaratnya dicek ulang dengan subtotal dan kota pesanan ini
+                if (($quote['min_subtotal'] ?? 0) > $subtotal) {
+                    return $this->orderError($request, 'Belanja belum mencapai minimal gratis ongkir (Rp ' . number_format($quote['min_subtotal'], 0, ',', '.') . '). Silakan pilih ulang metode pengiriman.', 422);
+                }
+                if (!empty($quote['city']) && stripos((string) data_get($validated, 'shipping_address.city', ''), $quote['city']) === false) {
+                    return $this->orderError($request, 'Gratis ongkir hanya untuk alamat di ' . $quote['city'] . '. Silakan pilih ulang metode pengiriman.', 422);
+                }
+
                 $shippingCost = (int) $quote['price'];
                 $shippingMethod = [
                     'id' => (string) ($validated['shipping_method']['id'] ?? 'shipping'),

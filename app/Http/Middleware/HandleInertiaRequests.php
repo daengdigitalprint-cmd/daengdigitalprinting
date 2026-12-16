@@ -65,6 +65,8 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            // Gratis ongkir kurir toko, untuk label di kartu produk (null = tidak ada)
+            'freeShipping' => fn () => rescue(fn () => \App\Models\StoreCourier::freeShippingOffer(), null, false),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
 

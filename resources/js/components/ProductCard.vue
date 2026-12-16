@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { Heart, ShoppingCart } from 'lucide-vue-next';
+import { Link, usePage } from '@inertiajs/vue3';
+import { Heart, ShoppingCart, Truck } from 'lucide-vue-next';
 import { useLike } from '@/composables/useLike';
 import { useCart } from '@/composables/useCart';
 import { ref, computed } from 'vue';
@@ -43,6 +43,17 @@ const discountPercentage = computed(() => {
 });
 
 // Produk digital punya halaman sendiri
+// Label "Gratis Ongkir": ada kurir toko gratis ongkir dan harga produk ini
+// sudah mencapai minimal belanjanya
+const page = usePage();
+const freeShipping = computed(() => {
+    const offer = (page.props as any).freeShipping as { min_order: number; city: string | null } | null | undefined;
+    if (!offer || props.product.is_digital || Number(props.product.price) < offer.min_order) return null;
+    const where = offer.city ? ` untuk alamat di ${offer.city}` : '';
+    const min = offer.min_order > 0 ? ` dengan belanja minimal ${formatPrice(offer.min_order)}` : '';
+    return { title: `Gratis ongkir kurir toko${where}${min}` };
+});
+
 const productUrl = computed(() => (props.product.is_digital ? '/digital-products/' : '/products/') + props.product.slug);
 
 // Stok hanya ditampilkan bila perlu diperhatikan pembeli
@@ -168,6 +179,15 @@ const handleTouchEnd = () => {
                 <span class="line-through">{{ formatPrice(product.original_price!) }}</span>
             </p>
 
+            <p
+                v-if="freeShipping"
+                :title="freeShipping.title"
+                class="mt-1 inline-flex items-center gap-1 rounded border border-green-500 px-1 py-px text-[11px] font-semibold leading-tight text-green-600"
+            >
+                <Truck class="h-3 w-3" aria-hidden="true" />
+                Gratis Ongkir
+                <span class="sr-only">: {{ freeShipping.title }}</span>
+            </p>
             <p v-if="product.is_digital" class="mt-1 text-xs font-semibold text-red-700">Produk digital</p>
             <p v-else-if="stockNote" :class="['mt-1 text-xs font-semibold', product.stock <= 0 ? 'text-gray-500' : 'text-amber-700']">
                 {{ stockNote }}

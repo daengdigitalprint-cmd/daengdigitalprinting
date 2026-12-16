@@ -26,6 +26,8 @@ class StoreCourierController extends Controller
 
     public function store(Request $request)
     {
+        $this->normalizeFreeShipping($request);
+
         $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|max:255|unique:store_couriers,code',
@@ -40,6 +42,9 @@ class StoreCourierController extends Controller
             'logo' => ['nullable', 'string', 'max:500', 'regex:#^(https?://|/storage/couriers/)[^\s"\'<>]+$#'],
             'logo_file' => self::LOGO_RULES,
             'remove_logo' => 'nullable|boolean',
+            'free_shipping' => 'boolean',
+            'free_shipping_min_order' => 'integer|min:0|max:1000000000',
+            'free_shipping_city' => 'nullable|string|max:100',
             'notes' => 'nullable|string'
         ], self::LOGO_MESSAGES);
 
@@ -59,6 +64,8 @@ class StoreCourierController extends Controller
 
     public function update(Request $request, StoreCourier $storeCourier)
     {
+        $this->normalizeFreeShipping($request);
+
         $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'required|string|max:255|unique:store_couriers,code,' . $storeCourier->id,
@@ -73,6 +80,9 @@ class StoreCourierController extends Controller
             'logo' => ['nullable', 'string', 'max:500', 'regex:#^(https?://|/storage/couriers/)[^\s"\'<>]+$#'],
             'logo_file' => self::LOGO_RULES,
             'remove_logo' => 'nullable|boolean',
+            'free_shipping' => 'boolean',
+            'free_shipping_min_order' => 'integer|min:0|max:1000000000',
+            'free_shipping_city' => 'nullable|string|max:100',
             'notes' => 'nullable|string'
         ], self::LOGO_MESSAGES);
 
@@ -90,6 +100,16 @@ class StoreCourierController extends Controller
 
         return redirect()->route('admin.store-couriers.index')
             ->with('success', 'Kurir toko berhasil dihapus');
+    }
+
+    private function normalizeFreeShipping(Request $request): void
+    {
+        $min = preg_replace('/\D+/', '', (string) $request->input('free_shipping_min_order', '0'));
+        $request->merge([
+            'free_shipping' => $request->boolean('free_shipping'),
+            'free_shipping_min_order' => $min === '' ? 0 : (int) $min,
+            'free_shipping_city' => trim((string) $request->input('free_shipping_city', '')) ?: null,
+        ]);
     }
 
     // SVG tidak diizinkan: bisa berisi skrip

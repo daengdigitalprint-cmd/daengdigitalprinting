@@ -26,7 +26,11 @@ class StoreCourierService
         return $courier->calculateShippingCost($weight);
     }
 
-    public function getShippingMethods($weight)
+    /**
+     * @param  int|null  $subtotal  Total belanja, untuk syarat gratis ongkir
+     * @param  string  $city  Kota tujuan, untuk area gratis ongkir
+     */
+    public function getShippingMethods($weight, ?int $subtotal = null, string $city = '')
     {
         $couriers = $this->getActiveCouriers();
         $methods = [];
@@ -35,15 +39,28 @@ class StoreCourierService
             $cost = $this->calculateShippingCost($courier->id, $weight);
             
             if ($cost !== null) {
+                $free = $subtotal !== null && $courier->freeShippingApplies($subtotal, $city);
+                $note = 'Kurir toko';
+                if ($free) {
+                    $note = 'Gratis ongkir';
+                } elseif ($courier->free_shipping && $courier->freeShippingCovers($city) && $courier->free_shipping_min_order > 0) {
+                    $note = 'Gratis ongkir min. belanja Rp ' . number_format($courier->free_shipping_min_order, 0, ',', '.');
+                }
+
                 $methods[] = [
                     'id' => 'store_' . $courier->code,
                     'name' => $courier->name,
                     'description' => $courier->description,
-                    'price' => $cost,
+                    'price' => $free ? 0 : $cost,
+                    'original_price' => $free ? $cost : null,
+                    'free_shipping' => $free,
+                    // Syarat yang dicek ulang saat pesanan dibuat
+                    'free_shipping_min_order' => $free ? (int) $courier->free_shipping_min_order : 0,
+                    'free_shipping_city' => $free ? (trim((string) $courier->free_shipping_city) ?: null) : null,
                     'courier' => 'store',
                     'service' => $courier->code,
                     'etd' => $courier->estimated_days,
-                    'note' => 'Kurir toko',
+                    'note' => $note,
                     'icon' => 'store',
                     'logo' => $courier->logo,
                     'formatted_price' => $courier->formatted_price

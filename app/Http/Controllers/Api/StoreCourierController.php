@@ -21,19 +21,25 @@ class StoreCourierController extends Controller
         $request->validate([
             'weight' => 'required|numeric|min:0',
             'city' => 'nullable|string|max:100',
+            'subtotal' => 'nullable|integer|min:0',
         ]);
 
         $weight = $request->weight;
+        $city = (string) $request->input('city', '');
+        $subtotal = $request->filled('subtotal') ? (int) $request->input('subtotal') : null;
         $methods = array_map(function ($method) use ($weight) {
-            // quote_id: ongkir saat pesanan dibuat diambil dari sesi, bukan dari browser
+            // quote_id: ongkir saat pesanan dibuat diambil dari sesi, bukan dari browser.
+            // Syarat gratis ongkir (minimal belanja, kota) dicek ulang di OrderController.
             $method['quote_id'] = ShippingQuotes::remember(
                 (int) $method['price'],
                 (string) $method['name'],
                 (float) $weight * 1000, // kg -> gram
-                'store'
+                'store',
+                $method['free_shipping'] ? ['min_subtotal' => $method['free_shipping_min_order'], 'city' => $method['free_shipping_city']] : []
             );
+            unset($method['free_shipping_min_order'], $method['free_shipping_city']);
             return $method;
-        }, $this->storeCourierService->getShippingMethods($weight));
+        }, $this->storeCourierService->getShippingMethods($weight, $subtotal, $city));
 
         // Ambil di toko (gratis), hanya untuk alamat di kota toko
         $pickupCity = (string) config('store.pickup.city', 'Makassar');

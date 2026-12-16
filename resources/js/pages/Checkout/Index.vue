@@ -384,7 +384,9 @@ const NO_SHIPPING_MESSAGE = 'Ongkir belum bisa dihitung untuk alamat ini. Silaka
 const STORE_COURIER_CACHE_MS = 30 * 60 * 1000;
 const storeCourierCache = new Map<string, { at: number; methods: any[] }>();
 const fetchStoreCourierMethods = async (weightKg: number, city = ''): Promise<any[]> => {
-    const cacheKey = `${weightKg}|${city}`;
+    // Subtotal ikut dikirim untuk syarat minimal belanja gratis ongkir
+    const orderSubtotal = Math.round(subtotal.value);
+    const cacheKey = `${weightKg}|${city}|${orderSubtotal}`;
     const cached = storeCourierCache.get(cacheKey);
     if (cached && Date.now() - cached.at < STORE_COURIER_CACHE_MS) return cached.methods;
     try {
@@ -396,7 +398,7 @@ const fetchStoreCourierMethods = async (weightKg: number, city = ''): Promise<an
                 [csrfInfo.header]: csrfInfo.value,
                 'Accept': 'application/json',
             },
-            body: JSON.stringify({ weight: weightKg, city }),
+            body: JSON.stringify({ weight: weightKg, city, subtotal: orderSubtotal }),
             credentials: 'same-origin'
         });
         if (!response.ok) return [];
@@ -2338,7 +2340,10 @@ const goToVouchers = () => {
                                 <span v-if="method.description" class="block text-xs text-gray-500">{{ method.id === 'pickup' ? method.description : `Estimasi ${method.description}` }}</span>
                                 <span v-if="method.note" class="block text-xs text-gray-500">{{ method.note }}</span>
                             </span>
-                            <span class="text-sm font-semibold text-gray-900 whitespace-nowrap">{{ Number(method.price) === 0 ? 'Gratis' : formatPrice(method.price) }}</span>
+                            <span class="text-right whitespace-nowrap">
+                                <span v-if="method.original_price" class="block text-xs text-gray-400 line-through">{{ formatPrice(method.original_price) }}</span>
+                                <span :class="['text-sm font-semibold', method.free_shipping ? 'text-green-600' : 'text-gray-900']">{{ Number(method.price) === 0 ? 'Gratis' : formatPrice(method.price) }}</span>
+                            </span>
                             <span
                                 :class="['w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center', form.shippingMethod === method.id ? 'border-red-600' : 'border-gray-300']"
                                 aria-hidden="true"

@@ -26,7 +26,10 @@ class ShippingQuotes
      * @param  float  $weightGrams Berat yang dipakai saat menghitung tarif
      * @param  string|null $destination Kode tujuan yang dipakai (desa/kecamatan/kota)
      */
-    public static function remember(int $price, string $name, float $weightGrams, ?string $destination = null): string
+    /**
+     * @param  array{min_subtotal?: int, city?: string|null}  $conditions  Syarat gratis ongkir yang dicek ulang saat pesanan dibuat
+     */
+    public static function remember(int $price, string $name, float $weightGrams, ?string $destination = null, array $conditions = []): string
     {
         $quotes = static::all();
         $id = Str::random(24);
@@ -36,6 +39,8 @@ class ShippingQuotes
             'name' => Str::limit($name, 120, ''),
             'weight' => $weightGrams,
             'destination' => $destination,
+            'min_subtotal' => (int) ($conditions['min_subtotal'] ?? 0),
+            'city' => $conditions['city'] ?? null,
             'at' => time(),
         ];
 

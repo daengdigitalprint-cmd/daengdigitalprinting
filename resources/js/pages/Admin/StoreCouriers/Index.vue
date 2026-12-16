@@ -9,7 +9,7 @@
                     <p class="text-gray-600">Kelola kurir internal toko dan layanan pengiriman</p>
                 </div>
                 <Link
-                    :href="route('admin.store-couriers.create')"
+                    :href="'/admin/store-couriers/create'"
                     class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2"
                 >
                     <Plus class="w-4 h-4" />
@@ -75,6 +75,9 @@
                                     <div class="text-sm text-gray-900">
                                         <div>Base: {{ formatPrice(courier.base_price) }}</div>
                                         <div class="text-gray-500">+{{ formatPrice(courier.price_per_kg) }}/kg</div>
+                                        <div v-if="courier.free_shipping" class="mt-1 inline-block rounded bg-green-100 px-1.5 py-0.5 text-xs font-semibold text-green-700">
+                                            Gratis Ongkir<template v-if="courier.free_shipping_min_order"> min. {{ formatPrice(courier.free_shipping_min_order) }}</template><template v-if="courier.free_shipping_city"> · {{ courier.free_shipping_city }}</template>
+                                        </div>
                                     </div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
@@ -99,7 +102,7 @@
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                     <div class="flex items-center space-x-2">
                                         <Link
-                                            :href="route('admin.store-couriers.edit', courier.id)"
+                                            :href="`/admin/store-couriers/${courier.id}/edit`"
                                             class="text-indigo-600 hover:text-indigo-900"
                                         >
                                             Edit
@@ -131,7 +134,7 @@
                     <p class="mt-1 text-sm text-gray-500">Mulai dengan menambahkan kurir toko pertama.</p>
                     <div class="mt-6">
                         <Link
-                            :href="route('admin.store-couriers.create')"
+                            :href="'/admin/store-couriers/create'"
                             class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700"
                         >
                             <Plus class="w-4 h-4 mr-2" />
@@ -164,6 +167,9 @@ interface StoreCourier {
     is_active: boolean;
     sort_order: number;
     logo?: string;
+    free_shipping?: boolean;
+    free_shipping_min_order?: number;
+    free_shipping_city?: string | null;
     notes?: string;
 }
 
@@ -186,7 +192,7 @@ const formatPrice = (price: number) => {
 
 const toggleStatus = async (courier: StoreCourier) => {
     try {
-        await router.patch(route('admin.store-couriers.toggle-status', courier.id));
+        await router.patch(`/admin/store-couriers/${courier.id}/toggle-status`);
         toast.fire({
             icon: 'success',
             title: 'Status kurir berhasil diubah'
@@ -200,7 +206,7 @@ const deleteCourier = async (courier: StoreCourier) => {
     alertConfirm('Hapus Kurir', `Apakah Anda yakin ingin menghapus kurir "${courier.name}"?`).then(async (result) => {
         if (result.isConfirmed) {
             try {
-                await router.delete(route('admin.store-couriers.destroy', courier.id));
+                await router.delete(`/admin/store-couriers/${courier.id}`);
                 alertSuccess('Berhasil', 'Kurir berhasil dihapus');
             } catch {
                 alertError('Error', 'Gagal menghapus kurir');
