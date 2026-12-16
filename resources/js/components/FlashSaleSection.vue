@@ -18,8 +18,9 @@ interface FlashSaleProduct {
     endAt: string;
 }
 
-const props = withDefaults(defineProps<{ flashSales?: FlashSaleProduct[] }>(), {
+const props = withDefaults(defineProps<{ flashSales?: FlashSaleProduct[]; showPromoLink?: boolean }>(), {
     flashSales: () => [],
+    showPromoLink: true,
 });
 
 // Satu detik bersama untuk timer dan untuk menyembunyikan promo yang sudah berakhir
@@ -103,7 +104,7 @@ const formatEnd = (iso: string) =>
                     </li>
                 </ul>
 
-                <div class="mt-3 flex justify-end">
+                <div v-if="showPromoLink" class="mt-3 flex justify-end">
                     <Link href="/promo" class="inline-flex items-center gap-1 text-sm font-semibold text-white hover:underline">
                         Lihat semua promo
                         <ChevronRight class="w-4 h-4" aria-hidden="true" />

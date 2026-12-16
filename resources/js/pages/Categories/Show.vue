@@ -4,7 +4,6 @@
       :title="category.name"
       :description="category.description"
       :image="category.image || undefined"
-      :url="`https://daengdigitalprinting.com/categories/${category.slug}`"
       :structuredData="categoryStructuredData"
     />
     
@@ -132,10 +131,13 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
 import ProductCard from '@/components/ProductCard.vue';
+
+// Alamat situs yang sedang dipakai (bukan domain yang ditulis tetap)
+const siteUrl: string = ((usePage().props as any).ziggy?.url as string | undefined) || (typeof window !== 'undefined' ? window.location.origin : '');
 
 interface Product {
   id: number;
@@ -170,19 +172,19 @@ const categoryStructuredData = computed(() => ({
             '@type': 'ListItem',
             'position': 1,
             'name': 'Beranda',
-            'item': 'https://daengdigitalprinting.com'
+            'item': siteUrl
         },
         {
             '@type': 'ListItem',
             'position': 2,
             'name': 'Kategori',
-            'item': 'https://daengdigitalprinting.com/categories'
+            'item': `${siteUrl}/categories`
         },
         {
             '@type': 'ListItem',
             'position': 3,
             'name': props.category.name,
-            'item': `https://daengdigitalprinting.com/categories/${props.category.slug}`
+            'item': `${siteUrl}/categories/${props.category.slug}`
         }
     ]
 }));

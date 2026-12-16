@@ -2,51 +2,74 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Inertia\Inertia;
+use App\Models\FlashSale;
 use App\Models\Product;
-use App\Models\Category;
+use App\Models\Promo;
+use Inertia\Inertia;
 
 class PromoController extends Controller
 {
     public function index()
     {
-        // Produk dengan potongan harga: harga asli lebih tinggi, atau flash sale berjalan
-        $flashProductIds = \App\Models\FlashSale::runningByProduct()->keys();
-        $promoProducts = Product::with('category')
-            ->active()
-            ->where(fn ($q) => $q->whereColumn('original_price', '>', 'price')
-                ->orWhereIn('id', $flashProductIds))
+        // 1. Flash sale yang sedang berjalan (sama dengan di beranda)
+        $flashSales = FlashSale::storefrontCards(20);
+        $flashProductIds = collect($flashSales)->pluck('id')->all();
+
+        // 2. Produk lain yang dijual di bawah harga coretnya
+        $products = Product::active()
+            ->whereColumn('original_price', '>', 'price')
+            ->whereNotIn('id', $flashProductIds)
             ->get()
-            ->filter(fn ($product) => $product->strikePrice() !== null)
-            ->values()
-            ->map(function ($product) {
+            ->filter(fn (Product $product) => $product->strikePrice() !== null);
+
+        // Status favorit dalam satu query (sebelumnya satu query per produk)
+        $likedIds = auth()->check()
+            ? auth()->user()->likedProducts()->whereIn('products.id', $products->pluck('id'))->pluck('products.id')->all()
+            : [];
+
+        $promoProducts = $products
+            ->map(function (Product $product) use ($likedIds) {
                 $strike = $product->strikePrice();
-                $discountPercentage = round((($strike - $product->sellingPrice()) / $strike) * 100);
-                $user = auth()->user();
-                $isLiked = $user ? $user->likedProducts()->where('product_id', $product->id)->exists() : false;
-                
+                $price = $product->sellingPrice();
+
                 return [
                     'id' => $product->id,
                     'name' => $product->name,
                     'slug' => $product->slug,
-                    'price' => $product->sellingPrice(),
+                    'price' => $price,
                     'originalPrice' => $strike,
-                    'discount' => $discountPercentage,
-                    'rating' => null, // Rating akan diambil dari review produk nanti
-                    'soldCount' => null, // Sold count akan diambil dari data penjualan nanti
-                    'location' => '', // Kosongkan location
+                    'discount' => (int) round((($strike - $price) / $strike) * 100),
                     'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
                     'image_url' => $product->image_url,
-                    'badge' => 'DISKON ' . $discountPercentage . '%',
-                    'badgeColor' => $discountPercentage >= 50 ? 'bg-red-500' : ($discountPercentage >= 30 ? 'bg-orange-500' : 'bg-green-500'),
-                    'stock' => $product->stock,
-                    'isLiked' => $isLiked,
+                    'stock' => $product->is_digital ? null : (int) $product->stock,
+                    'isLiked' => in_array($product->id, $likedIds, true),
                 ];
-            });
+            })
+            ->sortByDesc('discount')
+            ->values();
+
+        // 3. Voucher yang masih bisa dipakai, untuk ditampilkan dan disalin
+        $vouchers = Promo::active()
+            ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'))
+            ->orderBy('min_purchase')
+            ->get()
+            ->map(fn (Promo $voucher) => [
+                'id' => $voucher->id,
+                'code' => $voucher->code,
+                'name' => $voucher->name,
+                'description' => $voucher->description,
+                'type' => $voucher->type,
+                'value' => (int) $voucher->value,
+                'min_purchase' => (int) $voucher->min_purchase,
+                'max_discount' => $voucher->max_discount ? (int) $voucher->max_discount : null,
+                'end_date' => $voucher->end_date?->format('Y-m-d'),
+            ])
+            ->values();
 
         return Inertia::render('Promo/Index', [
+            'flashSales' => $flashSales,
             'promoProducts' => $promoProducts,
+            'vouchers' => $vouchers,
         ])->withViewData([
             'meta' => [
                 'title' => 'Promo & Diskon - ' . config('app.name'),

@@ -83,6 +83,8 @@ interface Props {
 const props = defineProps<Props>();
 
 const page = usePage();
+// Alamat situs yang sedang dipakai, untuk data terstruktur Google
+const siteUrl: string = ((page.props as any).ziggy?.url as string | undefined) || (typeof window !== 'undefined' ? window.location.origin : '');
 const appName = computed(() => page.props.name);
 
 const homeStructuredData = computed(() => [
@@ -90,8 +92,8 @@ const homeStructuredData = computed(() => [
         "@context": "https://schema.org",
         "@type": "Organization",
         "name": "Daeng Digital Printing",
-        "url": "https://daengdigitalprinting.com",
-        "logo": "https://daengdigitalprinting.com/images/logo.png",
+        "url": siteUrl,
+        "logo": `${siteUrl}/images/logo.png`,
         "description": "Percetakan digital terpercaya di Makassar. Cetak spanduk, banner, brosur, kartu nama, dan berbagai produk cetak berkualitas.",
         "address": {
             "@type": "PostalAddress",
@@ -110,12 +112,12 @@ const homeStructuredData = computed(() => [
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "Daeng Digital Printing",
-        "url": "https://daengdigitalprinting.com",
+        "url": siteUrl,
         "potentialAction": {
             "@type": "SearchAction",
             "target": {
                 "@type": "EntryPoint",
-                "urlTemplate": "https://daengdigitalprinting.com/products?search={search_term_string}"
+                "urlTemplate": `${siteUrl}/products?search={search_term_string}`
             },
             "query-input": "required name=search_term_string"
         }
@@ -124,8 +126,8 @@ const homeStructuredData = computed(() => [
         "@context": "https://schema.org",
         "@type": "LocalBusiness",
         "name": "Daeng Digital Printing",
-        "image": "https://daengdigitalprinting.com/images/logo.png",
-        "url": "https://daengdigitalprinting.com",
+        "image": `${siteUrl}/images/logo.png`,
+        "url": siteUrl,
         "address": {
             "@type": "PostalAddress",
             "addressLocality": "Makassar",

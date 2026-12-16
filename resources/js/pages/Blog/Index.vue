@@ -4,7 +4,6 @@
       title="Blog"
       description="Baca tips, tutorial, dan informasi terbaru seputar digital printing, desain grafis, dan inovasi produk dari Daeng Digital Printing Makassar."
       keywords="blog digital printing, tips desain, tutorial cetak, artikel printing makassar"
-      url="https://daengdigitalprinting.com/blog"
     />
     
     <!-- Hero Section -->

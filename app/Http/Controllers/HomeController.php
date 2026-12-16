@@ -81,36 +81,7 @@ class HomeController extends Controller
                 ];
             });
 
-        // Flash sale yang sedang berjalan, yang paling cepat berakhir di depan.
-        // Hanya yang harga flash-nya benar-benar lebih murah (lihat FlashSale::running).
-        $flashSales = FlashSale::running()
-            ->with('product')
-            ->orderBy('end_at')
-            ->get()
-            ->unique('product_id')
-            ->take(10)
-            ->values()
-            ->map(function ($flashSale) {
-                $product = $flashSale->product;
-                $salePrice = (int) $flashSale->discount_price;
-                $normalPrice = max((int) $product->price, (int) $product->original_price);
-                $stock = $product->is_digital ? null : (int) $product->stock;
-
-                return [
-                    'id' => $product->id,
-                    'name' => $product->name,
-                    'slug' => $product->slug,
-                    'originalPrice' => $normalPrice,
-                    'salePrice' => $salePrice,
-                    'discount' => (int) round((($normalPrice - $salePrice) / $normalPrice) * 100),
-                    'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
-                    // Stok asli; label "Sisa X" hanya bila memang tinggal sedikit
-                    'stockLeft' => $stock,
-                    'lowStock' => $stock !== null && $stock > 0 && $stock <= 20,
-                    'soldOut' => $stock === 0,
-                    'endAt' => $flashSale->end_at->toIso8601String(),
-                ];
-            });
+        $flashSales = FlashSale::storefrontCards();
 
         $sliders = Slider::active()->ordered()->take(5)->get()->map(function ($slider) {
             return [

@@ -6,7 +6,6 @@
       :keywords="`${blog.category?.name || 'blog'}, digital printing, ${blog.title}`"
       type="article"
       :image="blog.featured_image || ''"
-      :url="`https://daengdigitalprinting.com/blog/${blog.slug}`"
       :structuredData="blogStructuredData"
     />
     
@@ -309,10 +308,13 @@
 </template>
 
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import SEO from '@/components/SEO.vue';
 import { ref, computed, onMounted } from 'vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
+
+// Alamat situs yang sedang dipakai (bukan domain yang ditulis tetap)
+const siteUrl: string = ((usePage().props as any).ziggy?.url as string | undefined) || (typeof window !== 'undefined' ? window.location.origin : '');
 
 interface Author {
   id: number;
@@ -365,7 +367,7 @@ const blogStructuredData = computed(() => [
             'name': 'Daeng Digital Printing',
             'logo': {
                 '@type': 'ImageObject',
-                'url': 'https://daengdigitalprinting.com/images/logo.png'
+                'url': `${siteUrl}/images/logo.png`
             }
         }
     },
@@ -377,19 +379,19 @@ const blogStructuredData = computed(() => [
                 '@type': 'ListItem',
                 'position': 1,
                 'name': 'Beranda',
-                'item': 'https://daengdigitalprinting.com'
+                'item': siteUrl
             },
             {
                 '@type': 'ListItem',
                 'position': 2,
                 'name': 'Blog',
-                'item': 'https://daengdigitalprinting.com/blog'
+                'item': `${siteUrl}/blog`
             },
             {
                 '@type': 'ListItem',
                 'position': 3,
                 'name': props.blog.title,
-                'item': `https://daengdigitalprinting.com/blog/${props.blog.slug}`
+                'item': `${siteUrl}/blog/${props.blog.slug}`
             }
         ]
     }
