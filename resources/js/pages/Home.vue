@@ -478,25 +478,6 @@ const setupCategoryTouchScrolling = () => {
                                         </div>
                                     </div>
                                     
-                                    <!-- Overlay Content -->
-                                    <div class="absolute inset-0 bg-black/30"></div>
-                                    
-                                    <!-- Content -->
-                                    <div class="relative z-10 p-8 flex items-center h-full">
-                                        <div class="flex-1 text-white">
-                                            <h3 class="text-3xl font-bold mb-4">{{ slider.title }}</h3>
-                                            <p class="text-lg mb-6 text-blue-100">
-                                                Temukan produk terbaik dengan kualitas premium dan harga terjangkau
-                                            </p>
-                                            <button class="bg-white text-blue-600 px-6 py-3 rounded-lg font-semibold hover:bg-blue-50 transition-colors">
-                                                Order Sekarang
-                                            </button>
-                                        </div>
-                                        <div class="w-48 h-48 bg-white/20 rounded-2xl flex items-center justify-center">
-                                            <span class="text-white text-sm">Banner Image</span>
-                                        </div>
-                                    </div>
-                                    
                                     <!-- Navigation Dots -->
                                     <div class="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
                                         <button 
@@ -834,9 +815,9 @@ const setupCategoryTouchScrolling = () => {
                             <p class="text-xl mb-8 text-gray-600">
                                 Ingin order print dimanapun, kapanpun<br>dengan mudah & cepat hanya di {{ appName }}
                             </p>
-                            <button class="bg-gray-800 text-white px-8 py-4 rounded-lg font-semibold hover:bg-gray-900 transition-colors text-lg">
+                            <Link href="/products" class="inline-block bg-gray-800 text-white px-8 py-4 rounded-lg font-semibold hover:bg-gray-900 transition-colors text-lg">
                                 Order Sekarang
-                            </button>
+                            </Link>
                         </div>
                         
                         <!-- Steps -->
