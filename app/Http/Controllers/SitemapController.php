@@ -94,6 +94,7 @@ class SitemapController extends Controller
             $page('cetak-spanduk-online-makassar', 'weekly', '0.9'),
             $page('cetak-brosur-murah-makassar', 'weekly', '0.9'),
             $page('banner-wisuda-makassar', 'weekly', '0.9'),
+            $page('banner-wedding-makassar', 'weekly', '0.9'),
             $page('promo.index', 'daily', '0.8'),
             $page('digital-products.index', 'weekly', '0.8'),
             $page('blog.index', 'daily', '0.8'),

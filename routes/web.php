@@ -108,6 +108,9 @@ Route::get('/privacy-policy', [StaticPageController::class, 'privacyPolicy'])->n
 // Banner Wisuda Makassar route
 Route::get('/banner-wisuda-makassar', [StaticPageController::class, 'bannerWisudaMakassar'])->name('banner-wisuda-makassar');
 
+// Banner Wedding Makassar route
+Route::get('/banner-wedding-makassar', [StaticPageController::class, 'bannerWeddingMakassar'])->name('banner-wedding-makassar');
+
 // Cetak Spanduk Online Makassar route
 Route::get('/cetak-spanduk-online-makassar', [StaticPageController::class, 'cetakSpandukOnlineMakassar'])->name('cetak-spanduk-online-makassar');
 

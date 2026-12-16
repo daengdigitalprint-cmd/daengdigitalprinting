@@ -142,6 +142,7 @@ class HomeController extends Controller
             });
 
         return Inertia::render('Home', [
+            'storeAddress' => config('store.contact.address'),
             'featuredProducts' => $featuredProducts,
             'additionalProducts' => $additionalProducts,
             'popularCategories' => $popularCategories,

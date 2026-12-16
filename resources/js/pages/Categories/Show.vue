@@ -1,8 +1,8 @@
 <template>
   <StoreLayout>
     <SEO 
-      :title="category.name"
-      :description="category.description"
+      :title="`${category.name} Makassar - Cetak ${category.name} Murah`"
+      :description="category.description || `Cetak ${category.name} di Makassar dengan harga terjangkau. Pesan online, ambil di toko atau kirim ke alamat Anda.`"
       :image="category.image || undefined"
       :structuredData="categoryStructuredData"
     />
@@ -13,7 +13,7 @@
       <div class="bg-gray-100 px-4 py-3">
         <div class="flex items-center justify-between">
           <div class="flex-1">
-            <h1 class="text-gray-800 font-bold text-lg">{{ category.name }}</h1>
+            <p class="text-gray-800 font-bold text-lg">{{ category.name }}</p>
             <p class="text-gray-600 text-sm">{{ category.description }}</p>
           </div>
         </div>

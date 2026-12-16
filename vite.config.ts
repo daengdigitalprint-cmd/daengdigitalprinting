@@ -34,6 +34,11 @@ export default defineConfig({
             },
         },
     },
+    // Bundel SSR berdiri sendiri: semua dependensi dimasukkan ke
+    // bootstrap/ssr/ssr.js, jadi server tidak perlu node_modules.
+    ssr: {
+        noExternal: true,
+    },
     resolve: {
         alias: {
             '@': '/resources/js',

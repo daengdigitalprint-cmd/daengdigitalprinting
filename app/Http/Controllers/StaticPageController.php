@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -69,12 +73,35 @@ class StaticPageController extends Controller
 
     public function bannerWisudaMakassar(): Response
     {
-        return Inertia::render('BannerWisudaMakassar')->withViewData([
+        return Inertia::render('BannerWisudaMakassar', [
+            'products' => $this->landingProducts(['wisuda', 'graduation']),
+        ])->withViewData([
             'meta' => [
                 'title' => 'Banner Wisuda Makassar Murah & Unik - Template Terbaik - ' . config('app.name'),
                 'description' => 'Banner wisuda Makassar murah dengan desain unik dan berkualitas tinggi. Pilih dari berbagai template menarik untuk wisuda Anda. Harga terjangkau, kualitas premium.',
                 'url' => route('banner-wisuda-makassar'),
             ]
+        ]);
+    }
+
+    public function bannerWeddingMakassar(): Response
+    {
+        $products = $this->landingProducts(['wedding', 'nikah', 'pernikahan', 'pelaminan', 'backdrop']);
+        $matched = $products->isNotEmpty();
+        if (! $matched) {
+            // Belum ada produk khusus wedding: tampilkan banner/spanduk umum (bukan banner wisuda).
+            $products = $this->landingProducts(['banner', 'spanduk', 'backdrop'], exclude: ['wisuda']);
+        }
+
+        return Inertia::render('BannerWeddingMakassar', [
+            'products' => $products,
+            'productsTitle' => $matched ? 'Produk Banner untuk Acara Pernikahan' : 'Pilihan Banner & Spanduk',
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Banner Wedding Makassar - Cetak Backdrop & Welcome Sign Pernikahan - ' . config('app.name'),
+                'description' => 'Cetak banner wedding di Makassar: backdrop pelaminan, welcome sign, banner photobooth dan spanduk pernikahan. Ukuran custom, bisa bantu desain, pesan lewat WhatsApp.',
+                'url' => route('banner-wedding-makassar'),
+            ],
         ]);
     }
 
@@ -98,5 +125,49 @@ class StaticPageController extends Controller
                 'url' => route('cetak-brosur-murah-makassar'),
             ]
         ]);
+    }
+
+    /**
+     * Produk fisik aktif yang namanya memuat salah satu kata kunci, dalam format
+     * yang sama dengan ProductCard (lihat produk terkait di ProductController).
+     *
+     * @param  list<string>  $terms
+     * @param  list<string>  $exclude
+     */
+    private function landingProducts(array $terms, array $exclude = [], int $limit = 8): Collection
+    {
+        $products = Product::query()
+            ->active()
+            ->where('is_digital', false)
+            ->where(function ($query) use ($terms) {
+                foreach ($terms as $term) {
+                    $query->orWhere('name', 'like', '%' . $term . '%');
+                }
+            })
+            ->when($exclude, function ($query) use ($exclude) {
+                foreach ($exclude as $term) {
+                    $query->where('name', 'not like', '%' . $term . '%');
+                }
+            })
+            ->latest()
+            ->take($limit)
+            ->get();
+
+        /** @var User|null $user */
+        $user = Auth::user();
+        $likedIds = $user && $products->isNotEmpty()
+            ? $user->likedProducts()->whereIn('products.id', $products->pluck('id'))->pluck('products.id')->all()
+            : [];
+
+        return $products->map(fn (Product $product) => [
+            'id' => $product->id,
+            'name' => $product->name,
+            'slug' => $product->slug,
+            'price' => $product->sellingPrice(),
+            'original_price' => $product->strikePrice(),
+            'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
+            'stock' => $product->availableStock() ?? 0,
+            'isLiked' => in_array($product->id, $likedIds),
+        ])->values();
     }
 }

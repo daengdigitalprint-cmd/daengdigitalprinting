@@ -80,6 +80,7 @@ interface Props {
     sliders?: Slider[];
     banners?: Banner[];
     digitalProducts?: Product[];
+    storeAddress?: string | null;
 }
 
 const props = defineProps<Props>();
@@ -88,6 +89,23 @@ const page = usePage();
 // Alamat situs yang sedang dipakai, untuk data terstruktur Google
 const siteUrl: string = ((page.props as any).ziggy?.url as string | undefined) || (typeof window !== 'undefined' ? window.location.origin : '');
 const appName = computed(() => page.props.name);
+
+const serviceLinks = [
+    { href: '/banner-wisuda-makassar', label: 'Banner Wisuda Makassar' },
+    { href: '/banner-wedding-makassar', label: 'Banner Wedding Makassar' },
+    { href: '/cetak-spanduk-online-makassar', label: 'Cetak Spanduk Online Makassar' },
+    { href: '/cetak-brosur-murah-makassar', label: 'Cetak Brosur Murah Makassar' },
+];
+
+// Alamat jalan hanya dicantumkan bila sudah diisi (bukan sekadar "Makassar, Sulawesi Selatan").
+const streetAddress = computed(() => {
+    const address = (props.storeAddress || '').trim();
+    return address && !/^makassar,?\s*sulawesi selatan$/i.test(address) ? address : undefined;
+});
+const storeTelephone = computed(() => {
+    const wa = page.props.storeWhatsapp as string | null;
+    return wa ? `+${wa}` : undefined;
+});
 
 const homeStructuredData = computed(() => [
     {
@@ -127,16 +145,21 @@ const homeStructuredData = computed(() => [
     {
         "@context": "https://schema.org",
         "@type": "LocalBusiness",
+        "@id": `${siteUrl}/#localbusiness`,
         "name": "Daeng Digital Printing",
+        "description": "Percetakan murah di Makassar: cetak spanduk, banner wisuda, banner wedding, brosur, stiker dan media promosi.",
         "image": `${siteUrl}/images/logo.png`,
         "url": siteUrl,
+        ...(storeTelephone.value ? { "telephone": storeTelephone.value } : {}),
+        "areaServed": { "@type": "City", "name": "Makassar" },
         "address": {
             "@type": "PostalAddress",
+            ...(streetAddress.value ? { "streetAddress": streetAddress.value } : {}),
             "addressLocality": "Makassar",
             "addressRegion": "Sulawesi Selatan",
             "addressCountry": "ID"
         },
-        "priceRange": "$$",
+        "priceRange": "Rp",
         "openingHoursSpecification": {
             "@type": "OpeningHoursSpecification",
             "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
@@ -464,7 +487,7 @@ const setupCategoryTouchScrolling = () => {
             :structuredData="homeStructuredData"
         />
 
-        <h1 class="sr-only">Daeng Digital Printing - Percetakan Digital Terpercaya di Makassar</h1>
+        <h1 class="sr-only">Percetakan Murah Makassar - Daeng Digital Printing</h1>
         
         <!-- Desktop Layout -->
         <div class="hidden lg:block">
@@ -1292,6 +1315,29 @@ const setupCategoryTouchScrolling = () => {
             <div v-if="hasMoreProducts && !isLoading" class="h-4 loading-indicator"></div>
         </div>
         </div>
+
+        <!-- Teks layanan untuk pengunjung dan mesin pencari (percetakan murah Makassar) -->
+        <section class="container mx-auto px-4 pt-6 pb-24 lg:px-8 lg:pb-12" aria-labelledby="tentang-percetakan">
+            <div class="rounded-xl border border-gray-200 bg-white p-5 md:p-8">
+                <h2 id="tentang-percetakan" class="mb-3 text-xl font-bold text-gray-900 md:text-2xl">Percetakan Murah di Makassar</h2>
+                <p class="mb-3 leading-relaxed text-gray-600">
+                    Daeng Digital Printing adalah percetakan digital di Makassar untuk kebutuhan pribadi, acara dan usaha:
+                    spanduk, banner, x-banner, brosur, stiker, kalender dan media promosi lainnya. Pesan langsung dari
+                    situs ini, bayar online, lalu ambil di toko atau kirim ke alamat Anda di Makassar dan seluruh Indonesia.
+                </p>
+                <p class="mb-4 leading-relaxed text-gray-600">
+                    Butuh banner untuk momen spesial? Kami melayani banner wisuda dengan template siap pakai dan banner
+                    wedding untuk backdrop pelaminan, welcome sign dan photobooth, lengkap dengan bantuan desain.
+                </p>
+                <ul class="flex flex-wrap gap-2">
+                    <li v-for="link in serviceLinks" :key="link.href">
+                        <Link :href="link.href" class="inline-block rounded-full border border-gray-300 px-4 py-2 text-sm text-gray-700 transition-colors hover:border-red-600 hover:text-red-600">
+                            {{ link.label }}
+                        </Link>
+                    </li>
+                </ul>
+            </div>
+        </section>
     </StoreLayout>
 </template>
 

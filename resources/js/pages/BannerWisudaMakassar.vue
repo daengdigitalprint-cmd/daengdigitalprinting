@@ -4,16 +4,25 @@
       title="Banner Wisuda Makassar Murah & Unik - Template Terbaik"
       description="Banner wisuda Makassar murah dengan desain unik dan berkualitas tinggi. Pilih dari berbagai template menarik untuk wisuda Anda. Harga terjangkau, kualitas premium."
       keywords="banner wisuda makassar, banner wisuda makassar murah, banner makassar unik, banner wisuda, template banner wisuda, jasa banner makassar"
+      :structured-data="structuredData"
     />
 
     <div class="min-h-screen bg-white">
       <div class="container mx-auto px-4 py-8">
+        <nav class="mb-6 text-sm text-gray-500" aria-label="Breadcrumb">
+          <a href="/" class="hover:text-red-600">Beranda</a>
+          <span class="mx-2">/</span>
+          <span class="text-gray-700">Banner Wisuda Makassar</span>
+        </nav>
+
         <div class="text-center mb-12">
           <h1 class="text-4xl md:text-5xl font-bold text-gray-900 mb-4">
             Banner Wisuda Makassar
           </h1>
           <p class="text-xl text-gray-600 max-w-3xl mx-auto">
-            Pilih template banner wisuda terbaik untuk momen spesial Anda. Desain unik, kualitas premium, harga terjangkau.
+            Cetak banner wisuda di Makassar untuk foto bersama keluarga dan teman: pilih template tema Netflix,
+            Spotify, Upin Ipin dan lainnya, atau minta desain custom dengan nama dan foto wisudawan. Sudah termasuk
+            stand banner, cetak dan desain.
           </p>
         </div>
 
@@ -107,6 +116,38 @@
           </div>
         </div>
 
+        <section class="mb-12">
+          <h2 class="text-2xl md:text-3xl font-bold text-gray-900 mb-4">Ukuran Banner Wisuda yang Tersedia</h2>
+          <p class="text-gray-600 mb-4">
+            Ukuran yang paling sering dipesan untuk wisuda di Makassar adalah 60 x 160 cm (berdiri dengan stand banner,
+            pas untuk foto setinggi badan) dan 100 x 60 cm (mendatar, cocok untuk dipegang atau dipasang di meja).
+            Ukuran lain bisa dibuat sesuai kebutuhan, misalnya untuk photobooth wisuda sekolah atau kampus.
+          </p>
+          <ul class="list-disc list-inside space-y-1 text-gray-700">
+            <li>Isi desain: nama lengkap dan gelar, jurusan, kampus atau sekolah, tanggal wisuda dan foto.</li>
+            <li>Template bisa diganti warna dan ditambah ucapan dari keluarga atau teman.</li>
+            <li>Bahan flexi dengan warna tajam, ringan dan mudah dibawa ke gedung wisuda.</li>
+          </ul>
+        </section>
+
+        <section class="mb-12">
+          <h2 class="text-2xl md:text-3xl font-bold text-gray-900 mb-4">Cara Pesan Banner Wisuda di Makassar</h2>
+          <ol class="list-decimal list-inside space-y-2 text-gray-700">
+            <li>Pilih template di atas atau produk banner wisuda di bawah, lalu klik pesan.</li>
+            <li>Kirim nama, gelar, kampus, tanggal wisuda dan foto lewat WhatsApp.</li>
+            <li>Periksa contoh desain dari kami dan minta revisi bila perlu.</li>
+            <li>Setelah desain disetujui, banner dicetak dan bisa diambil di toko atau dikirim ke alamat Anda.</li>
+          </ol>
+        </section>
+
+        <LandingExtras
+          :products="props.products"
+          products-title="Produk Banner Wisuda"
+          :faqs="faqs"
+          faq-title="Pertanyaan Seputar Banner Wisuda Makassar"
+          current="/banner-wisuda-makassar"
+        />
+
         <div class="bg-gradient-to-r from-red-600 to-red-700 rounded-xl p-8 text-white text-center">
           <h2 class="text-3xl font-bold mb-4">Siap Memesan Banner Wisuda Makassar?</h2>
           <p class="text-xl mb-6">Hubungi kami sekarang untuk konsultasi gratis dan dapatkan penawaran terbaik!</p>
@@ -121,57 +162,21 @@
         </div>
       </div>
 
-      <!-- Footer -->
-      <footer class="hidden lg:block bg-gradient-to-r from-gray-100 to-gray-200 text-gray-800 mt-16">
-        <div class="max-w-7xl mx-auto px-6 py-12">
-          <div class="grid grid-cols-4 gap-8">
-            <div>
-              <img src="/logo.png" alt="Daeng Digital Printing" class="w-16 h-16 object-contain mb-3">
-              <p class="text-sm text-gray-600 leading-tight">
-                Solusi digital printing<br>
-                terpercaya untuk kebutuhan<br>
-                cetak Anda
-              </p>
-            </div>
-            <div>
-              <h4 class="text-lg font-semibold mb-4">My Account</h4>
-              <ul class="space-y-2">
-                <li><a href="/account" class="text-gray-600 hover:text-gray-800 transition-colors">Detail Akun</a></li>
-                <li><a href="/orders" class="text-gray-600 hover:text-gray-800 transition-colors">Pesanan saya</a></li>
-              </ul>
-            </div>
-            <div>
-              <h4 class="text-lg font-semibold mb-4">PRODUCT CATEGORIES</h4>
-              <ul class="space-y-2">
-                <li><a href="/products" class="text-gray-600 hover:text-gray-800 transition-colors">Print on Paper</a></li>
-                <li><a href="/products" class="text-gray-600 hover:text-gray-800 transition-colors">Kalender</a></li>
-                <li><a href="/products" class="text-gray-600 hover:text-gray-800 transition-colors">Large Sticker</a></li>
-                <li><a href="/products" class="text-gray-600 hover:text-gray-800 transition-colors">Produk Pilihan</a></li>
-                <li><a href="/products" class="text-gray-600 hover:text-gray-800 transition-colors">Merchandise</a></li>
-              </ul>
-            </div>
-            <div>
-              <h4 class="text-lg font-semibold mb-4">Help</h4>
-              <ul class="space-y-2">
-                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/about-us">About Us</a></li>
-                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/how-to-order">How to Order</a></li>
-                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/shipping-info">Shipping</a></li>
-                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/faqs">FAQs</a></li>
-                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/privacy-policy">Privacy Policy</a></li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   </StoreLayout>
 </template>
 
 <script setup lang="ts">
-import { Head, usePage } from '@inertiajs/vue3'
+import { usePage } from '@inertiajs/vue3'
 import StoreLayout from '@/layouts/StoreLayout.vue'
 import SEO from '@/components/SEO.vue'
+import LandingExtras, { type LandingFaq, type LandingProduct } from '@/components/landing/LandingExtras.vue'
+import { landingSchema } from '@/lib/landingSchema'
 import { computed } from 'vue'
+
+const props = defineProps<{
+  products: LandingProduct[]
+}>()
 
 const page = usePage()
 const appName = computed(() => page.props.name)
@@ -296,6 +301,41 @@ const templates = [
   }
 ]
 
+const faqs: LandingFaq[] = [
+  {
+    q: 'Berapa harga banner wisuda di Makassar?',
+    a: 'Template banner wisuda di halaman ini mulai Rp80.000 dan sudah termasuk desain, cetak dan stand banner. Untuk desain custom atau ukuran lain, harga dikonfirmasi lewat WhatsApp.',
+  },
+  {
+    q: 'Berapa lama banner wisuda selesai dicetak?',
+    a: 'Umumnya 1 hari kerja setelah desain disetujui. Saat musim wisuda pesanan ramai, jadi sebaiknya pesan 2 sampai 3 hari sebelum hari wisuda.',
+  },
+  {
+    q: 'Data apa saja yang perlu dikirim untuk desain banner wisuda?',
+    a: 'Nama lengkap beserta gelar, jurusan, nama kampus atau sekolah, tanggal wisuda, foto wisudawan dan ucapan tambahan jika ada. Kirimkan semuanya lewat WhatsApp.',
+  },
+  {
+    q: 'Apakah bisa memesan desain banner wisuda sendiri?',
+    a: 'Bisa. Pilih Desain Custom dan ceritakan konsep yang Anda inginkan, atau kirim file desain sendiri yang siap cetak.',
+  },
+  {
+    q: 'Apakah banner wisuda bisa diantar ke kampus atau rumah?',
+    a: 'Banner bisa diambil di toko atau dikirim ke alamat Anda di Makassar dan sekitarnya. Ongkos kirim dikonfirmasi saat pemesanan.',
+  },
+]
+
+const structuredData = computed(() =>
+  landingSchema({
+    url: ((page.props as any).ziggy?.location as string) || '',
+    name: 'Banner Wisuda Makassar',
+    description: 'Cetak banner wisuda di Makassar dengan template unik atau desain custom, sudah termasuk desain, cetak dan stand banner.',
+    faqs,
+    image: '/images/banner-wisuda/template-1.jpg',
+  }),
+)
+
+const whatsappNumber = computed(() => (page.props.storeWhatsapp as string | null) || '6285159205506')
+
 const formatPrice = (price: number) => {
   if (price === 0) {
     return 'Konsultasi'
@@ -309,13 +349,13 @@ const formatPrice = (price: number) => {
 
 const orderTemplate = (template: any) => {
   const message = `Halo! Saya tertarik dengan template banner wisuda "${template.name}" dengan harga ${formatPrice(template.price)}. Apakah bisa konsultasi lebih lanjut?`
-  const whatsappUrl = `https://wa.me/6285159205506?text=${encodeURIComponent(message)}`
+  const whatsappUrl = `https://wa.me/${whatsappNumber.value}?text=${encodeURIComponent(message)}`
   window.open(whatsappUrl, '_blank')
 }
 
 const contactWhatsApp = () => {
   const message = 'Halo! Saya ingin konsultasi tentang banner wisuda Makassar. Apakah bisa bantu saya?'
-  const whatsappUrl = `https://wa.me/6285159205506?text=${encodeURIComponent(message)}`
+  const whatsappUrl = `https://wa.me/${whatsappNumber.value}?text=${encodeURIComponent(message)}`
   window.open(whatsappUrl, '_blank')
 }
 

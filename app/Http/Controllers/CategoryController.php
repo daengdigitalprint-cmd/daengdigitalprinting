@@ -54,8 +54,8 @@ class CategoryController extends Controller
             ],
         ])->withViewData([
             'meta' => [
-                'title' => $category->name,
-                'description' => \Illuminate\Support\Str::limit(trim(strip_tags($category->description ?? '')), 157),
+                'title' => $category->name . ' Makassar - Cetak ' . $category->name . ' Murah - ' . config('app.name'),
+                'description' => \Illuminate\Support\Str::limit(trim(strip_tags($category->description ?? '')) ?: 'Cetak ' . $category->name . ' di Makassar dengan harga terjangkau. Pesan online, ambil di toko atau kirim ke alamat Anda.', 157),
                 'image' => $category->image ? asset('storage/' . $category->image) : asset('images/placeholder-category.svg'),
                 'url' => route('categories.show', $category->slug),
             ]
