@@ -55,7 +55,7 @@
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <div class="flex items-center">
                                         <div v-if="courier.logo" class="flex-shrink-0 h-10 w-10">
-                                            <img :src="courier.logo" :alt="courier.name" class="h-10 w-10 rounded-full">
+                                            <img :src="courier.logo" :alt="courier.name" class="h-10 w-10 rounded-lg border border-gray-100 bg-white object-contain p-0.5">
                                         </div>
                                         <div v-else class="flex-shrink-0 h-10 w-10 bg-gray-200 rounded-full flex items-center justify-center">
                                             <Truck class="w-5 h-5 text-gray-500" />

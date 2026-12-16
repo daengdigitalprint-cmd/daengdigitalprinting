@@ -45,6 +45,7 @@ class StoreCourierService
                     'etd' => $courier->estimated_days,
                     'note' => 'Kurir toko',
                     'icon' => 'store',
+                    'logo' => $courier->logo,
                     'formatted_price' => $courier->formatted_price
                 ];
             }

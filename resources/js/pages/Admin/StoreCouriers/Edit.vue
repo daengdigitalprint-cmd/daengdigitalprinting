@@ -149,20 +149,14 @@
                             <p class="mt-1 text-sm text-gray-500">Estimasi waktu pengiriman dalam hari kerja</p>
                         </div>
 
-                        <!-- Logo URL -->
-                        <div>
-                            <label for="logo" class="block text-sm font-medium text-gray-700 mb-2">
-                                URL Logo
-                            </label>
-                            <input
-                                id="logo"
-                                v-model="form.logo"
-                                type="url"
-                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                                placeholder="https://example.com/logo.png"
-                            />
-                            <p class="mt-1 text-sm text-gray-500">URL gambar logo kurir (opsional)</p>
-                        </div>
+                        <!-- Ikon kurir -->
+                        <CourierLogoInput
+                            v-model:file="logoFile"
+                            v-model:remove="removeLogo"
+                            :current="currentLogo"
+                            :name="form.name"
+                            :error="(page.props.errors as Record<string, string>)?.logo_file || (page.props.errors as Record<string, string>)?.logo"
+                        />
 
                         <!-- Urutan -->
                         <div>
@@ -232,8 +226,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import CourierLogoInput from '@/components/admin/CourierLogoInput.vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { ArrowLeft } from 'lucide-vue-next';
 
@@ -260,35 +255,37 @@ interface Props {
 const props = defineProps<Props>();
 const isSubmitting = ref(false);
 
-const form = ref({
-    name: '',
-    code: '',
-    description: '',
-    base_price: 0,
-    price_per_kg: 0,
-    min_weight: 0.1,
-    max_weight: 50,
-    estimated_days: '2-3',
-    is_active: true,
-    sort_order: 0,
-    logo: '',
-    notes: ''
-});
+const page = usePage();
+const logoFile = ref<File | null>(null);
+const removeLogo = ref(false);
+const currentLogo = computed(() => props.courier.logo || null);
 
-onMounted(() => {
-    // Populate form with existing data
-    form.value = { ...props.courier };
+const form = ref({
+    name: props.courier.name,
+    code: props.courier.code,
+    description: props.courier.description ?? '',
+    base_price: props.courier.base_price,
+    price_per_kg: props.courier.price_per_kg,
+    min_weight: props.courier.min_weight,
+    max_weight: props.courier.max_weight,
+    estimated_days: props.courier.estimated_days,
+    is_active: props.courier.is_active,
+    sort_order: props.courier.sort_order,
+    notes: props.courier.notes ?? '',
 });
 
 const submitForm = async () => {
     isSubmitting.value = true;
     
-    try {
-        await router.put(route('admin.store-couriers.update', props.courier.id), form.value);
-    } catch (error) {
-        console.error('Error updating courier:', error);
-    } finally {
-        isSubmitting.value = false;
-    }
+    const data: Record<string, unknown> = { ...form.value, _method: 'put', remove_logo: removeLogo.value };
+    if (logoFile.value) data.logo_file = logoFile.value;
+    // Upload file lewat PUT tidak didukung PHP: kirim POST + _method=put
+    router.post(route('admin.store-couriers.update', props.courier.id), data as any, {
+        forceFormData: true,
+        preserveScroll: true,
+        onFinish: () => {
+            isSubmitting.value = false;
+        },
+    });
 };
 </script>

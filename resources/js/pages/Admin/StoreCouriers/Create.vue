@@ -149,20 +149,14 @@
                             <p class="mt-1 text-sm text-gray-500">Estimasi waktu pengiriman dalam hari kerja</p>
                         </div>
 
-                        <!-- Logo URL -->
-                        <div>
-                            <label for="logo" class="block text-sm font-medium text-gray-700 mb-2">
-                                URL Logo
-                            </label>
-                            <input
-                                id="logo"
-                                v-model="form.logo"
-                                type="url"
-                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                                placeholder="https://example.com/logo.png"
-                            />
-                            <p class="mt-1 text-sm text-gray-500">URL gambar logo kurir (opsional)</p>
-                        </div>
+                        <!-- Ikon kurir -->
+                        <CourierLogoInput
+                            v-model:file="logoFile"
+                            v-model:remove="removeLogo"
+                            :current="currentLogo"
+                            :name="form.name"
+                            :error="(page.props.errors as Record<string, string>)?.logo_file || (page.props.errors as Record<string, string>)?.logo"
+                        />
 
                         <!-- Urutan -->
                         <div>
@@ -233,11 +227,16 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import CourierLogoInput from '@/components/admin/CourierLogoInput.vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { ArrowLeft } from 'lucide-vue-next';
 
 const isSubmitting = ref(false);
+const page = usePage();
+const logoFile = ref<File | null>(null);
+const removeLogo = ref(false);
+const currentLogo = null;
 
 const form = ref({
     name: '',
@@ -257,12 +256,15 @@ const form = ref({
 const submitForm = async () => {
     isSubmitting.value = true;
     
-    try {
-        await router.post(route('admin.store-couriers.store'), form.value);
-    } catch (error) {
-        console.error('Error creating courier:', error);
-    } finally {
-        isSubmitting.value = false;
-    }
+    const data: Record<string, unknown> = { ...form.value };
+    delete data.logo;
+    if (logoFile.value) data.logo_file = logoFile.value;
+    router.post(route('admin.store-couriers.store'), data as any, {
+        forceFormData: true,
+        preserveScroll: true,
+        onFinish: () => {
+            isSubmitting.value = false;
+        },
+    });
 };
 </script>
