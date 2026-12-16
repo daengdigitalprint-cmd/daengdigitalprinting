@@ -144,9 +144,11 @@ const deleteBankAccount = (id: number) => {
                                 @click="deleteBankAccount(account.id)"
                                 variant="ghost"
                                 size="sm"
-                                class="text-red-600 hover:text-red-700 hover:bg-red-50 p-1 h-6"
+                                class="text-red-600 hover:text-red-700 hover:bg-red-50 p-1 h-8 w-8"
+                                title="Hapus rekening"
+                                aria-label="Hapus rekening"
                             >
-                                <Trash2 class="w-3 h-3" />
+                                <Trash2 class="w-4 h-4" />
                             </Button>
                         </div>
                     </CardContent>

@@ -28,6 +28,11 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
+        // Tamu yang membuka panel admin diarahkan ke login admin, bukan login pembeli
+        $middleware->redirectGuestsTo(fn (\Illuminate\Http\Request $request) => $request->is('admin', 'admin/*')
+            ? '/admin/login'
+            : route('login'));
+
         $middleware->alias([
             'admin' => AdminMiddleware::class,
             'ajax.auth' => AjaxAuthMiddleware::class,

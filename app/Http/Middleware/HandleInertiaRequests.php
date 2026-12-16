@@ -70,12 +70,14 @@ class HandleInertiaRequests extends Middleware
 
         // Share order counts for admin sidebar badge
         if (str_starts_with($request->path(), 'admin') && $request->user()) {
-            $shared['orderCounts'] = Cache::remember('admin_order_counts', 60, function () {
+            $shared['orderCounts'] = Cache::remember('admin_order_counts_v2', 60, function () {
                 return [
                     'total' => \App\Models\Order::count(),
                     'pending' => \App\Models\Order::where('status', 'pending')->count(),
                     'processing' => \App\Models\Order::where('status', 'processing')->count(),
                     'shipped' => \App\Models\Order::where('status', 'shipped')->count(),
+                    // Sudah dibayar dan belum dikirim (angka badge menu Pesanan)
+                    'toProcess' => \App\Models\Order::paid()->whereIn('status', ['pending', 'processing'])->count(),
                 ];
             });
         }

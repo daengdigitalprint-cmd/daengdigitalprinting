@@ -1,103 +1,84 @@
 <template>
     <AdminLayout page-title="Dashboard">
         <!-- Stats Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <!-- Total Revenue -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-gray-500">Total Pendapatan</p>
-                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ formatPrice(stats.totalRevenue) }}</p>
-                        <div class="flex items-center mt-2">
-                            <span :class="stats.revenueGrowth >= 0 ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold">
-                                <TrendingUp v-if="stats.revenueGrowth >= 0" class="w-3 h-3 mr-1" />
-                                <TrendingDown v-else class="w-3 h-3 mr-1" />
-                                {{ Math.abs(stats.revenueGrowth) }}%
-                            </span>
-                            <span class="text-xs text-gray-400 ml-2">vs bulan lalu</span>
-                        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-6 mb-8">
+            <!-- Perlu diproses: sudah dibayar, belum dikirim -->
+            <Link href="/admin/orders?status=to_process" class="block bg-white rounded-xl shadow-sm border p-5 lg:p-6 hover:shadow-md transition-shadow" :class="stats.toProcess > 0 ? 'border-orange-300 ring-1 ring-orange-200' : 'border-gray-200'">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-500">Perlu Diproses</p>
+                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.toProcess.toLocaleString('id-ID') }}</p>
+                        <p class="text-xs mt-2" :class="stats.toProcess > 0 ? 'text-orange-700 font-semibold' : 'text-gray-400'">
+                            {{ stats.toProcess > 0 ? 'Sudah dibayar, segera kirim' : 'Tidak ada yang menunggu' }}
+                        </p>
                     </div>
-                    <div class="p-3 rounded-xl bg-blue-50">
+                    <div class="p-3 rounded-xl bg-orange-50 shrink-0">
+                        <Clock class="w-7 h-7 text-orange-600" />
+                    </div>
+                </div>
+            </Link>
+
+            <!-- Menunggu pembayaran -->
+            <Link href="/admin/orders?status=awaiting_payment" class="block bg-white rounded-xl shadow-sm border border-gray-200 p-5 lg:p-6 hover:shadow-md transition-shadow">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-500">Menunggu Pembayaran</p>
+                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.awaitingPayment.toLocaleString('id-ID') }}</p>
+                        <p class="text-xs text-gray-400 mt-2">Belum dibayar pembeli</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-yellow-50 shrink-0">
+                        <Hourglass class="w-7 h-7 text-yellow-600" />
+                    </div>
+                </div>
+            </Link>
+
+            <!-- Pendapatan bulan ini -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 lg:p-6">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-500">Pendapatan Bulan Ini</p>
+                        <p class="text-2xl font-bold text-gray-900 mt-1 truncate">{{ formatPrice(stats.currentMonthRevenue) }}</p>
+                        <GrowthBadge :value="stats.revenueGrowth" />
+                    </div>
+                    <div class="p-3 rounded-xl bg-blue-50 shrink-0">
                         <DollarSign class="w-7 h-7 text-blue-600" />
                     </div>
                 </div>
             </div>
 
-            <!-- Total Orders -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-gray-500">Total Pesanan</p>
-                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.totalOrders.toLocaleString() }}</p>
-                        <div class="flex items-center mt-2">
-                            <span :class="stats.ordersGrowth >= 0 ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold">
-                                <TrendingUp v-if="stats.ordersGrowth >= 0" class="w-3 h-3 mr-1" />
-                                <TrendingDown v-else class="w-3 h-3 mr-1" />
-                                {{ Math.abs(stats.ordersGrowth) }}%
-                            </span>
-                            <span class="text-xs text-gray-400 ml-2">vs bulan lalu</span>
-                        </div>
+            <!-- Pesanan dibayar bulan ini -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 lg:p-6">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-500">Pesanan Dibayar Bulan Ini</p>
+                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.currentMonthOrders.toLocaleString('id-ID') }}</p>
+                        <GrowthBadge :value="stats.ordersGrowth" />
                     </div>
-                    <div class="p-3 rounded-xl bg-green-50">
+                    <div class="p-3 rounded-xl bg-green-50 shrink-0">
                         <ShoppingCart class="w-7 h-7 text-green-600" />
                     </div>
                 </div>
             </div>
-
-            <!-- New Customers -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-gray-500">Pelanggan Baru</p>
-                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.currentMonthUsers.toLocaleString() }}</p>
-                        <div class="flex items-center mt-2">
-                            <span :class="stats.usersGrowth >= 0 ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold">
-                                <TrendingUp v-if="stats.usersGrowth >= 0" class="w-3 h-3 mr-1" />
-                                <TrendingDown v-else class="w-3 h-3 mr-1" />
-                                {{ Math.abs(stats.usersGrowth) }}%
-                            </span>
-                            <span class="text-xs text-gray-400 ml-2">vs bulan lalu</span>
-                        </div>
-                    </div>
-                    <div class="p-3 rounded-xl bg-purple-50">
-                        <UserPlus class="w-7 h-7 text-purple-600" />
-                    </div>
-                </div>
-            </div>
-
-            <!-- Pending Orders -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-gray-500">Perlu Diproses</p>
-                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.pendingOrders.toLocaleString() }}</p>
-                        <div class="flex items-center mt-2">
-                            <span class="text-orange-600 bg-orange-50 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold">
-                                <AlertCircle class="w-3 h-3 mr-1" />
-                                {{ stats.lowStockProducts }} stok rendah
-                            </span>
-                        </div>
-                    </div>
-                    <div class="p-3 rounded-xl bg-orange-50">
-                        <Clock class="w-7 h-7 text-orange-600" />
-                    </div>
-                </div>
-            </div>
         </div>
+
+        <Link v-if="stats.lowStockProducts > 0" href="/admin/products" class="-mt-4 mb-8 flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 hover:bg-orange-100">
+            <AlertCircle class="w-4 h-4 shrink-0" />
+            {{ stats.lowStockProducts }} produk stoknya di bawah 10. Periksa stok produk.
+        </Link>
 
         <!-- Revenue Chart -->
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
             <div class="flex items-center justify-between mb-6">
                 <div>
                     <h3 class="text-lg font-bold text-gray-900">Grafik Pendapatan</h3>
-                    <p class="text-sm text-gray-500">Pendapatan 12 bulan terakhir</p>
+                    <p class="text-sm text-gray-500">Pesanan yang sudah dibayar, 12 bulan terakhir</p>
                 </div>
                 <div class="text-right">
-                    <p class="text-sm text-gray-500">Total Tahun Ini</p>
+                    <p class="text-sm text-gray-500">Total 12 Bulan</p>
                     <p class="text-xl font-bold text-gray-900">{{ formatPrice(yearlyTotal) }}</p>
                 </div>
             </div>
-            <div class="relative h-72">
+            <div class="relative h-72 overflow-x-clip">
                 <!-- Y-axis labels -->
                 <div class="absolute left-0 top-0 bottom-8 w-16 flex flex-col justify-between text-xs text-gray-400">
                     <span>{{ formatCompact(maxRevenue) }}</span>
@@ -319,14 +300,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, defineComponent, h, type PropType } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import {
     Package,
     ShoppingCart,
     DollarSign,
-    UserPlus,
+    Hourglass,
     Clock,
     TrendingUp,
     TrendingDown,
@@ -336,17 +317,30 @@ import {
 interface Stats {
     totalProducts: number;
     totalOrders: number;
-    totalRevenue: number;
-    totalUsers: number;
-    pendingOrders: number;
     lowStockProducts: number;
     currentMonthRevenue: number;
-    revenueGrowth: number;
+    revenueGrowth: number | null;
     currentMonthOrders: number;
-    ordersGrowth: number;
-    currentMonthUsers: number;
-    usersGrowth: number;
+    ordersGrowth: number | null;
+    toProcess: number;
+    awaitingPayment: number;
 }
+
+// Perubahan dibanding bulan lalu; tanpa data bulan lalu tidak ada persentase
+const GrowthBadge = defineComponent({
+    props: { value: { type: Number as PropType<number | null>, default: null } },
+    setup(p) {
+        return () => p.value === null
+            ? h('p', { class: 'text-xs text-gray-400 mt-2' }, 'Belum ada data bulan lalu')
+            : h('div', { class: 'flex items-center mt-2' }, [
+                h('span', { class: ['inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold', p.value >= 0 ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'] }, [
+                    h(p.value >= 0 ? TrendingUp : TrendingDown, { class: 'w-3 h-3 mr-1' }),
+                    `${Math.abs(p.value).toLocaleString('id-ID')}%`,
+                ]),
+                h('span', { class: 'text-xs text-gray-400 ml-2' }, 'vs bulan lalu'),
+            ]);
+    },
+});
 
 interface MonthlyRevenue {
     month: string;
@@ -395,15 +389,17 @@ interface Props {
 const props = defineProps<Props>();
 
 const statusConfig: Record<string, { label: string; color: string }> = {
-    pending: { label: 'Pending', color: '#f59e0b' },
+    pending: { label: 'Menunggu', color: '#f59e0b' },
     processing: { label: 'Diproses', color: '#3b82f6' },
     shipped: { label: 'Dikirim', color: '#8b5cf6' },
+    delivered: { label: 'Diterima', color: '#14b8a6' },
     completed: { label: 'Selesai', color: '#22c55e' },
     cancelled: { label: 'Dibatalkan', color: '#ef4444' },
 };
 
 const maxRevenue = computed(() => {
-    const max = Math.max(...props.monthlyRevenue.map(m => m.revenue), 1);
+    // Minimal 100rb supaya sumbu tidak berisi pecahan saat belum ada pendapatan
+    const max = Math.max(...props.monthlyRevenue.map(m => m.revenue), 100000);
     return max;
 });
 
@@ -459,7 +455,7 @@ const formatCompact = (value: number) => {
     if (value >= 1000000000) return `${(value / 1000000000).toFixed(1)}M`;
     if (value >= 1000000) return `${(value / 1000000).toFixed(1)}Jt`;
     if (value >= 1000) return `${(value / 1000).toFixed(0)}K`;
-    return value.toString();
+    return Math.round(value).toString();
 };
 
 const getStatusClass = (status: string) => {
@@ -467,6 +463,7 @@ const getStatusClass = (status: string) => {
         pending: 'bg-yellow-100 text-yellow-800',
         processing: 'bg-blue-100 text-blue-800',
         shipped: 'bg-purple-100 text-purple-800',
+        delivered: 'bg-teal-100 text-teal-800',
         completed: 'bg-green-100 text-green-800',
         cancelled: 'bg-red-100 text-red-800'
     };
@@ -475,8 +472,9 @@ const getStatusClass = (status: string) => {
 
 const getStatusText = (status: string) => {
     const texts: Record<string, string> = {
-        pending: 'Pending',
+        pending: 'Menunggu',
         processing: 'Diproses',
+        delivered: 'Diterima',
         shipped: 'Dikirim',
         completed: 'Selesai',
         cancelled: 'Dibatalkan'

@@ -1,12 +1,22 @@
 <template>
-    <AdminLayout>
+    <AdminLayout page-title="Pengaturan">
         <Head title="Pengaturan - Admin" />
 
-        <div class="p-6">
+        <div>
             <!-- Header -->
             <div class="mb-6">
                 <h1 class="text-2xl font-bold text-gray-900">Pengaturan</h1>
-                <p class="text-gray-600">Kelola pengaturan aplikasi dan integrasi</p>
+                <p class="text-gray-600">Kelola pengaturan aplikasi dan integrasi. Setiap kotak disimpan dengan tombolnya sendiri.</p>
+            </div>
+
+            <!-- Pengingat perubahan yang belum disimpan -->
+            <div
+                v-if="unsavedSections.length"
+                class="sticky top-16 z-20 mb-6 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-sm"
+                role="status"
+            >
+                <span class="mt-0.5 inline-block w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+                <span>Belum disimpan: <strong>{{ unsavedSections.join(', ') }}</strong>. Tekan tombol simpan di kotak tersebut.</span>
             </div>
 
 
@@ -71,7 +81,7 @@
                                     class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <span v-if="whatsappSubmitting">Menyimpan...</span>
-                                    <span v-else>Simpan Pengaturan WhatsApp</span>
+                                    <span v-else>Simpan Pengaturan WhatsApp<span v-if="whatsappDirty"> •</span></span>
                                 </button>
                             </div>
                         </form>
@@ -136,7 +146,7 @@
                                     class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <span v-if="appSubmitting">Menyimpan...</span>
-                                    <span v-else>Simpan Pengaturan Aplikasi</span>
+                                    <span v-else>Simpan Pengaturan Aplikasi<span v-if="appDirty"> •</span></span>
                                 </button>
                             </div>
                         </form>
@@ -310,7 +320,7 @@
                             <div class="flex justify-end">
                                 <button type="submit" :disabled="midtransSubmitting" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed">
                                     <span v-if="midtransSubmitting">Menyimpan...</span>
-                                    <span v-else>Simpan Pengaturan Midtrans</span>
+                                    <span v-else>Simpan Pengaturan Midtrans<span v-if="midtransDirty"> •</span></span>
                                 </button>
                             </div>
                         </form>
@@ -379,8 +389,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue';
-import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { ref, reactive, watch, computed, onMounted, onUnmounted } from 'vue';
+import { Head, useForm, usePage, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { getCSRFTokenInfo } from '@/lib/domUtils';
 import { Shield } from 'lucide-vue-next';
@@ -515,6 +525,7 @@ const updateWhatsApp = async () => {
                 // Reset form with new values
                 whatsappForm.number = props.whatsapp.number;
                 whatsappForm.business_name = props.whatsapp.business_name;
+                whatsappSaved.value = snapshot(whatsappForm);
                 alertSuccess('Berhasil!', 'Pengaturan WhatsApp telah diperbarui.');
             },
         });
@@ -550,6 +561,7 @@ const updateApp = async () => {
                 // Reset form with new values
                 appForm.name = props.app.name;
                 appForm.url = props.app.url;
+                appSaved.value = snapshot(appForm);
                 alertSuccess('Berhasil!', 'Pengaturan aplikasi telah diperbarui.');
             },
         });
@@ -590,6 +602,7 @@ const updateMidtrans = async () => {
                 midtransErrors.value = errors;
             },
             onSuccess: () => {
+                midtransSaved.value = snapshot(midtransForm);
                 alertSuccess('Berhasil!', 'Konfigurasi Midtrans telah diperbarui.');
             },
         });
@@ -599,4 +612,39 @@ const updateMidtrans = async () => {
         midtransSubmitting.value = false;
     }
 };
+
+// --- Penanda perubahan yang belum disimpan ---
+function snapshot(form: object) {
+    return JSON.stringify(form);
+}
+const whatsappSaved = ref(snapshot(whatsappForm));
+const appSaved = ref(snapshot(appForm));
+const midtransSaved = ref(snapshot(midtransForm));
+const whatsappDirty = computed(() => snapshot(whatsappForm) !== whatsappSaved.value);
+const appDirty = computed(() => snapshot(appForm) !== appSaved.value);
+const midtransDirty = computed(() => snapshot(midtransForm) !== midtransSaved.value);
+const unsavedSections = computed(() => [
+    whatsappDirty.value && 'WhatsApp',
+    appDirty.value && 'Aplikasi',
+    midtransDirty.value && 'Midtrans',
+].filter(Boolean) as string[]);
+
+// Peringatkan sebelum meninggalkan halaman dengan perubahan yang belum disimpan
+const beforeUnload = (e: BeforeUnloadEvent) => {
+    if (unsavedSections.value.length) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+};
+const removeBeforeListener = router.on('before', (event) => {
+    const visit = event.detail.visit;
+    // Kiriman formulir di halaman ini sendiri tidak perlu diperingatkan
+    if (visit.method !== 'get' || !unsavedSections.value.length) return;
+    return window.confirm(`Perubahan ${unsavedSections.value.join(', ')} belum disimpan. Tetap tinggalkan halaman?`);
+});
+onMounted(() => window.addEventListener('beforeunload', beforeUnload));
+onUnmounted(() => {
+    window.removeEventListener('beforeunload', beforeUnload);
+    removeBeforeListener();
+});
 </script>

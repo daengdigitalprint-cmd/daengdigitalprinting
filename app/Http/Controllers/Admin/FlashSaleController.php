@@ -13,8 +13,15 @@ class FlashSaleController extends Controller
 {
     public function index(): Response
     {
-        $flashSales = FlashSale::with('product')->latest()->get()->map(function ($flashSale) {
+        $now = now();
+        $flashSales = FlashSale::with('product')->latest()->get()->map(function ($flashSale) use ($now) {
+            // Status sebenarnya menurut jadwal, bukan hanya saklar aktif
+            $phase = !$flashSale->is_active ? 'off'
+                : ($flashSale->end_at && $flashSale->end_at->lt($now) ? 'ended'
+                : ($flashSale->start_at && $flashSale->start_at->gt($now) ? 'upcoming' : 'running'));
+
             return [
+                'phase' => $phase,
                 'id' => $flashSale->id,
                 'product_id' => $flashSale->product_id,
                 'discount_price' => (float) $flashSale->discount_price,
@@ -23,12 +30,15 @@ class FlashSaleController extends Controller
                 'is_active' => $flashSale->is_active,
                 'product' => [
                     'id' => $flashSale->product->id,
-                    'name' => $flashSale->product->name,
-                    'price' => (float) $flashSale->product->price,
-                    'image' => $flashSale->product->image ? asset('storage/' . $flashSale->product->image) : '/images/placeholder-product.svg',
+                    'name' => $flashSale->product?->name ?? 'Produk dihapus',
+                    'price' => (float) ($flashSale->product?->price ?? 0),
+                    'image' => $flashSale->product?->image ? asset('storage/' . $flashSale->product->image) : '/images/placeholder-product.svg',
                 ]
             ];
-        });
+        })
+            // Yang sedang berjalan di atas, lalu yang akan datang, nonaktif, dan berakhir
+            ->sortBy(fn ($fs) => ['running' => 0, 'upcoming' => 1, 'off' => 2, 'ended' => 3][$fs['phase']])
+            ->values();
         
         return Inertia::render('Admin/FlashSale/Index', [
             'flashSales' => $flashSales,

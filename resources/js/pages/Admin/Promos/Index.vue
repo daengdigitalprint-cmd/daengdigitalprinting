@@ -139,13 +139,17 @@
                                 <div class="flex items-center justify-end space-x-2">
                                     <Link 
                                         :href="`/admin/promos/${promo.id}/edit`"
-                                        class="text-green-600 hover:text-green-900"
+                                        class="text-green-600 hover:text-green-900 hover:bg-green-50 rounded-md p-2"
+                                        title="Edit promo"
+                                        aria-label="Edit promo"
                                     >
                                         <Edit class="w-4 h-4" />
                                     </Link>
                                     <button 
                                         @click="deletePromo(promo.id)"
-                                        class="text-red-600 hover:text-red-900"
+                                        class="text-red-600 hover:text-red-900 hover:bg-red-50 rounded-md p-2"
+                                        title="Hapus promo"
+                                        aria-label="Hapus promo"
                                     >
                                         <Trash2 class="w-4 h-4" />
                                     </button>

@@ -7,8 +7,8 @@
         </div>
 
         <!-- Filters -->
-        <div class="bg-white rounded-lg shadow p-6 mb-6">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="bg-white rounded-lg shadow p-4 sm:p-6 mb-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Cari Pesanan</label>
                     <input 
@@ -26,6 +26,8 @@
                         class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
                     >
                         <option value="">Semua Status</option>
+                        <option value="to_process">Perlu diproses (sudah dibayar)</option>
+                        <option value="awaiting_payment">Menunggu pembayaran</option>
                         <option v-for="(label, value) in STATUS_TEXT" :key="value" :value="value">{{ label }}</option>
                     </select>
                 </div>
@@ -52,70 +54,69 @@
 
         <!-- Orders Table -->
         <div class="bg-white rounded-lg shadow overflow-hidden">
-            <div class="overflow-x-auto">
+            <p v-if="props.orders.data.length === 0" class="px-6 py-10 text-center text-sm text-gray-500">
+                {{ hasFilters ? 'Tidak ada pesanan yang cocok dengan filter.' : 'Belum ada pesanan.' }}
+                <button v-if="hasFilters" type="button" class="ml-1 font-medium text-green-600 hover:underline" @click="resetFilters">Hapus filter</button>
+            </p>
+
+            <!-- HP: daftar kartu -->
+            <ul v-else class="md:hidden divide-y divide-gray-200">
+                <li v-for="order in props.orders.data" :key="order.id">
+                    <Link :href="`/admin/orders/${order.id}`" class="block px-4 py-4 hover:bg-gray-50 active:bg-gray-100">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ order.customer }}</p>
+                                <p class="text-xs text-gray-500 truncate">{{ order.id }} · {{ order.items.length }} item</p>
+                            </div>
+                            <p class="text-sm font-semibold text-gray-900 shrink-0">{{ formatPrice(order.total) }}</p>
+                        </div>
+                        <div class="mt-2 flex items-center justify-between gap-3">
+                            <span :class="getStatusClass(order.status)" class="inline-flex px-2 py-0.5 text-xs font-medium rounded-full">
+                                {{ getStatusText(order.status) }}
+                            </span>
+                            <span class="text-xs text-gray-500">{{ formatDate(order.created_at) }}</span>
+                        </div>
+                    </Link>
+                </li>
+            </ul>
+
+            <!-- Layar lebar: tabel tanpa perlu digeser -->
+            <div v-if="props.orders.data.length > 0" class="hidden md:block overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Pesanan
-                            </th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Pelanggan
-                            </th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Total
-                            </th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Status
-                            </th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Pembayaran
-                            </th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Tanggal
-                            </th>
-                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Aksi
-                            </th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pesanan</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pelanggan</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                            <th class="hidden xl:table-cell px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pembayaran</th>
+                            <th class="px-4 py-3"><span class="sr-only">Aksi</span></th>
                         </tr>
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
-                        <tr v-if="props.orders.data.length === 0">
-                            <td colspan="7" class="px-6 py-10 text-center text-sm text-gray-500">
-                                {{ hasFilters ? 'Tidak ada pesanan yang cocok dengan filter.' : 'Belum ada pesanan.' }}
-                                <button v-if="hasFilters" type="button" class="ml-1 font-medium text-green-600 hover:underline" @click="resetFilters">Hapus filter</button>
+                        <tr v-for="order in props.orders.data" :key="order.id" class="hover:bg-gray-50">
+                            <td class="px-4 py-3">
+                                <div class="text-sm font-medium text-gray-900 whitespace-nowrap">{{ order.id }}</div>
+                                <div class="text-xs text-gray-500 whitespace-nowrap">{{ formatDate(order.created_at) }} · {{ order.items.length }} item</div>
                             </td>
-                        </tr>
-                        <tr v-for="order in props.orders.data" :key="order.id">
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <div class="text-sm font-medium text-gray-900">{{ order.id }}</div>
-                                <div class="text-sm text-gray-500">{{ order.items.length }} item</div>
+                            <td class="px-4 py-3 max-w-[14rem]">
+                                <div class="text-sm font-medium text-gray-900 truncate">{{ order.customer }}</div>
+                                <div class="text-xs text-gray-500 truncate">{{ order.phone !== '-' ? order.phone : order.email }}</div>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <div class="text-sm font-medium text-gray-900">{{ order.customer }}</div>
-                                <div class="text-sm text-gray-500">{{ order.email }}</div>
-                                <div class="text-sm text-gray-500">{{ order.phone }}</div>
+                            <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium text-gray-900">
+                                {{ formatPrice(order.total) }}
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <div class="text-sm font-medium text-gray-900">{{ formatPrice(order.total) }}</div>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
+                            <td class="px-4 py-3 whitespace-nowrap">
                                 <span :class="getStatusClass(order.status)" class="inline-flex px-2 py-1 text-xs font-medium rounded-full">
                                     {{ getStatusText(order.status) }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <div class="text-sm text-gray-900">{{ PAYMENT_TEXT[order.payment_method] || order.payment_method }}</div>
+                            <td class="hidden xl:table-cell px-4 py-3 whitespace-nowrap text-sm text-gray-700">
+                                {{ PAYMENT_TEXT[order.payment_method] || order.payment_method }}
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                {{ formatDate(order.created_at) }}
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                <Link 
-                                    :href="`/admin/orders/${order.id}`"
-                                    class="text-green-600 hover:text-green-900"
-                                >
-                                    Lihat Detail
+                            <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
+                                <Link :href="`/admin/orders/${order.id}`" class="inline-flex items-center rounded-md border border-green-600 px-3 py-1.5 text-green-700 hover:bg-green-50">
+                                    Detail
                                 </Link>
                             </td>
                         </tr>

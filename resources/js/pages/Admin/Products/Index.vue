@@ -71,19 +71,18 @@
                 <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Produk</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Kategori</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Harga</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stok</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Produk Pilihan</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tanggal Dibuat</th>
-                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Aksi</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Produk</th>
+                            <th class="hidden lg:table-cell px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Kategori</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Harga</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stok</th>
+                            <th class="hidden sm:table-cell px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                            <th class="hidden 2xl:table-cell px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dibuat</th>
+                            <th class="px-4 py-3"><span class="sr-only">Aksi</span></th>
                         </tr>
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
                         <tr v-for="product in filteredProducts" :key="product.id">
-                            <td class="px-6 py-4 whitespace-nowrap">
+                            <td class="px-4 py-3 min-w-[12rem]">
                                 <div class="flex items-center">
                                     <div class="flex-shrink-0 h-12 w-12">
                                         <img 
@@ -92,52 +91,53 @@
                                             class="h-12 w-12 rounded-lg object-cover"
                                         >
                                     </div>
-                                    <div class="ml-4">
-                                        <div class="text-sm font-medium text-gray-900">{{ product.name }}</div>
-                                        <div class="text-sm text-gray-500">
-                                            {{ product.images ? product.images.length : 0 }} gambar
+                                    <div class="ml-3 min-w-0">
+                                        <div class="text-sm font-medium text-gray-900 line-clamp-2">{{ product.name }}</div>
+                                        <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
+                                            <span class="lg:hidden">{{ product.category }} ·</span>
+                                            <span>{{ product.images ? product.images.length : 0 }} gambar</span>
+                                            <span v-if="product.is_featured" class="inline-flex items-center px-1.5 py-0.5 rounded-full font-medium bg-yellow-100 text-yellow-800">Pilihan</span>
                                         </div>
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
+                            <td class="hidden lg:table-cell px-4 py-3 whitespace-nowrap">
                                 <div class="text-sm text-gray-900">{{ product.category }}</div>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
+                            <td class="px-4 py-3 whitespace-nowrap text-right">
                                 <div class="text-sm text-gray-900">{{ formatPrice(product.price || 0) }}</div>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
+                            <td class="px-4 py-3 whitespace-nowrap">
                                 <span :class="getStockClass(product.stock)" class="inline-flex px-2 py-1 text-xs font-medium rounded-full">
                                     {{ product.stock || 0 }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
+                            <td class="hidden sm:table-cell px-4 py-3 whitespace-nowrap">
                                 <span :class="getStatusClass(product.status)" class="inline-flex px-2 py-1 text-xs font-medium rounded-full">
                                     {{ getStatusText(product.status) }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <span v-if="product.is_featured" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                    Produk Pilihan
-                                </span>
-                                <span v-else class="text-gray-400">-</span>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <td class="hidden 2xl:table-cell px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                                 {{ formatDate(product.created_at) }}
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                <div class="flex items-center justify-end space-x-2">
-                                    <Link 
+                            <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
+                                <div class="flex items-center justify-end gap-2">
+                                    <Link
                                         :href="`/admin/products/${product.id}/edit`"
-                                        class="text-green-600 hover:text-green-900"
+                                        class="inline-flex items-center gap-1 rounded-md border border-green-600 px-2.5 py-1.5 text-green-700 hover:bg-green-50"
+                                        :aria-label="`Edit ${product.name}`"
                                     >
                                         <Edit class="w-4 h-4" />
+                                        <span class="hidden md:inline">Edit</span>
                                     </Link>
-                                    <button 
+                                    <button
+                                        type="button"
                                         @click="deleteProduct(product.id)"
-                                        class="text-red-600 hover:text-red-900"
+                                        class="inline-flex items-center gap-1 rounded-md border border-red-300 px-2.5 py-1.5 text-red-600 hover:bg-red-50"
+                                        :aria-label="`Hapus ${product.name}`"
                                     >
                                         <Trash2 class="w-4 h-4" />
+                                        <span class="hidden md:inline">Hapus</span>
                                     </button>
                                 </div>
                             </td>
@@ -148,15 +148,15 @@
         </div>
 
         <!-- Pagination -->
-        <div v-if="props.products.last_page > 1" class="bg-white rounded-lg shadow px-6 py-4 mt-6">
-            <div class="flex items-center justify-between">
+        <div v-if="props.products.last_page > 1" class="bg-white rounded-lg shadow px-4 sm:px-6 py-4 mt-6">
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div class="flex items-center text-sm text-gray-700">
                     <span>
                         Menampilkan {{ props.products.from }} sampai {{ props.products.to }} dari {{ props.products.total }} produk
                     </span>
                 </div>
                 
-                <div class="flex items-center space-x-2">
+                <div class="flex flex-wrap items-center justify-center gap-2">
                     <!-- Previous Page -->
                     <Link
                         v-if="props.products.prev_page_url"
@@ -170,12 +170,11 @@
                     </span>
 
                     <!-- Page Numbers -->
-                    <div class="flex items-center space-x-1">
+                    <div class="hidden sm:flex items-center space-x-1">
                         <Link
-                            v-for="link in props.products.links"
+                            v-for="link in pageNumberLinks"
                             :key="link.label"
                             :href="link.url || '#'"
-                            v-show="link.url && !link.label.includes('Previous') && !link.label.includes('Next')"
                             :class="[
                                 'px-3 py-2 text-sm font-medium rounded-md',
                                 link.active
@@ -263,6 +262,9 @@ const selectedCategory = ref(props.filters.category || '');
 const selectedStatus = ref(props.filters.status || '');
 const selectedStock = ref(props.filters.stock || '');
 
+// Hanya tombol nomor halaman (tombol sebelumnya/berikutnya sudah ada sendiri)
+const pageNumberLinks = computed(() => props.products.links.filter(link => link.url && /^\d+$/.test(link.label.trim())));
+
 // Remove frontend filtering since it's now handled by backend
 const filteredProducts = computed(() => {
     return props.products.data;
@@ -278,7 +280,8 @@ const applyFilters = () => {
         if (selectedStatus.value) params.append('status', selectedStatus.value);
         if (selectedStock.value) params.append('stock', selectedStock.value);
         
-        router.visit('/admin/products' + (params.toString() ? `?${params.toString()}` : ''));
+        // preserveState: kolom pencarian tidak kehilangan fokus saat mengetik
+        router.visit('/admin/products' + (params.toString() ? `?${params.toString()}` : ''), { preserveState: true, preserveScroll: true, replace: true });
     } catch (error) {
         console.error('Error applying filters:', error);
     }

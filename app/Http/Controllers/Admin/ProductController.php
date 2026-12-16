@@ -51,6 +51,7 @@ class ProductController extends Controller
         }
 
         $products = $query->paginate(10)
+            ->withQueryString()
             ->through(function ($product) {
                 $imageUrl = $product->image ? asset('storage/' . $product->image) : null;
                 $imagesUrls = [];

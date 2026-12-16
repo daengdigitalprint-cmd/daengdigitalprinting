@@ -313,9 +313,9 @@ class DigitalProductController extends Controller
                 return [
                     'id' => $download->id,
                     'user' => [
-                        'id' => $download->user->id,
-                        'name' => $download->user->name,
-                        'email' => $download->user->email,
+                        'id' => $download->user?->id,
+                        'name' => $download->user?->name ?? 'Tamu',
+                        'email' => $download->user?->email ?? '-',
                     ],
                     'download_count' => $download->download_count,
                     'last_downloaded_at' => $download->last_downloaded_at,

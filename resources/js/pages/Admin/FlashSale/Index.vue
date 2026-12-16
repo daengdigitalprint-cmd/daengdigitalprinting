@@ -25,7 +25,7 @@
             </tr>
           </thead>
           <tbody class="bg-white divide-y divide-gray-200">
-            <tr v-for="fs in flashSales" :key="fs.id">
+            <tr v-for="fs in flashSales" :key="fs.id" :class="fs.phase === 'ended' ? 'bg-gray-50 opacity-70' : ''">
               <td class="px-6 py-4 whitespace-nowrap">
                 <div class="flex items-center">
                   <img :src="fs.product.image" :alt="fs.product.name" class="w-10 h-10 rounded-lg object-cover">
@@ -41,8 +41,8 @@
                 <div class="text-sm text-gray-900">{{ formatDate(fs.start_at) }} - {{ formatDate(fs.end_at) }}</div>
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
-                <span :class="fs.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'" class="inline-flex px-2 py-1 text-xs font-medium rounded-full">
-                  {{ fs.is_active ? 'Aktif' : 'Tidak Aktif' }}
+                <span :class="PHASE[fs.phase]?.class || 'bg-gray-100 text-gray-800'" class="inline-flex px-2 py-1 text-xs font-medium rounded-full">
+                  {{ PHASE[fs.phase]?.label || (fs.is_active ? 'Aktif' : 'Tidak Aktif') }}
                 </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
@@ -65,6 +65,13 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { alertConfirm } from '@/lib/sweetalert';
 
 defineProps<{ flashSales: any[] }>();
+
+const PHASE: Record<string, { label: string; class: string }> = {
+  running: { label: 'Sedang berjalan', class: 'bg-green-100 text-green-800' },
+  upcoming: { label: 'Akan datang', class: 'bg-blue-100 text-blue-800' },
+  off: { label: 'Nonaktif', class: 'bg-gray-100 text-gray-800' },
+  ended: { label: 'Berakhir', class: 'bg-gray-200 text-gray-600' },
+};
 
 const formatDate = (date: string) => {
   return new Date(date).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });

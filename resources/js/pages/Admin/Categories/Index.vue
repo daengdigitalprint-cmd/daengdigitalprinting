@@ -51,15 +51,19 @@
                         <div class="flex items-center space-x-1">
                             <Link 
                                 :href="`/admin/categories/${category.id}/edit`"
-                                class="text-green-600 hover:text-green-900 p-1"
+                                class="text-green-600 hover:text-green-900 hover:bg-green-50 rounded-md p-2"
+                                title="Edit kategori"
+                                :aria-label="`Edit kategori ${category.name}`"
                             >
-                                <Edit class="w-3 h-3" />
+                                <Edit class="w-4 h-4" />
                             </Link>
                             <button 
                                 @click="deleteCategory(category.id)"
-                                class="text-red-600 hover:text-red-900 p-1"
+                                class="text-red-600 hover:text-red-900 hover:bg-red-50 rounded-md p-2"
+                                title="Hapus kategori"
+                                :aria-label="`Hapus kategori ${category.name}`"
                             >
-                                <Trash2 class="w-3 h-3" />
+                                <Trash2 class="w-4 h-4" />
                             </button>
                         </div>
                     </div>

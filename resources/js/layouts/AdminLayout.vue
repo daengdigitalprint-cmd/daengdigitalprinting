@@ -1,10 +1,30 @@
 <template>
     <div class="min-h-screen bg-gray-100">
-        <!-- Sidebar - Fixed Position -->
-        <div class="fixed inset-y-0 left-0 w-64 bg-white shadow-lg border-r border-gray-200 flex flex-col z-50">
+        <!-- Latar gelap saat menu dibuka di layar kecil -->
+        <div
+            v-if="sidebarOpen"
+            class="fixed inset-0 z-40 bg-black/40 lg:hidden"
+            aria-hidden="true"
+            @click="sidebarOpen = false"
+        ></div>
+
+        <!-- Sidebar: selalu tampil di layar besar, laci geser di HP/tablet -->
+        <div
+            id="admin-sidebar"
+            class="fixed inset-y-0 left-0 w-64 max-w-[85vw] bg-white shadow-lg border-r border-gray-200 flex flex-col z-50 transition-transform duration-200 lg:translate-x-0"
+            :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+        >
             <!-- Sidebar Header -->
             <div class="flex items-center justify-between h-16 px-6 border-b border-gray-200">
                 <h1 class="text-xl font-bold text-gray-900">Admin Panel</h1>
+                <button
+                    type="button"
+                    class="lg:hidden -mr-2 p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+                    aria-label="Tutup menu"
+                    @click="sidebarOpen = false"
+                >
+                    <X class="w-5 h-5" />
+                </button>
             </div>
             
             <!-- Sidebar Navigation -->
@@ -118,8 +138,8 @@
                         Pengaturan
                     </Link>
                     
-                    <!-- Sub-menu untuk Settings -->
-                    <div v-if="isActive('/admin/settings')" class="ml-6 space-y-1">
+                    <!-- Sub-menu pengaturan toko (selalu terlihat) -->
+                    <div class="ml-6 space-y-1">
                         <Link 
                             href="/admin/settings/shipping" 
                             class="flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors"
@@ -171,25 +191,34 @@
             </div>
         </div>
 
-        <div class="ml-64 flex flex-col min-h-screen">
+        <div class="lg:ml-64 flex flex-col min-h-screen min-w-0">
             <!-- Header -->
-            <header class="bg-white shadow-sm border-b border-gray-200">
-                <div class="flex items-center justify-between h-16 px-6">
-                    <div class="flex items-center">
-                        <h2 class="text-lg font-semibold text-gray-900">{{ pageTitle }}</h2>
+            <header class="sticky top-0 z-30 bg-white shadow-sm border-b border-gray-200">
+                <div class="flex items-center justify-between gap-3 h-16 px-4 sm:px-6">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button
+                            type="button"
+                            class="lg:hidden -ml-2 relative p-2 rounded-lg text-gray-700 hover:bg-gray-100"
+                            aria-label="Buka menu"
+                            aria-controls="admin-sidebar"
+                            :aria-expanded="sidebarOpen"
+                            @click="sidebarOpen = true"
+                        >
+                            <Menu class="w-6 h-6" />
+                            <span v-if="activeOrderCount > 0" class="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-white"></span>
+                        </button>
+                        <h2 class="text-lg font-semibold text-gray-900 truncate">{{ pageTitle }}</h2>
                     </div>
-                    
-                    <div class="flex items-center space-x-4">
-                        <div class="text-sm text-gray-500">
-                            {{ currentDate }}
-                        </div>
+
+                    <div class="hidden sm:block text-sm text-gray-500 shrink-0">
+                        {{ currentDate }}
                     </div>
                 </div>
             </header>
 
             <!-- Page Content -->
-            <main class="flex-1 py-6">
-                <div class="px-6">
+            <main class="flex-1 py-4 sm:py-6 min-w-0">
+                <div class="px-4 sm:px-6">
                     <slot />
                 </div>
             </main>
@@ -214,7 +243,9 @@ import {
     Settings,
     Truck,
     Banknote,
-    FileText
+    FileText,
+    Menu,
+    X
 } from 'lucide-vue-next';
 
 defineProps<{
@@ -222,7 +253,13 @@ defineProps<{
 }>();
 
 const userMenuOpen = ref(false);
+const sidebarOpen = ref(false);
 const page = usePage();
+
+// Tutup laci menu setelah pindah halaman
+const removeNavigateListener = router.on('navigate', () => {
+    sidebarOpen.value = false;
+});
 
 const isActive = (path: string) => {
     // Pastikan page.url ada sebelum menggunakannya
@@ -249,7 +286,7 @@ const userName = computed(() => {
 const activeOrderCount = computed(() => {
     const counts = (page.props as any).orderCounts;
     if (!counts) return 0;
-    return (counts.pending || 0) + (counts.processing || 0);
+    return counts.toProcess || 0;
 });
 
 const userInitials = computed(() => {
@@ -282,6 +319,7 @@ const logout = () => {
 const handleEscape = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
         userMenuOpen.value = false;
+        sidebarOpen.value = false;
     }
 };
 
@@ -291,5 +329,6 @@ onMounted(() => {
 
 onUnmounted(() => {
     document.removeEventListener('keydown', handleEscape);
+    removeNavigateListener();
 });
 </script> 

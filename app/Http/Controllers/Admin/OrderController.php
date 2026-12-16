@@ -29,7 +29,12 @@ class OrderController extends Controller
             });
         }
 
-        if ($request->filled('status')) {
+        if ($request->input('status') === 'to_process') {
+            // Sudah dibayar, belum dikirim
+            $query->paid()->whereIn('status', ['pending', 'processing']);
+        } elseif ($request->input('status') === 'awaiting_payment') {
+            $query->where('status', 'pending')->whereNull('paid_at');
+        } elseif ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
@@ -84,25 +89,14 @@ class OrderController extends Controller
             ->where('order_number', $id)
             ->firstOrFail();
 
-        // Determine payment status based on payment method and order status
-        $paymentStatus = 'pending';
-        if ($order->payment_method === 'cod') {
-            $paymentStatus = 'pending'; // COD - bayar saat terima
-        } elseif ($order->payment_method === 'bank_transfer') {
-            // For bank transfer, assume paid if order is processing or shipped
-            if (in_array($order->status, ['processing', 'shipped', 'completed'])) {
-                $paymentStatus = 'paid';
-            } else {
-                $paymentStatus = 'pending';
-            }
-        } elseif (in_array($order->payment_method, ['e_wallet', 'credit_card'])) {
-            // For digital payments, assume paid if order is not pending
-            if ($order->status !== 'pending') {
-                $paymentStatus = 'paid';
-            } else {
-                $paymentStatus = 'pending';
-            }
-        }
+        // Status bayar dari data pembayaran (paid_at diisi Midtrans/konfirmasi admin)
+        $isPaid = (bool) $order->paid_at
+            || in_array($order->status, ['processing', 'shipped', 'delivered', 'completed'], true);
+        $paymentStatus = $isPaid ? 'paid' : ($order->status === 'cancelled' ? 'cancelled' : 'pending');
+
+        $subtotal = (int) $order->items->sum(fn ($item) => $item->price * $item->quantity);
+        $shippingCost = (int) data_get($order->shipping_method, 'price', 0);
+        $discount = (int) data_get($order->voucher_data, 'discount', 0);
 
         $orderData = [
             'id' => $order->order_number,
@@ -114,17 +108,26 @@ class OrderController extends Controller
             'status' => $order->status,
             'payment_method' => $order->payment_method,
             'payment_status' => $paymentStatus,
+            'paid_at' => $order->paid_at?->toISOString(),
+            'payment_deadline' => $order->paymentDeadline()?->toISOString(),
+            'notes' => $order->notes,
+            'summary' => [
+                'subtotal' => $subtotal,
+                'shipping' => $shippingCost,
+                'discount' => $discount,
+                'voucher_code' => data_get($order->voucher_data, 'code'),
+            ],
             'created_at' => $order->created_at->toISOString(),
             'shipping_address' => $order->shipping_address,
             'items' => $order->items->map(function ($item) {
                 return [
                     'id' => $item->id,
-                    'name' => $item->product->name,
+                    'name' => $item->product?->name ?? 'Produk dihapus',
                     'quantity' => $item->quantity,
                     'price' => $item->price,
-                    'image' => $item->product->image 
-                        ? (str_starts_with($item->product->image, 'http') 
-                            ? $item->product->image 
+                    'image' => $item->product?->image
+                        ? (str_starts_with($item->product->image, 'http')
+                            ? $item->product->image
                             : asset('storage/' . $item->product->image))
                         : asset('images/placeholder-product.svg'),
                 ];

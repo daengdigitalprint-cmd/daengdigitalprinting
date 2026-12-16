@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\Order;
 use App\Models\OrderItem;
-use App\Models\User;
 use App\Models\Category;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -22,57 +21,41 @@ class DashboardController extends Controller
         $startOfLastMonth = $now->copy()->subMonth()->startOfMonth();
         $endOfLastMonth = $now->copy()->subMonth()->endOfMonth();
 
-        // Current month revenue
-        $currentMonthRevenue = Order::where('status', '!=', 'cancelled')
+        // Pendapatan hanya dari pesanan yang sudah dibayar (bukan sekadar dibuat)
+        $currentMonthRevenue = (int) Order::paid()
             ->whereBetween('created_at', [$startOfMonth, $now])
             ->sum('total');
-
-        // Last month revenue
-        $lastMonthRevenue = Order::where('status', '!=', 'cancelled')
+        $lastMonthRevenue = (int) Order::paid()
             ->whereBetween('created_at', [$startOfLastMonth, $endOfLastMonth])
             ->sum('total');
 
-        // Revenue growth percentage
-        $revenueGrowth = $lastMonthRevenue > 0
-            ? round((($currentMonthRevenue - $lastMonthRevenue) / $lastMonthRevenue) * 100, 1)
-            : ($currentMonthRevenue > 0 ? 100 : 0);
-
-        // Current month orders
-        $currentMonthOrders = Order::whereBetween('created_at', [$startOfMonth, $now])->count();
-        $lastMonthOrders = Order::whereBetween('created_at', [$startOfLastMonth, $endOfLastMonth])->count();
-        $ordersGrowth = $lastMonthOrders > 0
-            ? round((($currentMonthOrders - $lastMonthOrders) / $lastMonthOrders) * 100, 1)
-            : ($currentMonthOrders > 0 ? 100 : 0);
-
-        // New customers this month
-        $currentMonthUsers = User::whereBetween('created_at', [$startOfMonth, $now])->count();
-        $lastMonthUsers = User::whereBetween('created_at', [$startOfLastMonth, $endOfLastMonth])->count();
-        $usersGrowth = $lastMonthUsers > 0
-            ? round((($currentMonthUsers - $lastMonthUsers) / $lastMonthUsers) * 100, 1)
-            : ($currentMonthUsers > 0 ? 100 : 0);
+        // Pesanan yang sudah dibayar per bulan
+        $currentMonthOrders = Order::paid()->whereBetween('created_at', [$startOfMonth, $now])->count();
+        $lastMonthOrders = Order::paid()->whereBetween('created_at', [$startOfLastMonth, $endOfLastMonth])->count();
 
         $stats = [
             'totalProducts' => Product::count(),
             'totalOrders' => Order::count(),
-            'totalRevenue' => Order::where('status', '!=', 'cancelled')->sum('total'),
-            'totalUsers' => User::count(),
-            'pendingOrders' => Order::where('status', 'pending')->count(),
             'lowStockProducts' => Product::where('stock', '<', 10)->where('is_digital', false)->count(),
             'currentMonthRevenue' => $currentMonthRevenue,
-            'revenueGrowth' => $revenueGrowth,
+            // null = bulan lalu belum ada data, jadi tidak ada pembanding
+            'revenueGrowth' => $this->growth($currentMonthRevenue, $lastMonthRevenue),
             'currentMonthOrders' => $currentMonthOrders,
-            'ordersGrowth' => $ordersGrowth,
-            'currentMonthUsers' => $currentMonthUsers,
-            'usersGrowth' => $usersGrowth,
+            'ordersGrowth' => $this->growth($currentMonthOrders, $lastMonthOrders),
+            // Sudah dibayar dan belum dikirim: inilah yang harus dikerjakan admin
+            'toProcess' => Order::paid()->whereIn('status', ['pending', 'processing'])->count(),
+            // Dibuat tetapi belum dibayar (dibatalkan otomatis bila lewat batas bayar)
+            'awaitingPayment' => Order::where('status', 'pending')->whereNull('paid_at')->count(),
         ];
 
         $startDate = $now->copy()->subMonths(11)->startOfMonth();
         $monthlyData = Order::select(
                 DB::raw('YEAR(created_at) as year'),
                 DB::raw('MONTH(created_at) as month'),
-                DB::raw("SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END) as revenue"),
+                DB::raw('SUM(total) as revenue'),
                 DB::raw('COUNT(*) as orders')
             )
+            ->paid()
             ->where('created_at', '>=', $startDate)
             ->groupBy('year', 'month')
             ->get()
@@ -138,7 +121,7 @@ class DashboardController extends Controller
         // Top loyal customers (by total orders & spending)
         $topCustomers = Order::with('user')
             ->select('user_id', DB::raw('COUNT(*) as total_orders'), DB::raw('SUM(total) as total_spent'))
-            ->where('status', '!=', 'cancelled')
+            ->paid()
             ->groupBy('user_id')
             ->orderByDesc('total_spent')
             ->take(10)
@@ -173,5 +156,15 @@ class DashboardController extends Controller
             'topCustomers' => $topCustomers,
             'orderStatusDistribution' => $orderStatusDistribution,
         ]);
+    }
+
+    /** Persentase perubahan; null bila bulan pembanding kosong. */
+    private function growth(int|float $current, int|float $previous): ?float
+    {
+        if ($previous <= 0) {
+            return null;
+        }
+
+        return round((($current - $previous) / $previous) * 100, 1);
     }
 }

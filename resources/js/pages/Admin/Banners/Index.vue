@@ -141,19 +141,25 @@ const handleDelete = (bannerId: number) => {
                                     <div class="flex items-center space-x-2">
                                         <Link
                                             :href="route('admin.banners.show', banner.id)"
-                                            class="text-blue-600 hover:text-blue-900 p-1"
+                                            class="text-blue-600 hover:text-blue-900 hover:bg-blue-50 rounded-md p-2"
+                                            title="Lihat banner"
+                                            aria-label="Lihat banner"
                                         >
                                             <Eye class="w-4 h-4" />
                                         </Link>
                                         <Link
                                             :href="route('admin.banners.edit', banner.id)"
-                                            class="text-red-600 hover:text-red-900 p-1"
+                                            class="text-green-600 hover:text-green-900 hover:bg-green-50 rounded-md p-2"
+                                            title="Edit banner"
+                                            aria-label="Edit banner"
                                         >
                                             <Edit class="w-4 h-4" />
                                         </Link>
                                         <button
                                             @click="handleDelete(banner.id)"
-                                            class="text-red-600 hover:text-red-900 p-1"
+                                            class="text-red-600 hover:text-red-900 hover:bg-red-50 rounded-md p-2"
+                                            title="Hapus banner"
+                                            aria-label="Hapus banner"
                                         >
                                             <Trash2 class="w-4 h-4" />
                                         </button>
