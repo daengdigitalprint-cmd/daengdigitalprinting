@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
+import ProductCard from '@/components/ProductCard.vue';
 import {
     Star,
     ShoppingCart,
@@ -15,6 +16,18 @@ import {
 import { useLike } from '@/composables/useLike';
 import { useCart } from '@/composables/useCart';
 import { showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';
+
+// Bentuk data kartu "Produk Lainnya" (sama seperti kartu di Beranda)
+interface RelatedProduct {
+    id: number;
+    name: string;
+    slug: string;
+    price: number;
+    original_price?: number | null;
+    image: string;
+    stock: number;
+    isLiked?: boolean;
+}
 
 interface Product {
     id: number;
@@ -59,7 +72,7 @@ interface Product {
 
 interface Props {
     product: Product;
-    relatedProducts?: Product[];
+    relatedProducts?: RelatedProduct[];
     isLiked?: boolean;
     whatsappNumber?: string | null;
 }
@@ -338,29 +351,6 @@ const goBack = () => {
         window.history.back();
     } else {
         router.visit('/products');
-    }
-};
-
-// Tombol "Tambah" di produk terkait: umpan balik singkat per produk
-const addedRelatedId = ref<number | null>(null);
-const addingRelatedId = ref<number | null>(null);
-let addedRelatedTimer: ReturnType<typeof setTimeout> | undefined;
-const addRelatedToCart = async (productId: number) => {
-    if (addingRelatedId.value) return;
-    addingRelatedId.value = productId;
-    try {
-        const result = await addToCart(productId, 1);
-        if (result.success) {
-            addedRelatedId.value = productId;
-            clearTimeout(addedRelatedTimer);
-            addedRelatedTimer = setTimeout(() => { addedRelatedId.value = null; }, 2000);
-        } else {
-            showErrorMessage('Gagal', result.message || 'Gagal menambahkan produk ke keranjang');
-        }
-    } catch {
-        showErrorMessage('Error', 'Terjadi kesalahan saat menambahkan produk ke keranjang');
-    } finally {
-        addingRelatedId.value = null;
     }
 };
 
@@ -805,7 +795,7 @@ const jsonLd = computed(() => {
             </div>
 
             <!-- Related Products -->
-            <div class="border-t border-gray-200">
+            <div v-if="relatedProducts && relatedProducts.length > 0" class="border-t border-gray-200">
                 <div class="px-3 py-4">
                     <div class="flex items-center justify-between mb-4">
                         <h2 class="text-lg font-bold text-gray-900">Produk Lainnya</h2>
@@ -816,50 +806,14 @@ const jsonLd = computed(() => {
                             Lihat Semua
                         </Link>
                     </div>
-                    <div class="overflow-x-auto -mx-2">
-                        <div class="flex space-x-4 px-2 pb-2 snap-x snap-mandatory">
+                    <div class="-mx-3 overflow-x-auto scrollbar-hide">
+                        <div class="flex space-x-3 px-3 pb-2 snap-x">
                             <div
                                 v-for="relatedProduct in relatedProducts"
                                 :key="relatedProduct.id"
-                                class="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition-shadow flex-shrink-0 w-48 snap-start"
+                                class="flex-shrink-0 w-48 snap-start"
                             >
-                                <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
-                                    <div class="relative aspect-square">
-                                        <img
-                                            :src="relatedProduct.image"
-                                            :alt="relatedProduct.name"
-                                            class="w-full h-full object-cover"
-                                            loading="lazy"
-                                        />
-                                        <div v-if="relatedProduct.discount" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-1.5 py-0.5 rounded font-bold">
-                                            -{{ relatedProduct.discount }}%
-                                        </div>
-                                    </div>
-                                </Link>
-                                <div class="p-2">
-                                    <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
-                                        <h3 class="font-medium text-gray-900 text-xs mb-1 line-clamp-2 hover:text-red-600 transition-colors">
-                                            {{ relatedProduct.name }}
-                                        </h3>
-                                    </Link>
-                                    <div class="flex items-center space-x-1 mb-2">
-                                        <span v-if="relatedProduct.original_price && relatedProduct.original_price > relatedProduct.price" class="text-gray-400 line-through text-xs">
-                                            {{ formatPrice(relatedProduct.original_price) }}
-                                        </span>
-                                        <span class="text-red-600 font-bold text-xs">
-                                            {{ formatPrice(relatedProduct.price) }}
-                                        </span>
-                                    </div>
-                                                                         <button
-                                    type="button"
-                                    :disabled="relatedProduct.stock <= 0 || addingRelatedId === relatedProduct.id"
-                                    :aria-label="`Tambah ${relatedProduct.name} ke keranjang`"
-                                    class="w-full bg-red-600 text-white py-2 px-2 rounded text-sm font-medium hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                                    @click="addRelatedToCart(relatedProduct.id)"
-                                >
-                                    {{ relatedProduct.stock <= 0 ? 'Stok habis' : addedRelatedId === relatedProduct.id ? '✓ Ditambahkan' : 'Tambah' }}
-                                </button>
-                                </div>
+                                <ProductCard :product="relatedProduct" />
                             </div>
                         </div>
                     </div>
@@ -1121,48 +1075,11 @@ const jsonLd = computed(() => {
                         </Link>
                     </div>
                     <div class="grid grid-cols-5 gap-6">
-                        <div
+                        <ProductCard
                             v-for="relatedProduct in relatedProducts"
                             :key="relatedProduct.id"
-                            class="bg-white rounded-xl overflow-hidden transition-all duration-300 transform hover:-translate-y-1"
-                        >
-                            <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
-                                <div class="relative aspect-square">
-                                    <img loading="lazy" decoding="async"
-                                        :src="relatedProduct.image"
-                                        :alt="relatedProduct.name"
-                                        class="w-full h-full object-cover"
-                                    />
-                                    <div v-if="relatedProduct.discount" class="absolute top-2 left-2 bg-red-500 text-white text-xs px-2 py-1 rounded font-bold">
-                                        -{{ relatedProduct.discount }}%
-                                    </div>
-                                </div>
-                            </Link>
-                            <div class="p-4">
-                                <Link :href="`/products/${relatedProduct.slug || relatedProduct.id}`" class="block">
-                                    <h3 class="font-semibold text-gray-900 text-sm mb-2 line-clamp-2 hover:text-red-600 transition-colors">
-                                        {{ relatedProduct.name }}
-                                    </h3>
-                                </Link>
-                                <div class="flex items-center space-x-2 mb-3">
-                                    <span v-if="relatedProduct.original_price && relatedProduct.original_price > relatedProduct.price" class="text-gray-400 line-through text-sm">
-                                        {{ formatPrice(relatedProduct.original_price) }}
-                                    </span>
-                                    <span class="text-red-600 font-bold text-lg">
-                                        {{ formatPrice(relatedProduct.price) }}
-                                    </span>
-                                </div>
-                                                                 <button
-                                    type="button"
-                                    :disabled="relatedProduct.stock <= 0 || addingRelatedId === relatedProduct.id"
-                                    :aria-label="`Tambah ${relatedProduct.name} ke keranjang`"
-                                    class="w-full bg-red-600 text-white py-2 px-4 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                                    @click="addRelatedToCart(relatedProduct.id)"
-                                >
-                                    {{ relatedProduct.stock <= 0 ? 'Stok habis' : addedRelatedId === relatedProduct.id ? '✓ Ditambahkan' : 'Tambah ke Keranjang' }}
-                                </button>
-                            </div>
-                        </div>
+                            :product="relatedProduct"
+                        />
                     </div>
                 </div>
             </div>
