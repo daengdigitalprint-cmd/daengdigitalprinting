@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\PromoController;
 use App\Http\Controllers\Admin\FlashSaleController;
 use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\PaymentSettingsController;
 use App\Http\Controllers\Admin\ShippingSettingsController;
 use App\Http\Controllers\Admin\SliderController;
 use App\Http\Controllers\Admin\AuthController;
@@ -54,7 +55,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('settings/whatsapp', [SettingsController::class, 'updateWhatsApp'])->name('settings.whatsapp');
     Route::post('settings/app', [SettingsController::class, 'updateApp'])->name('settings.app');
-    Route::post('settings/midtrans', [SettingsController::class, 'updateMidtrans'])->name('settings.midtrans');
+    Route::get('settings/payments', [PaymentSettingsController::class, 'index'])->name('settings.payments');
+    Route::post('settings/payments', [PaymentSettingsController::class, 'update'])->name('settings.payments.update');
+    Route::post('settings/payments/test', [PaymentSettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.payments.test');
     
     // Shipping Settings
     Route::get('settings/shipping', [ShippingSettingsController::class, 'index'])->name('settings.shipping');

@@ -21,6 +21,11 @@ return [
     // "MODE UJI COBA" selama aktif. Tidak berpengaruh bila is_production = true.
     'sandbox_on_live' => filter_var(env('MIDTRANS_SANDBOX_ON_LIVE', false), FILTER_VALIDATE_BOOLEAN),
 
+    // Metode pembayaran Midtrans yang ditawarkan ke pembeli (diatur di
+    // Admin > Pengaturan > Pembayaran). Pilihan: qris, bca_va, echannel
+    // (Mandiri), bni_va, bri_va. Dipisah koma.
+    'enabled_channels' => env('MIDTRANS_ENABLED_CHANNELS', 'qris,bca_va,echannel,bni_va,bri_va'),
+
     // Snap URLs
     'snap_url' => filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOLEAN)
         ? 'https://app.midtrans.com/snap/snap.js'

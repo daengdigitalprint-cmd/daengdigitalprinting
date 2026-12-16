@@ -65,6 +65,8 @@ interface Props {
     midtransClientKey?: string;
     midtransSnapUrl?: string;
     midtransAvailable?: boolean;
+    /** Metode Midtrans yang dinyalakan admin (Admin > Pengaturan > Pembayaran) */
+    midtransChannels?: string[];
     paymentTestMode?: boolean;
     isGuest?: boolean;
     itemNotices?: string[];
@@ -613,6 +615,19 @@ function defaultPaymentMethod(): 'midtrans' | 'bank_transfer' | '' {
 }
 
 // Form data
+// Semua metode Midtrans yang dikenal; ditampilkan hanya yang dinyalakan admin
+const allMidtransPayments = [
+    { id: 'qris', name: 'QRIS', logo: '/logo/qris.png', type: 'qris' },
+    { id: 'bca', name: 'BCA', logo: '/logo/bca.png', type: 'bca_va' },
+    { id: 'mandiri', name: 'Mandiri', logo: '/logo/mandiri.png', type: 'echannel' },
+    { id: 'bni', name: 'BNI', logo: '/logo/BNI.png', type: 'bni_va' },
+    { id: 'bri', name: 'BRI', logo: '/logo/BRI.png', type: 'bri_va' },
+];
+const midtransPayments = computed(() => {
+    const enabled = props.midtransChannels;
+    return enabled ? allMidtransPayments.filter((p) => enabled.includes(p.type)) : allMidtransPayments;
+});
+
 const form = ref({
     name: '',
     phone: '',
@@ -625,7 +640,7 @@ const form = ref({
     postalCode: '',
     notes: '',
     paymentMethod: defaultPaymentMethod(),
-    midtransType: props.midtransAvailable ? 'qris' : '',
+    midtransType: props.midtransAvailable ? (midtransPayments.value[0]?.type ?? '') : '',
     shippingMethod: '',
     voucherCode: '',
     showShippingDropdown: false,
@@ -635,13 +650,6 @@ const form = ref({
 // Tanpa metode pembayaran yang sah, pesanan tidak bisa dibuat
 const noPaymentAvailable = computed(() => !props.midtransAvailable && props.bankAccounts.length === 0);
 
-const midtransPayments = [
-    { id: 'bca', name: 'BCA', logo: '/logo/bca.png', type: 'bca_va' },
-    { id: 'mandiri', name: 'Mandiri', logo: '/logo/mandiri.png', type: 'echannel' },
-    { id: 'bni', name: 'BNI', logo: '/logo/BNI.png', type: 'bni_va' },
-    { id: 'bri', name: 'BRI', logo: '/logo/BRI.png', type: 'bri_va' },
-    { id: 'qris', name: 'QRIS', logo: '/logo/qris.png', type: 'qris' },
-];
 
 const getBankLogo = (bankName: string) => {
     const name = bankName.toLowerCase();
@@ -1632,7 +1640,7 @@ const selectedPayment = computed(() => {
     if (form.value.paymentMethod === 'bank_transfer' && selectedBankAccount.value) {
         return { name: `Transfer ${selectedBankAccount.value.bank_name}`, note: 'Dicek manual oleh toko', logo: getBankLogo(selectedBankAccount.value.bank_name) };
     }
-    const payment = midtransPayments.find((p) => p.type === form.value.midtransType);
+    const payment = allMidtransPayments.find((p) => p.type === form.value.midtransType);
     if (form.value.paymentMethod === 'midtrans' && payment) {
         return { name: paymentLabel(payment), note: 'Dicek otomatis', logo: payment.logo };
     }
@@ -2318,6 +2326,7 @@ const goToVouchers = () => {
                             :class="['w-full flex items-center gap-3 px-4 py-3 min-h-14 text-left hover:bg-gray-50', form.shippingMethod === method.id ? 'bg-red-50/60' : '']"
                             @click="chooseShipping(method.id)"
                         >
+                            <img v-if="method.logo" :src="method.logo" alt="" class="w-10 h-10 flex-shrink-0 rounded-lg border border-gray-100 bg-white object-contain p-0.5" loading="lazy" />
                             <span class="flex-1 min-w-0">
                                 <span class="flex items-center gap-2 text-sm font-semibold text-gray-900">
                                     {{ method.name }}

@@ -223,117 +223,38 @@
                     </div>
                 </div>
 
-                <!-- Bank Accounts Settings -->
-                <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-                    <div class="p-6">
-                        <div class="flex items-center mb-4">
-                            <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mr-3">
-                                <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
-                                </svg>
-                            </div>
-                            <div>
-                                <h2 class="text-lg font-semibold text-gray-900">Rekening Bank</h2>
-                                <p class="text-sm text-gray-600">Kelola rekening bank untuk pembayaran transfer</p>
-                            </div>
-                        </div>
-                        
-                        <div class="mb-4">
-                            <div class="bg-white p-4 rounded-lg border border-gray-200">
-                                <h4 class="font-medium text-gray-900 mb-2">Rekening Bank</h4>
-                                <div class="space-y-1 text-sm text-gray-600">
-                                    <p><span class="font-medium">Status:</span> <span class="text-green-600">Aktif</span></p>
-                                    <p><span class="font-medium">Fungsi:</span> Pembayaran transfer bank</p>
-                                    <p><span class="font-medium">Pengaturan:</span> Dapat dikonfigurasi di admin</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="flex space-x-3">
-                            <a
-                                href="/admin/bank-accounts"
-                                class="flex-1 px-4 py-2 bg-blue-600 text-white text-center rounded-lg hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
-                            >
-                                Kelola Rekening
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Midtrans Settings -->
+                <!-- Pembayaran (VA/QRIS Midtrans & transfer manual) -->
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                     <div class="p-6">
                         <div class="flex items-center mb-4">
                             <div class="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center mr-3">
                                 <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
                                 </svg>
                             </div>
                             <div>
-                                <h2 class="text-lg font-semibold text-gray-900">Pengaturan Midtrans</h2>
-                                <p class="text-sm text-gray-600">Integrasi sistem pembayaran otomatis</p>
+                                <h2 class="text-lg font-semibold text-gray-900">Pembayaran</h2>
+                                <p class="text-sm text-gray-600">Virtual Account & QRIS (Midtrans) dan transfer manual</p>
                             </div>
                         </div>
 
-                        <form @submit.prevent="updateMidtrans" class="space-y-4">
-                            <div>
-                                <label for="merchant_id" class="block text-sm font-medium text-gray-700 mb-2">
-                                    Merchant ID
-                                </label>
-                                <input id="merchant_id" v-model="midtransForm.merchant_id" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" :class="{ 'border-red-500': midtransErrors.merchant_id }" />
-                                <p v-if="midtransErrors.merchant_id" class="mt-1 text-sm text-red-600">{{ midtransErrors.merchant_id }}</p>
-                            </div>
+                        <div class="mb-4 space-y-1 text-sm text-gray-600">
+                            <p><span class="font-medium">VA & QRIS:</span> <span :class="paymentStateClass">{{ paymentStateLabel }}</span></p>
+                            <p><span class="font-medium">Transfer manual:</span>
+                                <span :class="payments.manual_accounts ? 'text-green-600' : 'text-red-600'">
+                                    {{ payments.manual_accounts ? `${payments.manual_accounts} rekening aktif` : 'belum ada rekening asli' }}
+                                </span>
+                            </p>
+                        </div>
 
-                            <div>
-                                <label for="client_key" class="block text-sm font-medium text-gray-700 mb-2">
-                                    Client Key
-                                </label>
-                                <input id="client_key" v-model="midtransForm.client_key" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" :class="{ 'border-red-500': midtransErrors.client_key }" />
-                                <p v-if="midtransErrors.client_key" class="mt-1 text-sm text-red-600">{{ midtransErrors.client_key }}</p>
-                            </div>
-
-                            <div>
-                                <label for="server_key" class="block text-sm font-medium text-gray-700 mb-2">
-                                    Server Key
-                                </label>
-                                <input id="server_key" v-model="midtransForm.server_key" type="password" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" :class="{ 'border-red-500': midtransErrors.server_key }" />
-                                <p v-if="midtransErrors.server_key" class="mt-1 text-sm text-red-600">{{ midtransErrors.server_key }}</p>
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-4">
-                                <div class="flex items-center">
-                                    <input id="is_production" v-model="midtransForm.is_production" type="checkbox" class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
-                                    <label for="is_production" class="ml-2 block text-sm text-gray-700">Production Mode</label>
-                                </div>
-                                <div class="flex items-center">
-                                    <input id="is_3ds" v-model="midtransForm.is_3ds" type="checkbox" class="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
-                                    <label for="is_3ds" class="ml-2 block text-sm text-gray-700">Enable 3DS</label>
-                                </div>
-                            </div>
-
-                            <div v-if="!midtransForm.is_production" class="rounded-lg border border-amber-300 bg-amber-50 p-3">
-                                <div class="flex items-start">
-                                    <input id="sandbox_on_live" v-model="midtransForm.sandbox_on_live" type="checkbox" class="mt-0.5 w-4 h-4 text-amber-600 border-gray-300 rounded focus:ring-amber-500" />
-                                    <label for="sandbox_on_live" class="ml-2 block text-sm text-amber-900">
-                                        <span class="font-semibold">Mode uji coba di situs live</span><br>
-                                        Tampilkan VA/QRIS sandbox ke pembeli untuk menguji alur bayar. Pembayarannya tidak sungguhan dan checkout diberi label "MODE UJI COBA". Matikan setelah selesai menguji.
-                                    </label>
-                                </div>
-                            </div>
-
-                            <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600">
-                                <p class="font-bold mb-1">Notification URL:</p>
-                                <p class="font-mono break-all">{{ app.url }}/midtrans/notification</p>
-                                <p class="mt-1">Masukkan URL ini di Dashboard Midtrans (Settings > Configuration).</p>
-                            </div>
-
-                            <div class="flex justify-end">
-                                <button type="submit" :disabled="midtransSubmitting" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                                    <span v-if="midtransSubmitting">Menyimpan...</span>
-                                    <span v-else>Simpan Pengaturan Midtrans<span v-if="midtransDirty"> •</span></span>
-                                </button>
-                            </div>
-                        </form>
+                        <div class="flex flex-col gap-2 sm:flex-row">
+                            <a href="/admin/settings/payments" class="flex-1 px-4 py-2 bg-indigo-600 text-white text-center rounded-lg hover:bg-indigo-700 transition-colors">
+                                Atur VA & QRIS
+                            </a>
+                            <a href="/admin/bank-accounts" class="flex-1 px-4 py-2 border border-gray-300 text-gray-800 text-center rounded-lg hover:bg-gray-50 transition-colors">
+                                Kelola Rekening
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -373,23 +294,10 @@
                         </div>
                     </div>
                     <div class="bg-white p-4 rounded-lg border border-gray-200">
-                        <h4 class="font-medium text-gray-900 mb-2">Rekening Bank</h4>
+                        <h4 class="font-medium text-gray-900 mb-2">Pembayaran</h4>
                         <div class="space-y-1 text-sm text-gray-600">
-                            <p><span class="font-medium">Status:</span> <span class="text-green-600">Aktif</span></p>
-                            <p><span class="font-medium">Fungsi:</span> Pembayaran transfer bank</p>
-                            <p><span class="font-medium">Pengaturan:</span> Konfigurasi manual</p>
-                        </div>
-                    </div>
-                    <div class="bg-white p-4 rounded-lg border border-gray-200">
-                        <h4 class="font-medium text-gray-900 mb-2">Midtrans</h4>
-                        <div class="space-y-1 text-sm text-gray-600">
-                            <p><span class="font-medium">Mode:</span> 
-                                <span :class="midtrans.is_production ? 'text-green-600' : 'text-blue-600'">
-                                    {{ midtrans.is_production ? 'Production' : 'Sandbox (Testing)' }}
-                                </span>
-                            </p>
-                            <p><span class="font-medium">Merchant ID:</span> {{ midtrans.merchant_id || 'Not set' }}</p>
-                            <p><span class="font-medium">Client Key:</span> {{ midtrans.client_key ? '********' : 'Not set' }}</p>
+                            <p><span class="font-medium">VA & QRIS:</span> <span :class="paymentStateClass">{{ paymentStateLabel }}</span></p>
+                            <p><span class="font-medium">Rekening asli aktif:</span> {{ payments.manual_accounts }}</p>
                         </div>
                     </div>
                 </div>
@@ -421,14 +329,9 @@ interface Props {
         account_type: string;
         message?: string;
     };
-    midtrans: {
-        merchant_id: string;
-        client_key: string;
-        server_key: string;
-        is_production: boolean;
-        is_sanitized: boolean;
-        is_3ds: boolean;
-        sandbox_on_live?: boolean;
+    payments: {
+        midtrans: 'live' | 'test' | 'sandbox' | 'hidden' | 'off';
+        manual_accounts: number;
     };
 }
 
@@ -583,48 +486,21 @@ const updateApp = async () => {
     }
 };
 
-// Midtrans form
-const midtransForm = reactive({
-    merchant_id: props.midtrans.merchant_id || '',
-    client_key: props.midtrans.client_key || '',
-    server_key: props.midtrans.server_key || '',
-    is_production: props.midtrans.is_production,
-    is_sanitized: props.midtrans.is_sanitized,
-    is_3ds: props.midtrans.is_3ds,
-    sandbox_on_live: props.midtrans.sandbox_on_live ?? false,
-});
-
-const midtransErrors = ref<Record<string, string>>({});
-const midtransSubmitting = ref(false);
-
-const updateMidtrans = async () => {
-    midtransSubmitting.value = true;
-    midtransErrors.value = {};
-
-    try {
-        await useForm({
-            merchant_id: midtransForm.merchant_id,
-            client_key: midtransForm.client_key,
-            server_key: midtransForm.server_key,
-            is_production: midtransForm.is_production,
-            is_sanitized: midtransForm.is_sanitized,
-            is_3ds: midtransForm.is_3ds,
-            sandbox_on_live: midtransForm.sandbox_on_live,
-        }).post('/admin/settings/midtrans', {
-            onError: (errors: any) => {
-                midtransErrors.value = errors;
-            },
-            onSuccess: () => {
-                midtransSaved.value = snapshot(midtransForm);
-                alertSuccess('Berhasil!', 'Konfigurasi Midtrans telah diperbarui.');
-            },
-        });
-    } catch (error) {
-        console.error('Error updating Midtrans settings:', error);
-    } finally {
-        midtransSubmitting.value = false;
-    }
-};
+// Ringkasan status pembayaran (pengaturan lengkap di /admin/settings/payments)
+const paymentStateLabel = computed(() => ({
+    live: 'Aktif (production)',
+    test: 'Mode uji coba',
+    sandbox: 'Sandbox (pengujian)',
+    hidden: 'Disembunyikan (kunci sandbox)',
+    off: 'Belum diatur',
+}[props.payments.midtrans]));
+const paymentStateClass = computed(() => ({
+    live: 'text-green-600',
+    test: 'text-amber-600',
+    sandbox: 'text-blue-600',
+    hidden: 'text-red-600',
+    off: 'text-red-600',
+}[props.payments.midtrans]));
 
 // --- Penanda perubahan yang belum disimpan ---
 function snapshot(form: object) {
@@ -632,14 +508,11 @@ function snapshot(form: object) {
 }
 const whatsappSaved = ref(snapshot(whatsappForm));
 const appSaved = ref(snapshot(appForm));
-const midtransSaved = ref(snapshot(midtransForm));
 const whatsappDirty = computed(() => snapshot(whatsappForm) !== whatsappSaved.value);
 const appDirty = computed(() => snapshot(appForm) !== appSaved.value);
-const midtransDirty = computed(() => snapshot(midtransForm) !== midtransSaved.value);
 const unsavedSections = computed(() => [
     whatsappDirty.value && 'WhatsApp',
     appDirty.value && 'Aplikasi',
-    midtransDirty.value && 'Midtrans',
 ].filter(Boolean) as string[]);
 
 // Peringatkan sebelum meninggalkan halaman dengan perubahan yang belum disimpan

@@ -382,30 +382,9 @@ class MidtransController extends Controller
         ];
     }
 
-    // Add enabled payments if paymentType is specified
-    if ($paymentType) {
-        // Midtrans enabled_payments mapping
-        $typeMapping = [
-            'bca' => 'bca_va',
-            'mandiri' => 'echannel',
-            'bni' => 'bni_va',
-            'bri' => 'bri_va',
-            'permata' => 'permata_va',
-            // "qris" di enabled_payments hanya muncul di desktop; di HP Snap
-            // menampilkan "No payment channels available". "other_qris" adalah
-            // QRIS umum yang tampil di desktop maupun HP (bisa diunduh/scan).
-            'qris' => 'other_qris',
-            'other_qris' => 'other_qris',
-            'gopay' => 'gopay',
-            'shopeepay' => 'shopeepay',
-            'card' => 'credit_card',
-            'alfamart' => 'alfamart',
-            'indomaret' => 'indomaret',
-        ];
-        
-        $midtransVal = $typeMapping[strtolower($paymentType)] ?? $paymentType;
-        $params['enabled_payments'] = [$midtransVal];
-    }
+    // Hanya metode yang dinyalakan admin (Admin > Pengaturan > Pembayaran):
+    // metode pilihan pembeli bila diizinkan, selain itu semua yang dinyalakan.
+    $params['enabled_payments'] = \App\Support\Payments::snapEnabledPayments($paymentType);
 
     // Log the request to Midtrans for debugging
     Log::info('Midtrans API Request Params', $params);

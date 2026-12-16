@@ -344,6 +344,7 @@ class OrderController extends Controller
             'originCityId' => config('shipping.default_origin_city_id', 151),
             // Kunci sandbox tidak ditawarkan di situs live (kode bayar palsu)
             'midtransAvailable' => \App\Support\Payments::midtransAvailable(),
+            'midtransChannels' => \App\Support\Payments::enabledChannels(),
             'paymentTestMode' => \App\Support\Payments::testMode(),
             'midtransClientKey' => \App\Support\Payments::midtransAvailable() ? config('midtrans.client_key') : '',
             'midtransSnapUrl' => config('midtrans.snap_url'),
@@ -378,7 +379,7 @@ class OrderController extends Controller
             'shipping_address.postal_code' => 'nullable|string|max:10',
             'shipping_address.notes' => 'nullable|string|max:500',
             'payment_method' => 'required|string|in:bank_transfer,midtrans',
-            'midtrans_payment_type' => 'nullable|string|in:qris,bca_va,bni_va,bri_va,echannel,permata_va,gopay,shopeepay',
+            'midtrans_payment_type' => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Support\Payments::enabledChannels())],
             // Total dari klien hanya dipakai untuk logging; total final dihitung server.
             'total' => 'nullable|numeric',
             'shipping_method' => 'nullable|array',

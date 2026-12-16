@@ -150,6 +150,15 @@
                         </Link>
                         
                         <Link 
+                            href="/admin/settings/payments" 
+                            class="flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors"
+                            :class="isActive('/admin/settings/payments') ? 'bg-green-50 text-green-600' : 'text-gray-600 hover:bg-gray-50'"
+                        >
+                            <CreditCard class="w-4 h-4 mr-3" />
+                            Pembayaran
+                        </Link>
+
+                        <Link 
                             href="/admin/bank-accounts" 
                             class="flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors"
                             :class="isActive('/admin/bank-accounts') ? 'bg-green-50 text-green-600' : 'text-gray-600 hover:bg-gray-50'"
@@ -243,6 +252,7 @@ import {
     Settings,
     Truck,
     Banknote,
+    CreditCard,
     FileText,
     Menu,
     X
