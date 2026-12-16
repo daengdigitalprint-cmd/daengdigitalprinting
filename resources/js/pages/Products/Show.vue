@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
@@ -83,7 +83,6 @@ const isWishlisted = ref(props.isLiked ?? false);
 const isLiking = ref(false);
 const { toggleLike } = useLike();
 const showAllReviews = ref(false);
-const showProductDetails = ref(false);
 const activeImageIndex = ref(0);
 
 // Get all images including main image
@@ -169,6 +168,54 @@ const incrementQuantity = () => {
         quantity.value++;
     }
 };
+
+// Jumlah bisa diketik langsung (pesanan cetak sering puluhan/ratusan)
+const setQuantity = (raw: string | number) => {
+    const n = Math.floor(Number(raw));
+    const max = Math.max(1, props.product.stock);
+    quantity.value = Number.isFinite(n) ? Math.min(max, Math.max(1, n)) : 1;
+};
+const onQuantityInput = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    if (el.value === '') return; // biarkan kosong sementara saat mengetik
+    setQuantity(el.value);
+    el.value = String(quantity.value);
+};
+const onQuantityBlur = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    setQuantity(el.value || 1);
+    el.value = String(quantity.value);
+};
+
+// Label stok: angka besar tidak berarti bagi pembeli produk cetak
+const stockLabel = computed(() => {
+    if (isOutOfStock.value) return 'Stok habis';
+    if (props.product.stock <= 20) return `Sisa ${props.product.stock}`;
+    return 'Tersedia';
+});
+
+const flashSaleEndsLabel = computed(() =>
+    props.product.flash_sale_ends_at
+        ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' }).format(new Date(props.product.flash_sale_ends_at)) + ' WITA'
+        : null,
+);
+
+// Bar beli di bawah layar HP muncul saat tombol beli utama tidak terlihat
+const mobileActions = ref<HTMLElement | null>(null);
+const showStickyBuy = ref(false);
+let actionsObserver: IntersectionObserver | undefined;
+onMounted(() => {
+    if (!mobileActions.value || typeof IntersectionObserver === 'undefined') return;
+    actionsObserver = new IntersectionObserver(([entry]) => {
+        showStickyBuy.value = !entry.isIntersecting;
+    }, { rootMargin: '0px 0px -64px 0px' });
+    actionsObserver.observe(mobileActions.value);
+});
+onBeforeUnmount(() => actionsObserver?.disconnect());
+
+// Deskripsi di HP: tampilkan beberapa baris dulu
+const descriptionExpanded = ref(false);
+const descriptionIsLong = computed(() => (props.product.description || '').length > 220);
 
 const decrementQuantity = () => {
     if (quantity.value > 1) {
@@ -536,8 +583,8 @@ const jsonLd = computed(() => {
                 </div>
 
                 <!-- Flash sale yang sedang berjalan -->
-                <p v-if="product.flash_sale_ends_at" class="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 px-2.5 py-1 text-xs font-semibold text-white">
-                    ⚡ Harga Flash Sale, berlaku s/d {{ new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' }).format(new Date(product.flash_sale_ends_at)) }} WITA
+                <p v-if="flashSaleEndsLabel" class="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 px-2.5 py-1 text-xs font-semibold text-white">
+                    ⚡ Harga Flash Sale, berlaku s/d {{ flashSaleEndsLabel }}
                 </p>
 
                 <!-- Product Name -->
@@ -559,8 +606,8 @@ const jsonLd = computed(() => {
                 <!-- Stock Status -->
                 <div class="flex items-center space-x-2">
                     <span class="text-sm text-gray-600">Stok:</span>
-                    <span class="text-sm font-medium" :class="product.stock > 10 ? 'text-green-600' : 'text-red-600'">
-                        {{ isOutOfStock ? 'Stok habis' : product.stock > 10 ? `${product.stock} tersedia` : `Sisa ${product.stock}` }}
+                    <span class="text-sm font-medium" :class="product.stock > 20 ? 'text-green-600' : 'text-red-600'">
+                        {{ stockLabel }}
                     </span>
                 </div>
 
@@ -577,7 +624,18 @@ const jsonLd = computed(() => {
                         >
                             <Minus class="w-4 h-4" />
                         </button>
-                        <span class="w-8 text-center font-medium" aria-live="polite">{{ quantity }}</span>
+                        <input
+                            type="number"
+                            inputmode="numeric"
+                            min="1"
+                            :max="Math.max(1, product.stock)"
+                            :value="quantity"
+                            :disabled="isOutOfStock"
+                            aria-label="Jumlah"
+                            class="w-16 text-center font-medium border border-gray-300 rounded h-10 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-red-500"
+                            @input="onQuantityInput"
+                            @blur="onQuantityBlur"
+                        />
                         <button
                             type="button"
                             @click="incrementQuantity"
@@ -593,7 +651,7 @@ const jsonLd = computed(() => {
                 <!-- Action Buttons -->
                 <div class="space-y-3">
                     <!-- Main Action Buttons Row -->
-                    <div class="grid grid-cols-2 gap-3">
+                    <div ref="mobileActions" class="grid grid-cols-2 gap-3">
                         <button
                             type="button"
                             @click="addToCartHandler"
@@ -669,30 +727,21 @@ const jsonLd = computed(() => {
             <!-- Product Details -->
             <div class="border-t border-gray-200">
                 <div class="px-3 py-4">
-                    <button 
-                        @click="showProductDetails = !showProductDetails"
-                        class="flex items-center justify-between w-full text-left group hover:bg-gray-50 rounded-lg p-3 transition-all duration-200"
-                    >
-                        <div>
-                            <h2 class="text-lg font-bold text-gray-900">Detail Produk</h2>
-                            <span class="text-sm text-gray-500 font-medium">Lihat detail</span>
-                        </div>
-                        <svg 
-                            class="w-5 h-5 text-gray-400 group-hover:text-gray-600 transition-all duration-200"
-                            :class="showProductDetails ? 'rotate-180' : ''"
-                            fill="none" 
-                            stroke="currentColor" 
-                            viewBox="0 0 24 24"
-                        >
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                        </svg>
-                    </button>
-                    
-                    <div 
-                        v-show="showProductDetails"
-                        class="mt-4 bg-gray-50 rounded-xl p-4 space-y-3 text-sm transition-all duration-300 ease-in-out"
-                    >
-                        <div class="text-gray-700 whitespace-pre-line">{{ product.description }}</div>
+                    <h2 class="text-lg font-bold text-gray-900 mb-2">Detail Produk</h2>
+                    <div class="bg-gray-50 rounded-xl p-4 text-sm">
+                        <div
+                            id="product-description-mobile"
+                            class="text-gray-700 whitespace-pre-line"
+                            :class="descriptionIsLong && !descriptionExpanded ? 'line-clamp-5' : ''"
+                        >{{ product.description }}</div>
+                        <button
+                            v-if="descriptionIsLong"
+                            type="button"
+                            class="mt-2 text-sm font-semibold text-red-600"
+                            :aria-expanded="descriptionExpanded"
+                            aria-controls="product-description-mobile"
+                            @click="descriptionExpanded = !descriptionExpanded"
+                        >{{ descriptionExpanded ? 'Tutup' : 'Selengkapnya' }}</button>
                     </div>
                 </div>
             </div>
@@ -821,6 +870,40 @@ const jsonLd = computed(() => {
         </div>
 
         <!-- Desktop Layout -->
+        <!-- Bar beli menempel di atas menu bawah HP -->
+        <Transition
+            enter-active-class="transition duration-200"
+            enter-from-class="translate-y-full opacity-0"
+            leave-active-class="transition duration-150"
+            leave-to-class="translate-y-full opacity-0"
+        >
+            <div
+                v-if="showStickyBuy"
+                class="lg:hidden fixed inset-x-0 z-40 max-w-md mx-auto bottom-[calc(3.5rem+env(safe-area-inset-bottom))] bg-white border-t border-gray-200 px-3 py-2 flex items-center gap-2 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
+            >
+                <div class="min-w-0 flex-1">
+                    <p class="text-base font-bold text-red-600 leading-tight">{{ formatPrice(product.price) }}</p>
+                    <p class="text-xs text-gray-500">Jumlah: {{ quantity }}</p>
+                </div>
+                <button
+                    type="button"
+                    :disabled="isOutOfStock"
+                    aria-label="Tambah ke keranjang"
+                    class="h-11 px-3 rounded-lg border-2 border-red-600 text-red-700 font-semibold disabled:opacity-50 flex items-center gap-1"
+                    @click="addToCartHandler"
+                >
+                    <ShoppingCart class="w-5 h-5" aria-hidden="true" />
+                    <span class="text-sm">{{ justAdded ? '✓' : 'Tambah' }}</span>
+                </button>
+                <button
+                    type="button"
+                    :disabled="isOutOfStock"
+                    class="h-11 px-4 rounded-lg bg-red-700 text-white font-semibold text-sm disabled:opacity-50"
+                    @click="buyNow"
+                >{{ isOutOfStock ? 'Stok Habis' : 'Beli Sekarang' }}</button>
+            </div>
+        </Transition>
+
         <div class="hidden lg:block bg-gray-50 min-h-screen">
             <div class="max-w-7xl mx-auto px-6 py-8">
                 <!-- Breadcrumb -->
@@ -911,13 +994,16 @@ const jsonLd = computed(() => {
                                 <span v-if="discountPercentage > 0" class="text-xl text-gray-400 line-through">{{ formatPrice(product.original_price!) }}</span>
                                 <span v-if="discountPercentage > 0" class="bg-red-100 text-red-700 px-2 py-1 rounded text-sm font-semibold">-{{ discountPercentage }}%</span>
                             </div>
+                            <p v-if="flashSaleEndsLabel" class="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 px-3 py-1 text-sm font-semibold text-white">
+                                ⚡ Harga Flash Sale, berlaku s/d {{ flashSaleEndsLabel }}
+                            </p>
                         </div>
 
                         <!-- Stock Status -->
                         <div class="flex items-center space-x-2">
-                            <div class="w-3 h-3 rounded-full" :class="product.stock > 0 ? 'bg-green-500' : 'bg-red-500'"></div>
-                            <span class="text-sm" :class="product.stock > 0 ? 'text-green-600' : 'text-red-600'">
-                                {{ product.stock > 0 ? `${product.stock} tersedia` : 'Stok habis' }}
+                            <div class="w-3 h-3 rounded-full" :class="product.stock > 20 ? 'bg-green-500' : 'bg-red-500'"></div>
+                            <span class="text-sm" :class="product.stock > 20 ? 'text-green-600' : 'text-red-600'">
+                                {{ stockLabel }}
                             </span>
                         </div>
 
@@ -934,7 +1020,18 @@ const jsonLd = computed(() => {
                                 >
                                     <Minus class="w-4 h-4" />
                                 </button>
-                                <span class="w-16 text-center text-lg font-medium" aria-live="polite">{{ quantity }}</span>
+                                <input
+                            type="number"
+                            inputmode="numeric"
+                            min="1"
+                            :max="Math.max(1, product.stock)"
+                            :value="quantity"
+                            :disabled="isOutOfStock"
+                            aria-label="Jumlah"
+                            class="w-20 text-lg text-center font-medium border border-gray-300 rounded-lg h-10 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-red-500"
+                            @input="onQuantityInput"
+                            @blur="onQuantityBlur"
+                        />
                                 <button
                                     type="button"
                                     @click="incrementQuantity"
