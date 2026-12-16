@@ -16,7 +16,8 @@ class OrderController extends Controller
         $query = Order::with(['user', 'items.product'])->latest();
 
         if ($request->filled('search')) {
-            $search = $request->search;
+            // Batasi panjang dan amankan wildcard LIKE (% dan _)
+            $search = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
             $query->where(function ($q) use ($search) {
                 $q->whereHas('user', function ($q2) use ($search) {
                     $q2->where('name', 'like', '%' . $search . '%')
@@ -32,7 +33,20 @@ class OrderController extends Controller
             $query->where('status', $request->status);
         }
 
+        if ($request->filled('payment')) {
+            $query->where('payment_method', $request->payment);
+        }
+
+        if ($request->filled('date')) {
+            try {
+                $query->whereDate('created_at', \Illuminate\Support\Carbon::parse((string) $request->date)->toDateString());
+            } catch (\Throwable $e) {
+                // tanggal tidak valid: abaikan filter
+            }
+        }
+
         $orders = $query->paginate(15)
+            ->withQueryString()
             ->through(function ($order) {
                 return [
                     'id' => $order->order_number,
@@ -45,7 +59,7 @@ class OrderController extends Controller
                     'created_at' => $order->created_at->toISOString(),
                     'items' => $order->items->map(function ($item) {
                         return [
-                            'name' => $item->product->name,
+                            'name' => $item->product?->name ?? 'Produk dihapus',
                             'quantity' => $item->quantity,
                             'price' => $item->price,
                         ];
@@ -56,8 +70,10 @@ class OrderController extends Controller
         return Inertia::render('Admin/Orders/Index', [
             'orders' => $orders,
             'filters' => [
-                'search' => $request->search,
-                'status' => $request->status,
+                'search' => (string) $request->input('search', ''),
+                'status' => (string) $request->input('status', ''),
+                'payment' => (string) $request->input('payment', ''),
+                'date' => (string) $request->input('date', ''),
             ],
         ]);
     }

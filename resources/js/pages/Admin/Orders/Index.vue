@@ -13,8 +13,9 @@
                     <label class="block text-sm font-medium text-gray-700 mb-2">Cari Pesanan</label>
                     <input 
                         v-model="searchQuery"
-                        type="text" 
-                        placeholder="ID pesanan atau nama pelanggan..."
+
+                        type="search"
+                        placeholder="No. pesanan, nama, atau email..."
                         class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
                     >
                 </div>
@@ -25,11 +26,7 @@
                         class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
                     >
                         <option value="">Semua Status</option>
-                        <option value="pending">Pending</option>
-                        <option value="processing">Diproses</option>
-                        <option value="shipped">Dikirim</option>
-                        <option value="completed">Selesai</option>
-                        <option value="cancelled">Dibatalkan</option>
+                        <option v-for="(label, value) in STATUS_TEXT" :key="value" :value="value">{{ label }}</option>
                     </select>
                 </div>
                 <div>
@@ -39,9 +36,7 @@
                         class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
                     >
                         <option value="">Semua Metode</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                        <option value="Credit Card">Credit Card</option>
-                        <option value="E-Wallet">E-Wallet</option>
+                        <option v-for="(label, value) in PAYMENT_TEXT" :key="value" :value="value">{{ label }}</option>
                     </select>
                 </div>
                 <div>
@@ -85,7 +80,13 @@
                         </tr>
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
-                        <tr v-for="order in filteredOrders" :key="order.id">
+                        <tr v-if="props.orders.data.length === 0">
+                            <td colspan="7" class="px-6 py-10 text-center text-sm text-gray-500">
+                                {{ hasFilters ? 'Tidak ada pesanan yang cocok dengan filter.' : 'Belum ada pesanan.' }}
+                                <button v-if="hasFilters" type="button" class="ml-1 font-medium text-green-600 hover:underline" @click="resetFilters">Hapus filter</button>
+                            </td>
+                        </tr>
+                        <tr v-for="order in props.orders.data" :key="order.id">
                             <td class="px-6 py-4 whitespace-nowrap">
                                 <div class="text-sm font-medium text-gray-900">{{ order.id }}</div>
                                 <div class="text-sm text-gray-500">{{ order.items.length }} item</div>
@@ -104,7 +105,7 @@
                                 </span>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
-                                <div class="text-sm text-gray-900">{{ order.payment_method }}</div>
+                                <div class="text-sm text-gray-900">{{ PAYMENT_TEXT[order.payment_method] || order.payment_method }}</div>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                 {{ formatDate(order.created_at) }}
@@ -121,13 +122,32 @@
                     </tbody>
                 </table>
             </div>
+
+            <!-- Navigasi halaman -->
+            <div v-if="props.orders.last_page > 1 || props.orders.total > 0" class="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-gray-200">
+                <p class="text-sm text-gray-600">
+                    Menampilkan {{ props.orders.from ?? 0 }}–{{ props.orders.to ?? 0 }} dari {{ props.orders.total }} pesanan
+                </p>
+                <nav v-if="props.orders.last_page > 1" class="flex flex-wrap gap-1" aria-label="Halaman pesanan">
+                    <template v-for="(link, index) in props.orders.links" :key="index">
+                        <Link
+                            v-if="link.url"
+                            :href="link.url"
+                            preserve-scroll
+                            :class="['min-w-9 h-9 px-3 inline-flex items-center justify-center rounded-md border text-sm', link.active ? 'bg-green-600 border-green-600 text-white' : 'border-gray-300 text-gray-700 hover:bg-gray-50']"
+                            :aria-current="link.active ? 'page' : undefined"
+                        ><span v-html="pageLabel(link.label)"></span></Link>
+                        <span v-else class="min-w-9 h-9 px-3 inline-flex items-center justify-center rounded-md border border-gray-200 text-sm text-gray-300" v-html="pageLabel(link.label)"></span>
+                    </template>
+                </nav>
+            </div>
         </div>
     </AdminLayout>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { ref, computed, watch, onUnmounted } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 
 interface OrderItem {
@@ -148,35 +168,87 @@ interface Order {
     items: OrderItem[];
 }
 
+interface PageLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+}
+
+interface Paginated<T> {
+    data: T[];
+    links: PageLink[];
+    from: number | null;
+    to: number | null;
+    total: number;
+    last_page: number;
+}
+
 interface Props {
-    orders: Order[];
+    orders: Paginated<Order>;
+    filters?: { search?: string; status?: string; payment?: string; date?: string };
 }
 
 const props = defineProps<Props>();
 
-const searchQuery = ref('');
-const selectedStatus = ref('');
-const selectedPayment = ref('');
-const selectedDate = ref('');
+const STATUS_TEXT: Record<string, string> = {
+    pending: 'Menunggu',
+    processing: 'Diproses',
+    shipped: 'Dikirim',
+    delivered: 'Diterima',
+    completed: 'Selesai',
+    cancelled: 'Dibatalkan',
+};
+const PAYMENT_TEXT: Record<string, string> = {
+    midtrans: 'Midtrans (otomatis)',
+    bank_transfer: 'Transfer bank',
+    cod: 'Bayar di tempat',
+};
 
-const filteredOrders = computed(() => {
-    return props.orders.filter(order => {
-        const matchesSearch = 
-            order.id.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
-            order.customer.toLowerCase().includes(searchQuery.value.toLowerCase());
-        const matchesStatus = !selectedStatus.value || order.status === selectedStatus.value;
-        const matchesPayment = !selectedPayment.value || order.payment_method === selectedPayment.value;
-        const matchesDate = !selectedDate.value || order.created_at.startsWith(selectedDate.value);
-        
-        return matchesSearch && matchesStatus && matchesPayment && matchesDate;
-    });
+// Filter dijalankan di server (sebelumnya hanya menyaring 15 pesanan di halaman ini)
+const searchQuery = ref(props.filters?.search ?? '');
+const selectedStatus = ref(props.filters?.status ?? '');
+const selectedPayment = ref(props.filters?.payment ?? '');
+const selectedDate = ref(props.filters?.date ?? '');
+
+const hasFilters = computed(() => !!(searchQuery.value || selectedStatus.value || selectedPayment.value || selectedDate.value));
+
+const applyFilters = () => {
+    const params: Record<string, string> = {};
+    if (searchQuery.value.trim()) params.search = searchQuery.value.trim();
+    if (selectedStatus.value) params.status = selectedStatus.value;
+    if (selectedPayment.value) params.payment = selectedPayment.value;
+    if (selectedDate.value) params.date = selectedDate.value;
+    router.get('/admin/orders', params, { preserveState: true, preserveScroll: true, replace: true });
+};
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+watch(searchQuery, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 400);
 });
+watch([selectedStatus, selectedPayment, selectedDate], applyFilters);
+onUnmounted(() => clearTimeout(searchTimer));
+
+const resetFilters = () => {
+    searchQuery.value = '';
+    selectedStatus.value = '';
+    selectedPayment.value = '';
+    selectedDate.value = '';
+};
+
+// Label paginasi Laravel: "&laquo; Previous" / "Next &raquo;"
+const pageLabel = (label: string) => label
+    .replace('&laquo; Previous', '&laquo; Sebelumnya')
+    .replace('Next &raquo;', 'Berikutnya &raquo;')
+    .replace('pagination.previous', '&laquo; Sebelumnya')
+    .replace('pagination.next', 'Berikutnya &raquo;');
 
 const getStatusClass = (status: string) => {
     const classes = {
         pending: 'bg-yellow-100 text-yellow-800',
         processing: 'bg-blue-100 text-blue-800',
         shipped: 'bg-purple-100 text-purple-800',
+        delivered: 'bg-teal-100 text-teal-800',
         completed: 'bg-green-100 text-green-800',
         cancelled: 'bg-red-100 text-red-800'
     };
@@ -184,14 +256,7 @@ const getStatusClass = (status: string) => {
 };
 
 const getStatusText = (status: string) => {
-    const texts = {
-        pending: 'Pending',
-        processing: 'Diproses',
-        shipped: 'Dikirim',
-        completed: 'Selesai',
-        cancelled: 'Dibatalkan'
-    };
-    return texts[status as keyof typeof texts] || status;
+    return STATUS_TEXT[status] || status;
 };
 
 const formatDate = (dateString: string) => {
