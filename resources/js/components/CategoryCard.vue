@@ -26,7 +26,7 @@ defineProps<Props>();
             <div class="relative aspect-square overflow-hidden rounded-full w-full h-full">
                 <img loading="lazy" decoding="async" 
                     :src="category.image || '/images/placeholder-category.svg'" 
-                    :alt="category.name"
+                    alt=""
                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                     @error="($event.target as HTMLImageElement).src = '/images/placeholder-category.svg'"
                 />

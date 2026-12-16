@@ -80,7 +80,7 @@ const formatEnd = (iso: string) =>
                                     loading="lazy"
                                     decoding="async"
                                     :src="product.image"
-                                    :alt="product.name"
+                                    alt=""
                                     class="aspect-square w-full rounded-lg object-cover bg-gray-100"
                                 />
                                 <span class="absolute left-1.5 top-1.5 rounded-md bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">
@@ -92,7 +92,7 @@ const formatEnd = (iso: string) =>
 
                             <div class="mt-1">
                                 <p class="text-base font-bold text-red-600">{{ formatPrice(product.salePrice) }}</p>
-                                <p class="text-xs text-gray-400 line-through">{{ formatPrice(product.originalPrice) }}</p>
+                                <p class="text-xs text-gray-500 line-through">{{ formatPrice(product.originalPrice) }}</p>
                             </div>
 
                             <p class="mt-auto pt-2 text-xs">

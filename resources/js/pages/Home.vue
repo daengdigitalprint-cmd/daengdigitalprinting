@@ -545,7 +545,7 @@ const setupCategoryTouchScrolling = () => {
                                     </div>
                                     
                                     <!-- Navigation Dots -->
-                                    <div class="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
+                                    <div class="absolute bottom-2 left-1/2 transform -translate-x-1/2 flex items-center gap-1">
                                         <button 
                                             v-for="(slider, index) in sliders" 
                                             :key="slider.id"
@@ -553,7 +553,7 @@ const setupCategoryTouchScrolling = () => {
                                             :aria-label="`Tampilkan promo ${index + 1} dari ${sliders?.length ?? 0}`"
                                             :aria-current="currentSlide === index ? 'true' : undefined"
                                             @click="handleDotClick(index)"
-                                            class="group relative"
+                                            class="group relative flex h-6 min-w-6 items-center justify-center px-1"
                                         >
                                             <div 
                                                 v-if="currentSlide === index"
@@ -659,7 +659,7 @@ const setupCategoryTouchScrolling = () => {
                                         <img loading="lazy" decoding="async" 
                                             v-if="category.image" 
                                             :src="category.image" 
-                                            :alt="category.name"
+                                            alt=""
                                             class="w-full h-full object-cover"
                                             @error="($event.target as HTMLImageElement).src = '/images/placeholder-category.svg'"
                                         />
@@ -676,6 +676,8 @@ const setupCategoryTouchScrolling = () => {
                         <div class="absolute left-0 top-1/2 transform -translate-y-1/2 flex items-center">
                             <button 
                                 @click="scrollCategorySlider('left', false)"
+                                type="button"
+                                aria-label="Geser kategori ke kiri"
                                 class="w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10 lg:w-10 lg:h-10 xl:w-12 xl:h-12 bg-white rounded-full flex items-center justify-center transition-shadow shadow-sm hover:shadow-md"
                             >
                                 <svg class="w-4 h-4 sm:w-4 sm:h-4 md:w-5 md:h-5 lg:w-5 lg:h-5 xl:w-6 xl:h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -686,6 +688,8 @@ const setupCategoryTouchScrolling = () => {
                         <div class="absolute right-0 top-1/2 transform -translate-y-1/2 flex items-center">
                             <button 
                                 @click="scrollCategorySlider('right', false)"
+                                type="button"
+                                aria-label="Geser kategori ke kanan"
                                 class="w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10 lg:w-10 lg:h-10 xl:w-12 xl:h-12 bg-white rounded-full flex items-center justify-center transition-shadow shadow-sm hover:shadow-md"
                             >
                                 <svg class="w-4 h-4 sm:w-4 sm:h-4 md:w-5 md:h-5 lg:w-5 lg:h-5 xl:w-6 xl:h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1046,16 +1050,19 @@ const setupCategoryTouchScrolling = () => {
                     :class="isSwiping ? '' : 'transition-transform duration-500 ease-in-out'"
                     :style="{ transform: sliderTransform }"
                 >
-                    <component
-                        :is="slider.link ? (slider.link.startsWith('/') ? Link : 'a') : 'div'"
+                    <div
                         v-for="(slider, sliderIndex) in sliders"
                         :key="slider.id"
-                        :href="slider.link || undefined"
-                        class="block w-full h-full flex-shrink-0"
+                        class="w-full h-full flex-shrink-0"
                         role="group"
                         aria-roledescription="slide"
-                        :aria-label="`${sliderIndex + 1} dari ${sliders.length}: ${slider.title}`"
+                        :aria-label="`${sliderIndex + 1} dari ${sliders.length}`"
                         :aria-hidden="currentSlide !== sliderIndex"
+                    >
+                    <component
+                        :is="slider.link ? (slider.link.startsWith('/') ? Link : 'a') : 'div'"
+                        :href="slider.link || undefined"
+                        class="block w-full h-full"
                         :tabindex="currentSlide === sliderIndex ? undefined : -1"
                         draggable="false"
                         @click="onSlideClick"
@@ -1073,9 +1080,10 @@ const setupCategoryTouchScrolling = () => {
                             class="w-full h-full object-cover select-none"
                         />
                         <div v-else class="w-full h-full bg-gray-200 flex items-center justify-center">
-                            <span class="text-gray-500 text-lg">{{ slider.title }}</span>
+                            <span class="text-gray-600 text-lg">{{ slider.title }}</span>
                         </div>
                     </component>
+                    </div>
                 </div>
 
                 <!-- Titik navigasi di kiri bawah, tidak menutupi isi banner -->
@@ -1084,7 +1092,7 @@ const setupCategoryTouchScrolling = () => {
                         v-for="(slider, index) in sliders"
                         :key="slider.id"
                         type="button"
-                        class="p-1"
+                        class="flex h-6 min-w-6 items-center justify-center px-1"
                         :aria-label="`Tampilkan promo ${index + 1} dari ${sliders.length}`"
                         :aria-current="currentSlide === index ? 'true' : undefined"
                         @click="handleDotClick(index)"
@@ -1123,7 +1131,7 @@ const setupCategoryTouchScrolling = () => {
                                         <img loading="lazy" decoding="async" 
                                             v-if="category.image" 
                                             :src="category.image" 
-                                            :alt="category.name"
+                                            alt=""
                                             class="w-full h-full object-cover"
                                             @error="($event.target as HTMLImageElement).src = '/images/placeholder-category.svg'"
                                         />

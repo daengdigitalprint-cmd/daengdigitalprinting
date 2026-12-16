@@ -350,11 +350,14 @@ onUnmounted(() => {
                          </Link>
                          <Link
                              href="/cart"
+                             :aria-label="safeCartCount > 0 ? `Keranjang, ${safeCartCount} barang` : 'Keranjang'"
+                             title="Keranjang"
                              class="relative p-2 hover:bg-gray-100 rounded-lg transition-colors"
                          >
-                             <ShoppingCart class="w-5 h-5 text-gray-600" />
+                             <ShoppingCart class="w-5 h-5 text-gray-600" aria-hidden="true" />
                              <span
                                  v-if="safeCartCount > 0"
+                                 aria-hidden="true"
                                  class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center"
                              >
                                  {{ safeCartCount }}
@@ -363,8 +366,8 @@ onUnmounted(() => {
                          
                          <!-- User Menu -->
                          <HeadlessMenu as="div" class="relative">
-                             <HeadlessMenuButton class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-                                 <User class="w-5 h-5 text-gray-600" />
+                             <HeadlessMenuButton class="p-2 hover:bg-gray-100 rounded-lg transition-colors" aria-label="Menu akun" title="Akun">
+                                 <User class="w-5 h-5 text-gray-600" aria-hidden="true" />
                              </HeadlessMenuButton>
                              <HeadlessMenuItems class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
                                                                    <HeadlessMenuItem v-slot="slotProps">

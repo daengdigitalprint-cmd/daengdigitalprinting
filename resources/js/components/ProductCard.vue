@@ -182,7 +182,7 @@ const handleTouchEnd = () => {
             <p
                 v-if="freeShipping"
                 :title="freeShipping.title"
-                class="mt-1 inline-flex items-center gap-1 rounded border border-green-500 px-1 py-px text-[11px] font-semibold leading-tight text-green-600"
+                class="relative mt-1 inline-flex items-center gap-1 rounded border border-green-600 px-1 py-px text-[11px] font-semibold leading-tight text-green-700"
             >
                 <Truck class="h-3 w-3" aria-hidden="true" />
                 Gratis Ongkir
