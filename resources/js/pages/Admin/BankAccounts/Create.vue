@@ -130,7 +130,7 @@ const submit = () => {
                                 <div class="flex items-center space-x-2 pt-6">
                                     <Checkbox
                                         id="is_active"
-                                        v-model:checked="form.is_active"
+                                        v-model="form.is_active"
                                     />
                                     <Label for="is_active">Aktif</Label>
                                 </div>

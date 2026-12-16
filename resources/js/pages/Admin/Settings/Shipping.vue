@@ -441,7 +441,7 @@ onMounted(async () => {
                         <div class="flex items-center space-x-2">
                             <Checkbox
                                 id="enable_rajaongkir"
-                                v-model:checked="form.enable_rajaongkir"
+                                v-model="form.enable_rajaongkir"
                             />
                             <Label for="enable_rajaongkir">Aktifkan RajaOngkir</Label>
                         </div>
@@ -571,7 +571,7 @@ onMounted(async () => {
                         <div class="flex items-center space-x-2">
                             <Checkbox
                                 id="enable_apicoid"
-                                v-model:checked="form.api_co_id_enabled"
+                                v-model="form.api_co_id_enabled"
                             />
                             <Label for="enable_apicoid">Aktifkan api.co.id</Label>
                         </div>
@@ -681,7 +681,7 @@ onMounted(async () => {
                         <div class="flex items-center space-x-2">
                             <Checkbox
                                 id="fallback_shipping"
-                                v-model:checked="form.fallback_shipping_methods"
+                                v-model="form.fallback_shipping_methods"
                             />
                             <Label for="fallback_shipping">Aktifkan Metode Pengiriman Cadangan</Label>
                         </div>
@@ -689,7 +689,7 @@ onMounted(async () => {
                         <div class="flex items-center space-x-2">
                             <Checkbox
                                 id="test_mode"
-                                v-model:checked="form.test_mode"
+                                v-model="form.test_mode"
                             />
                             <Label for="test_mode">Mode Testing</Label>
                         </div>
@@ -725,7 +725,7 @@ onMounted(async () => {
                             <div class="flex items-center space-x-2 mb-3">
                                 <Checkbox
                                     id="insurance_enabled"
-                                    v-model:checked="form.insurance_enabled"
+                                    v-model="form.insurance_enabled"
                                 />
                                 <Label for="insurance_enabled">Aktifkan Asuransi</Label>
                             </div>
