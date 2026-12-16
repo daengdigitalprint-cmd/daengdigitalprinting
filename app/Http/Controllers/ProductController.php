@@ -59,8 +59,8 @@ class ProductController extends Controller
             'id' => $product->id,
             'name' => $product->name,
             'slug' => $product->slug,
-            'price' => (float) $product->price,
-            'original_price' => $product->original_price ? (float) $product->original_price : null,
+            'price' => $product->sellingPrice(),
+            'original_price' => $product->strikePrice(),
             'image' => $product->image ? asset('storage/' . $product->image) : null,
             'stock' => $product->stock,
             'is_digital' => (bool) $product->is_digital,
@@ -125,11 +125,12 @@ class ProductController extends Controller
             'name' => $product->name,
             'slug' => $product->slug,
             'description' => $product->description,
-            'price' => (int) $product->price,
-            'original_price' => $product->original_price > $product->price ? (int) $product->original_price : null,
-            'discount' => $product->original_price && $product->price < $product->original_price
-                ? (int) round((($product->original_price - $product->price) / $product->original_price) * 100)
+            'price' => $product->sellingPrice(),
+            'original_price' => $product->strikePrice(),
+            'discount' => $product->strikePrice()
+                ? (int) round((($product->strikePrice() - $product->sellingPrice()) / $product->strikePrice()) * 100)
                 : 0,
+            'flash_sale_ends_at' => $product->currentFlashSale()?->end_at?->toIso8601String(),
             'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
             'images' => $product->images ? collect($product->images)->map(function ($image) {
                 return asset('storage/' . $image);
@@ -197,10 +198,10 @@ class ProductController extends Controller
                     'name' => $relatedProduct->name,
                     'slug' => $relatedProduct->slug,
                     'description' => $relatedProduct->excerpt(),
-                    'price' => (int) $relatedProduct->price,
-                    'original_price' => $relatedProduct->original_price > $relatedProduct->price ? (int) $relatedProduct->original_price : null,
-                    'discount' => $relatedProduct->original_price > $relatedProduct->price && $relatedProduct->original_price > 0
-                        ? (int) round((($relatedProduct->original_price - $relatedProduct->price) / $relatedProduct->original_price) * 100)
+                    'price' => $relatedProduct->sellingPrice(),
+                    'original_price' => $relatedProduct->strikePrice(),
+                    'discount' => $relatedProduct->strikePrice()
+                        ? (int) round((($relatedProduct->strikePrice() - $relatedProduct->sellingPrice()) / $relatedProduct->strikePrice()) * 100)
                         : 0,
                     'image' => $relatedProduct->image ? asset('storage/' . $relatedProduct->image) : '/images/placeholder-product.svg',
                     'stock' => $relatedProduct->stock,
@@ -226,7 +227,7 @@ class ProductController extends Controller
                 'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
                 'url' => route('products.show', $product->slug),
                 'type' => 'product',
-                'price' => $product->price,
+                'price' => $product->sellingPrice(),
             ]
         ]);
     }

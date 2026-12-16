@@ -111,6 +111,37 @@ class Product extends Model
         return $query->where('is_active', true);
     }
 
+    /**
+     * Flash sale yang sedang berlaku untuk produk ini, atau null.
+     * Hanya dihitung jika harga flash lebih murah dari harga normal.
+     */
+    public function currentFlashSale(): ?FlashSale
+    {
+        return FlashSale::runningByProduct()->get($this->id);
+    }
+
+    /** Harga yang benar-benar dibayar pembeli saat ini (flash sale atau normal). */
+    public function sellingPrice(): int
+    {
+        $flash = $this->currentFlashSale();
+
+        return $flash ? (int) $flash->discount_price : (int) $this->price;
+    }
+
+    /**
+     * Harga coret: harga normal saat flash sale, atau harga asli jika lebih
+     * tinggi dari harga jual. Null jika tidak ada potongan.
+     */
+    public function strikePrice(): ?int
+    {
+        $selling = $this->sellingPrice();
+        $reference = $this->currentFlashSale()
+            ? max((int) $this->price, (int) $this->original_price)
+            : (int) $this->original_price;
+
+        return $reference > $selling ? $reference : null;
+    }
+
     public function scopeFeatured($query)
     {
         return $query->where('is_featured', true);

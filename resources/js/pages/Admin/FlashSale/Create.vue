@@ -40,6 +40,7 @@
             <div v-if="form.product_id === 0" class="mt-2 text-sm text-red-600">
               Silakan pilih produk untuk flash sale
             </div>
+            <p v-if="errors.product_id" class="mt-2 text-sm text-red-600" role="alert">{{ errors.product_id }}</p>
           </div>
 
           <!-- Harga Diskon -->
@@ -50,18 +51,26 @@
             <input 
               v-model="form.discount_price"
               type="number"
-              min="0"
-              step="1000"
+              inputmode="numeric"
+              min="1"
+              step="1"
               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+              :class="{ 'border-red-500': errors.discount_price || priceNotCheaper }"
               placeholder="Masukkan harga diskon"
               required
             />
+            <p v-if="selectedProduct" class="mt-1 text-sm text-gray-500">
+              Harga normal: {{ formatPrice(Number(selectedProduct.price)) }}
+              <span v-if="discountPercent > 0" class="text-green-700 font-medium">(hemat {{ discountPercent }}%)</span>
+            </p>
+            <p v-if="priceNotCheaper" class="mt-1 text-sm text-red-600">Harga flash sale harus lebih murah dari harga normal.</p>
+            <p v-else-if="errors.discount_price" class="mt-1 text-sm text-red-600" role="alert">{{ errors.discount_price }}</p>
           </div>
 
           <!-- Waktu Mulai -->
           <div class="mb-6">
             <label class="block text-sm font-medium text-gray-700 mb-2">
-              Waktu Mulai
+              Waktu Mulai (WITA)
             </label>
             <input 
               v-model="form.start_at"
@@ -74,7 +83,7 @@
           <!-- Waktu Selesai -->
           <div class="mb-6">
             <label class="block text-sm font-medium text-gray-700 mb-2">
-              Waktu Selesai
+              Waktu Selesai (WITA)
             </label>
             <input 
               v-model="form.end_at"
@@ -82,6 +91,7 @@
               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
               required
             />
+            <p v-if="errors.end_at" class="mt-1 text-sm text-red-600" role="alert">{{ errors.end_at }}</p>
           </div>
 
           <!-- Status Aktif -->
@@ -119,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 
@@ -155,14 +165,28 @@ const formatPrice = (price: number) => {
     }).format(price);
 };
 
+const errors = ref<Record<string, string>>({});
+const selectedProduct = computed(() => props.products.find((p) => p.id === Number(form.value.product_id)));
+const priceNotCheaper = computed(() =>
+  !!selectedProduct.value && form.value.discount_price !== '' && Number(form.value.discount_price) >= Number(selectedProduct.value.price),
+);
+const discountPercent = computed(() => {
+  const normal = Number(selectedProduct.value?.price || 0);
+  const sale = Number(form.value.discount_price || 0);
+  return normal > 0 && sale > 0 && sale < normal ? Math.round(((normal - sale) / normal) * 100) : 0;
+});
+
 const submitForm = () => {
+  if (priceNotCheaper.value) return;
   isSubmitting.value = true;
+  errors.value = {};
   
   router.post('/admin/flash-sales', form.value, {
     onSuccess: () => {
       isSubmitting.value = false;
     },
-    onError: () => {
+    onError: (e) => {
+      errors.value = e as Record<string, string>;
       isSubmitting.value = false;
     },
   });

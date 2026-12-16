@@ -11,14 +11,18 @@ class PromoController extends Controller
 {
     public function index()
     {
-        // Ambil produk yang memiliki original_price (potongan harga)
+        // Produk dengan potongan harga: harga asli lebih tinggi, atau flash sale berjalan
+        $flashProductIds = \App\Models\FlashSale::runningByProduct()->keys();
         $promoProducts = Product::with('category')
             ->active()
-            ->whereNotNull('original_price')
-            ->where('original_price', '>', 0)
+            ->where(fn ($q) => $q->whereColumn('original_price', '>', 'price')
+                ->orWhereIn('id', $flashProductIds))
             ->get()
+            ->filter(fn ($product) => $product->strikePrice() !== null)
+            ->values()
             ->map(function ($product) {
-                $discountPercentage = round((($product->original_price - $product->price) / $product->original_price) * 100);
+                $strike = $product->strikePrice();
+                $discountPercentage = round((($strike - $product->sellingPrice()) / $strike) * 100);
                 $user = auth()->user();
                 $isLiked = $user ? $user->likedProducts()->where('product_id', $product->id)->exists() : false;
                 
@@ -26,8 +30,8 @@ class PromoController extends Controller
                     'id' => $product->id,
                     'name' => $product->name,
                     'slug' => $product->slug,
-                    'price' => $product->price,
-                    'originalPrice' => $product->original_price,
+                    'price' => $product->sellingPrice(),
+                    'originalPrice' => $strike,
                     'discount' => $discountPercentage,
                     'rating' => null, // Rating akan diambil dari review produk nanti
                     'soldCount' => null, // Sold count akan diambil dari data penjualan nanti

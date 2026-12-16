@@ -16,7 +16,7 @@ class SEO
             'image' => $product->image,
             'url' => route('products.show', $product->slug),
             'type' => 'product',
-            'price' => $product->price,
+            'price' => $product->sellingPrice(),
             'currency' => 'IDR',
         ];
     }
@@ -65,7 +65,7 @@ class SEO
             'sku' => $product->id,
             'offers' => [
                 '@type' => 'Offer',
-                'price' => $product->price,
+                'price' => $product->sellingPrice(),
                 'priceCurrency' => 'IDR',
                 'availability' => $product->stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
                 'url' => route('products.show', $product->slug),

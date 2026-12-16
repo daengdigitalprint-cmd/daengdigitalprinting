@@ -95,8 +95,9 @@ class CartController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'slug' => $product->slug,
-                'price' => (int) $product->price,
-                'original_price' => $product->original_price ? (int) $product->original_price : null,
+                // Harga jual saat ini (termasuk flash sale yang sedang berjalan)
+                'price' => $product->sellingPrice(),
+                'original_price' => $product->strikePrice(),
                 // Produk digital tidak punya stok fisik
                 'stock' => $product->is_digital ? null : (int) $product->stock,
                 'weight' => $product->weight,
@@ -122,8 +123,8 @@ class CartController extends Controller
                 'id' => $p->id,
                 'name' => $p->name,
                 'slug' => $p->slug,
-                'price' => (float) $p->price,
-                'original_price' => $p->original_price ? (float) $p->original_price : null,
+                'price' => $p->sellingPrice(),
+                'original_price' => $p->strikePrice(),
                 'image' => $p->image_url,
                 'stock' => (int) $p->stock,
                 'is_digital' => (bool) $p->is_digital,

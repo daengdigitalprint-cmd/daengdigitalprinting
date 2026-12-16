@@ -33,7 +33,7 @@ class Cart extends Model
 
     public function getTotalPriceAttribute()
     {
-        return $this->quantity * $this->product->price;
+        return $this->quantity * $this->product->sellingPrice();
     }
 
     public function scopeForSession($query, string $sessionId)

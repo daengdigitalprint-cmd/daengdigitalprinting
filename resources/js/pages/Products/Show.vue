@@ -24,6 +24,7 @@ interface Product {
     price: number;
     original_price?: number | null;
     discount?: number;
+    flash_sale_ends_at?: string | null;
     image: string;
     images: string[];
     rating: number;
@@ -533,6 +534,11 @@ const jsonLd = computed(() => {
                         -{{ discountPercentage }}%
                     </span>
                 </div>
+
+                <!-- Flash sale yang sedang berjalan -->
+                <p v-if="product.flash_sale_ends_at" class="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-red-600 to-orange-500 px-2.5 py-1 text-xs font-semibold text-white">
+                    ⚡ Harga Flash Sale, berlaku s/d {{ new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' }).format(new Date(product.flash_sale_ends_at)) }} WITA
+                </p>
 
                 <!-- Product Name -->
                 <h1 class="text-lg font-bold text-gray-900">{{ product.name }}</h1>

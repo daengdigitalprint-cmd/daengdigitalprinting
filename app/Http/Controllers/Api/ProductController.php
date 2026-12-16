@@ -33,7 +33,7 @@ class ProductController extends Controller
                     'name' => $product->name,
                     'slug' => $product->slug,
                     'description' => $product->excerpt(),
-                    'price' => $product->price,
+                    'price' => $product->sellingPrice(),
                     'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
                     'stock' => $product->stock,
                     'category' => [

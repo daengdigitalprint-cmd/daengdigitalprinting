@@ -20,9 +20,9 @@ class WhatsAppHelper
             '{product_url}'
         ], [
             $product->name,
-            self::formatPrice($product->price),
+            self::formatPrice($product->sellingPrice()),
             $quantity,
-            self::formatPrice($product->price * $quantity),
+            self::formatPrice($product->sellingPrice() * $quantity),
             request()->url()
         ], $template);
         

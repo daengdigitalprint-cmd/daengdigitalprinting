@@ -37,15 +37,13 @@ interface FlashSaleProduct {
     id: number;
     name: string;
     slug?: string;
-    model: string;
     originalPrice: number;
     salePrice: number;
     discount: number;
     image: string;
-    stock: number;
-    status: string;
-    statusColor: 'red' | 'orange' | 'green';
-    hasVideo: boolean;
+    stockLeft: number | null;
+    lowStock: boolean;
+    soldOut: boolean;
     endAt: string;
 }
 
@@ -1161,6 +1159,9 @@ const setupCategoryTouchScrolling = () => {
             </div>
         </section>
 
+        <!-- Flash Sale Section: sebelum Produk Pilihan agar promo terlihat lebih awal -->
+        <FlashSaleSection :flashSales="flashSales" />
+
         <!-- Featured Products Section -->
         <div class="px-4 py-3">
             <div class="flex items-center justify-between mb-3">
@@ -1189,8 +1190,6 @@ const setupCategoryTouchScrolling = () => {
             </div>
         </div>
 
-        <!-- Flash Sale Section -->
-        <FlashSaleSection :flashSales="flashSales" />
 
         <!-- Digital Products Section -->
         <div v-if="digitalProducts && digitalProducts.length > 0" class="px-4 py-3">

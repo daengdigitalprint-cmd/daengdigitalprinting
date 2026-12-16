@@ -11,6 +11,8 @@ use Inertia\Response;
 
 class FlashSaleController extends Controller
 {
+    private const SHOP_TZ = 'Asia/Makassar';
+
     public function index(): Response
     {
         $now = now();
@@ -25,11 +27,13 @@ class FlashSaleController extends Controller
                 'id' => $flashSale->id,
                 'product_id' => $flashSale->product_id,
                 'discount_price' => (float) $flashSale->discount_price,
+                // Harga flash tidak lebih murah dari harga normal: tidak ditampilkan di toko
+                'not_cheaper' => $flashSale->product && (float) $flashSale->discount_price >= (float) $flashSale->product->price,
                 'start_at' => $flashSale->start_at,
                 'end_at' => $flashSale->end_at,
                 'is_active' => $flashSale->is_active,
                 'product' => [
-                    'id' => $flashSale->product->id,
+                    'id' => $flashSale->product?->id,
                     'name' => $flashSale->product?->name ?? 'Produk dihapus',
                     'price' => (float) ($flashSale->product?->price ?? 0),
                     'image' => $flashSale->product?->image ? asset('storage/' . $flashSale->product->image) : '/images/placeholder-product.svg',
@@ -65,11 +69,22 @@ class FlashSaleController extends Controller
     {
         $validated = $request->validate([
             'product_id' => 'required|exists:products,id',
-            'discount_price' => 'required|numeric|min:0',
+            'discount_price' => [
+                'required', 'numeric', 'min:1',
+                function ($attribute, $value, $fail) use ($request) {
+                    $product = \App\Models\Product::find($request->input('product_id'));
+                    if ($product && (float) $value >= (float) $product->price) {
+                        $fail('Harga flash sale harus lebih murah dari harga normal produk (Rp ' . number_format((float) $product->price, 0, ',', '.') . ').');
+                    }
+                },
+            ],
             'start_at' => 'required|date',
             'end_at' => 'required|date|after:start_at',
             'is_active' => 'boolean',
         ]);
+        // Jam di form admin adalah jam toko (WITA); disimpan sebagai UTC seperti waktu lain di aplikasi
+        $validated['start_at'] = \Illuminate\Support\Carbon::parse($validated['start_at'], self::SHOP_TZ)->utc();
+        $validated['end_at'] = \Illuminate\Support\Carbon::parse($validated['end_at'], self::SHOP_TZ)->utc();
         FlashSale::create($validated);
         return redirect()->route('admin.flash-sales.index')->with('success', 'Flash sale berhasil ditambahkan');
     }
@@ -110,11 +125,22 @@ class FlashSaleController extends Controller
     {
         $validated = $request->validate([
             'product_id' => 'required|exists:products,id',
-            'discount_price' => 'required|numeric|min:0',
+            'discount_price' => [
+                'required', 'numeric', 'min:1',
+                function ($attribute, $value, $fail) use ($request) {
+                    $product = \App\Models\Product::find($request->input('product_id'));
+                    if ($product && (float) $value >= (float) $product->price) {
+                        $fail('Harga flash sale harus lebih murah dari harga normal produk (Rp ' . number_format((float) $product->price, 0, ',', '.') . ').');
+                    }
+                },
+            ],
             'start_at' => 'required|date',
             'end_at' => 'required|date|after:start_at',
             'is_active' => 'boolean',
         ]);
+        // Jam di form admin adalah jam toko (WITA); disimpan sebagai UTC seperti waktu lain di aplikasi
+        $validated['start_at'] = \Illuminate\Support\Carbon::parse($validated['start_at'], self::SHOP_TZ)->utc();
+        $validated['end_at'] = \Illuminate\Support\Carbon::parse($validated['end_at'], self::SHOP_TZ)->utc();
         $flashSale->update($validated);
         return redirect()->route('admin.flash-sales.index')->with('success', 'Flash sale berhasil diperbarui');
     }

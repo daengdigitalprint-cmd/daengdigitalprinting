@@ -74,7 +74,7 @@ const PHASE: Record<string, { label: string; class: string }> = {
 };
 
 const formatDate = (date: string) => {
-  return new Date(date).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+  return new Date(date).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Makassar' }) + ' WITA';
 };
 
 const formatPrice = (price: number) => {

@@ -48,8 +48,8 @@ class ProductLikeController extends Controller
             ->orderByPivot('created_at', 'desc')
             ->get()
             ->map(function ($product) {
-                $price = (float) $product->price;
-                $originalPrice = (float) $product->original_price;
+                $price = (float) $product->sellingPrice();
+                $originalPrice = (float) ($product->strikePrice() ?? 0);
 
                 return [
                     'id' => $product->id,

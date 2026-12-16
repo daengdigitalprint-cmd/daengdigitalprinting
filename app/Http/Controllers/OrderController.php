@@ -258,8 +258,8 @@ class OrderController extends Controller
                     'id' => $product->id,
                     'name' => $product->name,
                     'slug' => $product->slug,
-                    'price' => (int) $product->price,
-                    'original_price' => $product->original_price && $product->original_price > $product->price ? (int) $product->original_price : null,
+                    'price' => $product->sellingPrice(),
+                    'original_price' => $product->strikePrice(),
                     'image' => $product->image_url,
                     'image_url' => $product->image_url,
                     'stock' => $product->is_digital ? null : (int) $product->stock,
@@ -464,7 +464,8 @@ class OrderController extends Controller
                 if ($product->is_digital) {
                     $quantity = 1; // file yang sama cukup dibeli sekali
                 }
-                $price = (int) $product->price;
+                // Harga dari server, termasuk flash sale yang sedang berjalan
+                $price = $product->sellingPrice();
                 $subtotal += $price * $quantity;
                 $allDigital = $allDigital && (bool) $product->is_digital;
                 $orderItems[] = ['product_id' => $productId, 'quantity' => $quantity, 'price' => $price];

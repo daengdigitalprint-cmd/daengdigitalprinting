@@ -2,6 +2,8 @@
 
 return [
     'accepted' => ':Attribute harus disetujui.',
+    'after' => ':Attribute harus setelah :date.',
+    'date' => ':Attribute harus berupa tanggal yang valid.',
     'boolean' => ':Attribute harus bernilai ya atau tidak.',
     'confirmed' => 'Konfirmasi :attribute tidak cocok.',
     'digits' => ':Attribute harus berupa :digits digit angka.',
@@ -36,6 +38,10 @@ return [
     'unique' => ':Attribute sudah terdaftar.',
 
     'attributes' => [
+        'discount_price' => 'harga flash sale',
+        'start_at' => 'waktu mulai',
+        'end_at' => 'waktu berakhir',
+        'product_id' => 'produk',
         'name' => 'nama',
         'email' => 'email',
         'password' => 'password',

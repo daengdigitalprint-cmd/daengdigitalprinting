@@ -31,8 +31,8 @@ class HomeController extends Controller
                     'name' => $product->name,
                     'slug' => $product->slug,
                     'description' => $product->excerpt(),
-                    'price' => $product->price,
-                    'original_price' => $product->original_price,
+                    'price' => $product->sellingPrice(),
+                    'original_price' => $product->strikePrice(),
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
                     'stock' => $product->stock,
                     'isLiked' => in_array($product->id, $likedProductIds),
@@ -55,8 +55,8 @@ class HomeController extends Controller
                     'name' => $product->name,
                     'slug' => $product->slug,
                     'description' => $product->excerpt(),
-                    'price' => $product->price,
-                    'original_price' => $product->original_price,
+                    'price' => $product->sellingPrice(),
+                    'original_price' => $product->strikePrice(),
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
                     'stock' => $product->stock,
                     'isLiked' => in_array($product->id, $likedProductIds),
@@ -81,48 +81,34 @@ class HomeController extends Controller
                 ];
             });
 
-        $flashSales = FlashSale::with('product')
-            ->where('is_active', true)
-            // Lewati flash sale yang produknya sudah dihapus atau nonaktif
-            ->whereHas('product', fn ($q) => $q->where('is_active', true))
-            ->where('start_at', '<=', now())
-            ->where('end_at', '>=', now())
-            ->take(6)
+        // Flash sale yang sedang berjalan, yang paling cepat berakhir di depan.
+        // Hanya yang harga flash-nya benar-benar lebih murah (lihat FlashSale::running).
+        $flashSales = FlashSale::running()
+            ->with('product')
+            ->orderBy('end_at')
             ->get()
+            ->unique('product_id')
+            ->take(10)
+            ->values()
             ->map(function ($flashSale) {
                 $product = $flashSale->product;
-                $originalPrice = $product->original_price ?: $product->price;
-                $discountPrice = $flashSale->discount_price;
-                $discountPercentage = $originalPrice > 0
-                    ? max(0, round((($originalPrice - $discountPrice) / $originalPrice) * 100))
-                    : 0;
-
-                $stockPercentage = min(100, ($product->stock / 100) * 100);
-                $statusColor = 'green';
-                $status = 'Beli sekarang';
-
-                if ($stockPercentage <= 20) {
-                    $statusColor = 'red';
-                    $status = 'Sisa ' . $product->stock . ' 🔥';
-                } elseif ($stockPercentage <= 50) {
-                    $statusColor = 'orange';
-                    $status = 'Cepat habis';
-                }
+                $salePrice = (int) $flashSale->discount_price;
+                $normalPrice = max((int) $product->price, (int) $product->original_price);
+                $stock = $product->is_digital ? null : (int) $product->stock;
 
                 return [
                     'id' => $product->id,
                     'name' => $product->name,
                     'slug' => $product->slug,
-                    'model' => $product->excerpt(60) ?: $product->name,
-                    'originalPrice' => $originalPrice,
-                    'salePrice' => $discountPrice,
-                    'discount' => $discountPercentage,
+                    'originalPrice' => $normalPrice,
+                    'salePrice' => $salePrice,
+                    'discount' => (int) round((($normalPrice - $salePrice) / $normalPrice) * 100),
                     'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
-                    'stock' => $stockPercentage,
-                    'status' => $status,
-                    'statusColor' => $statusColor,
-                    'hasVideo' => false,
-                    'endAt' => $flashSale->end_at,
+                    // Stok asli; label "Sisa X" hanya bila memang tinggal sedikit
+                    'stockLeft' => $stock,
+                    'lowStock' => $stock !== null && $stock > 0 && $stock <= 20,
+                    'soldOut' => $stock === 0,
+                    'endAt' => $flashSale->end_at->toIso8601String(),
                 ];
             });
 
@@ -164,8 +150,8 @@ class HomeController extends Controller
                     'name' => $product->name,
                     'slug' => $product->slug,
                     'description' => $product->excerpt(),
-                    'price' => $product->price,
-                    'original_price' => $product->original_price,
+                    'price' => $product->sellingPrice(),
+                    'original_price' => $product->strikePrice(),
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
                     'stock' => $product->stock,
                     'isLiked' => in_array($product->id, $likedProductIds),
