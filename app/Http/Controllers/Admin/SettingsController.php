@@ -52,6 +52,7 @@ class SettingsController extends Controller
                 'is_production' => config('midtrans.is_production'),
                 'is_sanitized' => config('midtrans.is_sanitized'),
                 'is_3ds' => config('midtrans.is_3ds'),
+                'sandbox_on_live' => (bool) config('midtrans.sandbox_on_live'),
             ],
             'rajaOngkir' => $rajaOngkirStatus
         ]);
@@ -90,6 +91,7 @@ class SettingsController extends Controller
         $this->updateEnvironmentFile('MIDTRANS_IS_PRODUCTION', $request->is_production ? 'true' : 'false');
         $this->updateEnvironmentFile('MIDTRANS_IS_SANITIZED', $request->is_sanitized ? 'true' : 'false');
         $this->updateEnvironmentFile('MIDTRANS_IS_3DS', $request->is_3ds ? 'true' : 'false');
+        $this->updateEnvironmentFile('MIDTRANS_SANDBOX_ON_LIVE', $request->boolean('sandbox_on_live') ? 'true' : 'false');
 
         // Clear config cache
         Artisan::call('config:clear');
@@ -108,6 +110,7 @@ class SettingsController extends Controller
         'MIDTRANS_IS_PRODUCTION',
         'MIDTRANS_IS_SANITIZED',
         'MIDTRANS_IS_3DS',
+        'MIDTRANS_SANDBOX_ON_LIVE',
     ];
 
     private function updateEnvironmentFile($key, $value)

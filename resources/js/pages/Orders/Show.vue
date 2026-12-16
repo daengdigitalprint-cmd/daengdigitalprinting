@@ -61,6 +61,7 @@ interface Props {
     whatsappNumber: string | null;
     storeEmail?: string | null;
     midtransClientKey?: string;
+    paymentTestMode?: boolean;
     midtransSnapUrl?: string;
 }
 
@@ -514,6 +515,7 @@ const proofEmailUrl = computed(() =>
 
                                 <!-- Belum bayar: Midtrans -->
                                 <div v-if="canPay && isMidtrans" class="space-y-2">
+                                    <p v-if="paymentTestMode" role="note" class=" rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><strong>MODE UJI COBA</strong> – pembayaran VA/QRIS di sini tidak sungguhan dan tidak akan diproses.</p>
                                     <!-- Nomor VA / kode bayar yang sudah dibuat Midtrans -->
                                     <div v-if="order.payment_code" class="bg-amber-50 rounded-xl p-4 border border-amber-100 mb-2">
                                         <p class="text-xs text-amber-800">{{ order.payment_code.label }}</p>

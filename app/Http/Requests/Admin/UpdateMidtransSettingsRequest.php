@@ -26,6 +26,7 @@ class UpdateMidtransSettingsRequest extends FormRequest
             'is_production' => ['required', 'boolean'],
             'is_sanitized' => ['required', 'boolean'],
             'is_3ds' => ['required', 'boolean'],
+            'sandbox_on_live' => ['sometimes', 'boolean'],
         ];
     }
 

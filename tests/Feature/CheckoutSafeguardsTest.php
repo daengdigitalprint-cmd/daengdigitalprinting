@@ -84,3 +84,19 @@ test('guest can order without email using store pickup; sandbox Midtrans is refu
     $this->postJson('/checkout/store', $payload('midtrans'))->assertStatus(422);
     expect(\App\Models\Order::count())->toBe(1);
 });
+
+test('test mode lets the owner try sandbox Midtrans on the live site, clearly marked', function () {
+    sandboxKeys();
+    app()->detectEnvironment(fn () => 'production');
+    expect(Payments::midtransAvailable())->toBeFalse()
+        ->and(Payments::testMode())->toBeFalse();
+
+    config(['midtrans.sandbox_on_live' => true]);
+    expect(Payments::midtransAvailable())->toBeTrue()
+        ->and(Payments::testMode())->toBeTrue()
+        ->and(collect(Payments::setupIssues())->pluck('message')->first())->toContain('Mode uji coba');
+
+    // Dengan kunci production, mode uji coba tidak berlaku lagi
+    config(['midtrans.is_production' => true]);
+    expect(Payments::testMode())->toBeFalse();
+});

@@ -311,6 +311,16 @@
                                 </div>
                             </div>
 
+                            <div v-if="!midtransForm.is_production" class="rounded-lg border border-amber-300 bg-amber-50 p-3">
+                                <div class="flex items-start">
+                                    <input id="sandbox_on_live" v-model="midtransForm.sandbox_on_live" type="checkbox" class="mt-0.5 w-4 h-4 text-amber-600 border-gray-300 rounded focus:ring-amber-500" />
+                                    <label for="sandbox_on_live" class="ml-2 block text-sm text-amber-900">
+                                        <span class="font-semibold">Mode uji coba di situs live</span><br>
+                                        Tampilkan VA/QRIS sandbox ke pembeli untuk menguji alur bayar. Pembayarannya tidak sungguhan dan checkout diberi label "MODE UJI COBA". Matikan setelah selesai menguji.
+                                    </label>
+                                </div>
+                            </div>
+
                             <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600">
                                 <p class="font-bold mb-1">Notification URL:</p>
                                 <p class="font-mono break-all">{{ app.url }}/midtrans/notification</p>
@@ -418,6 +428,7 @@ interface Props {
         is_production: boolean;
         is_sanitized: boolean;
         is_3ds: boolean;
+        sandbox_on_live?: boolean;
     };
 }
 
@@ -580,6 +591,7 @@ const midtransForm = reactive({
     is_production: props.midtrans.is_production,
     is_sanitized: props.midtrans.is_sanitized,
     is_3ds: props.midtrans.is_3ds,
+    sandbox_on_live: props.midtrans.sandbox_on_live ?? false,
 });
 
 const midtransErrors = ref<Record<string, string>>({});
@@ -597,6 +609,7 @@ const updateMidtrans = async () => {
             is_production: midtransForm.is_production,
             is_sanitized: midtransForm.is_sanitized,
             is_3ds: midtransForm.is_3ds,
+            sandbox_on_live: midtransForm.sandbox_on_live,
         }).post('/admin/settings/midtrans', {
             onError: (errors: any) => {
                 midtransErrors.value = errors;

@@ -19,8 +19,22 @@ class Payments
             return false;
         }
 
-        // Sandbox tetap boleh di lokal/staging untuk pengujian
-        return (bool) config('midtrans.is_production') || !app()->environment('production');
+        // Sandbox tetap boleh di lokal/staging untuk pengujian, dan di situs
+        // live hanya bila pemilik toko menyalakan mode uji coba.
+        return (bool) config('midtrans.is_production')
+            || !app()->environment('production')
+            || (bool) config('midtrans.sandbox_on_live');
+    }
+
+    /**
+     * Pembayaran Midtrans yang ditawarkan di situs live bukan pembayaran
+     * sungguhan (kunci sandbox lewat mode uji coba).
+     */
+    public static function testMode(): bool
+    {
+        return app()->environment('production')
+            && !(bool) config('midtrans.is_production')
+            && self::midtransAvailable();
     }
 
     public static function hasManualTransfer(): bool
@@ -38,7 +52,12 @@ class Payments
     {
         $issues = [];
 
-        if (app()->environment('production') && !(bool) config('midtrans.is_production')) {
+        if (self::testMode()) {
+            $issues[] = [
+                'message' => 'Mode uji coba Midtrans sedang menyala: pembeli mendapat VA/QRIS sandbox yang tidak bisa dibayar sungguhan. Matikan setelah selesai menguji, atau isi kunci production.',
+                'href' => '/admin/settings',
+            ];
+        } elseif (app()->environment('production') && !(bool) config('midtrans.is_production')) {
             $issues[] = [
                 'message' => 'Pembayaran otomatis (VA/QRIS) disembunyikan: kunci Midtrans masih mode uji coba (sandbox). Isi kunci production agar pembeli bisa bayar otomatis.',
                 'href' => '/admin/settings',

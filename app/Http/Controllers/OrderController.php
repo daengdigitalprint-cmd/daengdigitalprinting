@@ -344,6 +344,7 @@ class OrderController extends Controller
             'originCityId' => config('shipping.default_origin_city_id', 151),
             // Kunci sandbox tidak ditawarkan di situs live (kode bayar palsu)
             'midtransAvailable' => \App\Support\Payments::midtransAvailable(),
+            'paymentTestMode' => \App\Support\Payments::testMode(),
             'midtransClientKey' => \App\Support\Payments::midtransAvailable() ? config('midtrans.client_key') : '',
             'midtransSnapUrl' => config('midtrans.snap_url'),
         ];
@@ -844,6 +845,7 @@ class OrderController extends Controller
             'whatsappNumber' => $this->storeWhatsappNumber(),
             'storeEmail' => config('store.contact.email') ?: null,
             'midtransClientKey' => config('midtrans.client_key'),
+            'paymentTestMode' => \App\Support\Payments::testMode(),
             'midtransSnapUrl' => config('midtrans.snap_url'),
         ])->withViewData([
             'meta' => [

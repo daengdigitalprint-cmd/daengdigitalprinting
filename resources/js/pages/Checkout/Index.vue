@@ -65,6 +65,7 @@ interface Props {
     midtransClientKey?: string;
     midtransSnapUrl?: string;
     midtransAvailable?: boolean;
+    paymentTestMode?: boolean;
     isGuest?: boolean;
     itemNotices?: string[];
 }
@@ -2136,6 +2137,7 @@ const goToVouchers = () => {
                     <!-- Metode pembayaran: satu baris, pilihan lengkap di lembar bawah -->
                     <section aria-labelledby="co-payment-title" class="bg-white rounded-2xl border border-gray-100">
                         <h2 id="co-payment-title" class="px-4 pt-3 text-xs font-bold uppercase tracking-wide text-gray-500">Metode Pembayaran</h2>
+                        <p v-if="paymentTestMode" role="note" class="mx-4 mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><strong>MODE UJI COBA</strong> – pembayaran VA/QRIS di sini tidak sungguhan dan tidak akan diproses.</p>
                         <p v-if="noPaymentAvailable" role="alert" class="mx-4 my-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                             Toko belum bisa menerima pembayaran online. Silakan hubungi toko untuk memesan.
                         </p>
@@ -2355,6 +2357,7 @@ const goToVouchers = () => {
                 </div>
                 <div class="overflow-y-auto">
                     <template v-if="midtransAvailable">
+                    <p v-if="paymentTestMode" role="note" class="mx-4 mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><strong>MODE UJI COBA</strong> – pembayaran VA/QRIS di sini tidak sungguhan dan tidak akan diproses.</p>
                     <p id="pay-auto-title" class="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-gray-500">Dicek otomatis</p>
                     <ul class="divide-y divide-gray-100" role="radiogroup" aria-labelledby="pay-auto-title">
                         <li v-for="payment in midtransPayments" :key="payment.id">

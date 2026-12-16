@@ -16,6 +16,11 @@ return [
     'is_sanitized' => env('MIDTRANS_IS_SANITIZED', true),
     'is_3ds' => env('MIDTRANS_IS_3DS', true),
 
+    // Mode uji coba: izinkan kunci sandbox dipakai di situs live (APP_ENV=production).
+    // Hanya untuk pengujian oleh pemilik toko; checkout menampilkan label
+    // "MODE UJI COBA" selama aktif. Tidak berpengaruh bila is_production = true.
+    'sandbox_on_live' => filter_var(env('MIDTRANS_SANDBOX_ON_LIVE', false), FILTER_VALIDATE_BOOLEAN),
+
     // Snap URLs
     'snap_url' => filter_var(env('MIDTRANS_IS_PRODUCTION', false), FILTER_VALIDATE_BOOLEAN)
         ? 'https://app.midtrans.com/snap/snap.js'
