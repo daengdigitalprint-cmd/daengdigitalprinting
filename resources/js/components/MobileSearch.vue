@@ -188,7 +188,10 @@ onBeforeUnmount(() => {
                 name="search"
                 enterkeyhint="search"
                 autocomplete="off"
+                role="combobox"
                 aria-label="Cari produk"
+                aria-autocomplete="list"
+                aria-haspopup="dialog"
                 aria-controls="mobile-search-panel"
                 :aria-expanded="isOpen"
                 :placeholder="placeholder"
@@ -211,6 +214,8 @@ onBeforeUnmount(() => {
         <div
             v-if="isOpen"
             id="mobile-search-panel"
+            role="dialog"
+            aria-label="Saran pencarian"
             class="lg:hidden fixed inset-x-0 bottom-0 top-14 z-[55] max-w-md mx-auto bg-white overflow-y-auto overscroll-contain sm:border-x sm:border-gray-200"
         >
             <!-- Mengetik: saran kategori dan produk -->

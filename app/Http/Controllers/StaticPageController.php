@@ -58,13 +58,53 @@ class StaticPageController extends Controller
 
     public function privacyPolicy(): Response
     {
-        return Inertia::render('StaticPages/PrivacyPolicy')->withViewData([
+        return Inertia::render('StaticPages/PrivacyPolicy', [
+            'contact' => $this->policyContact(),
+        ])->withViewData([
             'meta' => [
-                'title' => 'Kebijakan Privasi - ' . config('app.name'),
-                'description' => 'Kebijakan privasi ' . config('app.name') . '. Pelajari bagaimana kami melindungi data dan informasi pribadi Anda.',
+                'title' => 'Kebijakan Privasi & Perlindungan Data - ' . config('app.name'),
+                'description' => 'Kebijakan privasi ' . config('app.name') . ' Makassar: data yang kami kumpulkan saat Anda memesan, cara kami memakai dan melindunginya, dan hak Anda sesuai UU PDP.',
                 'url' => route('privacy-policy'),
             ]
         ]);
+    }
+
+    public function terms(): Response
+    {
+        return Inertia::render('StaticPages/Terms', [
+            'contact' => $this->policyContact(),
+            'unpaidHours' => config('store.unpaid_order_hours'),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Syarat & Ketentuan Pemesanan Cetak - ' . config('app.name'),
+                'description' => 'Syarat & ketentuan pemesanan di ' . config('app.name') . ' Makassar: file desain, warna dan ukuran cetak, pembayaran, produksi, pengiriman, dan produk digital.',
+                'url' => route('terms'),
+            ]
+        ]);
+    }
+
+    public function refundPolicy(): Response
+    {
+        return Inertia::render('StaticPages/RefundPolicy', [
+            'contact' => $this->policyContact(),
+            'unpaidHours' => config('store.unpaid_order_hours'),
+        ])->withViewData([
+            'meta' => [
+                'title' => 'Kebijakan Refund, Pembatalan & Cetak Ulang - ' . config('app.name'),
+                'description' => 'Kebijakan refund ' . config('app.name') . ' Makassar: pembatalan pesanan, keluhan hasil cetak, cetak ulang gratis, syarat pengajuan, dan lama pengembalian dana.',
+                'url' => route('refund-policy'),
+            ]
+        ]);
+    }
+
+    /** Kontak toko untuk halaman kebijakan (kosong = tidak ditampilkan) */
+    private function policyContact(): array
+    {
+        return [
+            'email' => config('store.contact.email') ?: null,
+            'address' => config('store.contact.address') ?: null,
+            'hours' => config('store.contact.hours') ?: null,
+        ];
     }
 
     // ------------------------------------------------------------------

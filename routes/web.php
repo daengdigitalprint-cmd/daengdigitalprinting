@@ -104,6 +104,13 @@ Route::get('/faqs', [StaticPageController::class, 'faqs'])->name('faqs');
 // Pusat bantuan terbuka untuk semua pembeli, termasuk tamu
 Route::get('/help', [HelpController::class, 'index'])->name('help.index');
 Route::get('/privacy-policy', [StaticPageController::class, 'privacyPolicy'])->name('privacy-policy');
+Route::get('/syarat-ketentuan', [StaticPageController::class, 'terms'])->name('terms');
+Route::get('/kebijakan-refund', [StaticPageController::class, 'refundPolicy'])->name('refund-policy');
+// Alamat pendek/umum yang sering diketik atau ditautkan
+Route::permanentRedirect('/terms', '/syarat-ketentuan');
+Route::permanentRedirect('/kebijakan-privasi', '/privacy-policy');
+Route::permanentRedirect('/privacy', '/privacy-policy');
+Route::permanentRedirect('/refund', '/kebijakan-refund');
 
 // Banner Wisuda Makassar route
 Route::get('/banner-wisuda-makassar', [StaticPageController::class, 'bannerWisudaMakassar'])->name('banner-wisuda-makassar');

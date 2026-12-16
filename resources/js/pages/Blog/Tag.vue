@@ -3,6 +3,7 @@
     <SEO 
       :title="`Tag: ${tag} - Blog`"
       :description="`Artikel bertag ${tag} dari Daeng Digital Printing. Tips, tutorial, dan informasi seputar digital printing.`"
+      robots="noindex, follow"
     />
     
     <!-- Breadcrumb -->

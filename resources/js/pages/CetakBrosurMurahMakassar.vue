@@ -166,7 +166,9 @@
                 <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/how-to-order">How to Order</a></li>
                 <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/shipping-info">Shipping</a></li>
                 <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/faqs">FAQs</a></li>
-                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/privacy-policy">Privacy Policy</a></li>
+                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/privacy-policy">Kebijakan Privasi</a></li>
+                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/syarat-ketentuan">Syarat &amp; Ketentuan</a></li>
+                <li><a class="text-gray-600 hover:text-gray-800 transition-colors" href="/kebijakan-refund">Kebijakan Refund</a></li>
               </ul>
             </div>
           </div>

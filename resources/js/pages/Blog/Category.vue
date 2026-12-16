@@ -1,6 +1,10 @@
 <template>
   <StoreLayout>
-    <Head :title="`${category.name} - Blog Daeng Digital Printing`" />
+    <SEO
+      :title="`Artikel ${category.name} - Tips Cetak di Makassar`"
+      :description="category.description || `Kumpulan artikel dan tips seputar ${category.name} dari Daeng Digital Printing, percetakan di Makassar.`"
+      :robots="blogs.data && blogs.data.length ? undefined : 'noindex, follow'"
+    />
     
     <!-- Hero Section -->
     <section class="bg-gradient-to-r from-gray-100 to-gray-200 py-16">
@@ -108,7 +112,8 @@
 </template>
 
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
+import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import Pagination from '@/components/Pagination.vue';
 

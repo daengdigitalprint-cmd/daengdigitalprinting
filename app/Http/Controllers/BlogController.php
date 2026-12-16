@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Blog;
 use App\Models\Category;
+use App\Models\Product;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -28,8 +29,10 @@ class BlogController extends Controller
 
         $blogs = $query->paginate(9);
 
-        // Get categories for filter
-        $categories = Category::active()->get();
+        // Hanya kategori yang punya artikel terbit (halaman kategori kosong = thin content)
+        $categories = Category::active()
+            ->whereHas('blogs', fn ($query) => $query->published())
+            ->get(['id', 'name', 'slug']);
 
         // Get featured blogs
         $featuredBlogs = Blog::with(['author', 'category'])
@@ -51,9 +54,10 @@ class BlogController extends Controller
             ],
         ])->withViewData([
             'meta' => [
-                'title' => 'Blog - ' . config('app.name'),
-                'description' => 'Baca artikel terbaru seputar percetakan digital, tips desain, dan inspirasi kreatif dari ' . config('app.name') . '.',
-                'url' => route('blog.index'),
+                'title' => 'Blog Tips Cetak & Desain Makassar - ' . config('app.name'),
+                'description' => 'Tips cetak banner, spanduk, stiker, brosur dan desain siap cetak dari ' . config('app.name') . ', percetakan di Makassar. Panduan bahan, ukuran dan harga.',
+                'url' => $blogs->currentPage() > 1 ? route('blog.index', ['page' => $blogs->currentPage()]) : route('blog.index'),
+                'robots' => $request->filled('search') ? 'noindex, follow' : null,
             ]
         ]);
     }
@@ -93,6 +97,8 @@ class BlogController extends Controller
         // Get popular tags
         $popularTags = $this->getPopularTags();
 
+        $relatedProducts = $this->relatedProducts($blog);
+
         return Inertia::render('Blog/Show', [
             'blog' => [
                 'id' => $blog->id,
@@ -105,7 +111,8 @@ class BlogController extends Controller
                 'meta_description' => $blog->meta_description,
                 'meta_keywords' => $blog->meta_keywords,
                 'view_count' => $blog->view_count,
-                'published_at' => $blog->published_at,
+                'published_at' => $blog->published_at?->toIso8601String(),
+                'updated_at' => $blog->updated_at?->toIso8601String(),
                 'reading_time' => $blog->reading_time,
                 'formatted_published_at' => $blog->formatted_published_at,
                 'author' => [
@@ -121,6 +128,7 @@ class BlogController extends Controller
             'relatedBlogs' => $relatedBlogs,
             'recentBlogs' => $recentBlogs,
             'popularTags' => $popularTags,
+            'relatedProducts' => $relatedProducts,
         ])->withViewData([
             'meta' => [
                 'title' => $blog->getMetaTitle(),
@@ -130,6 +138,46 @@ class BlogController extends Controller
                 'type' => 'article',
             ]
         ]);
+    }
+
+    /**
+     * Produk yang dibahas artikel: kategori yang sama, lalu kata kunci dari judul.
+     */
+    private function relatedProducts(Blog $blog): array
+    {
+        $query = Product::query()->active()->where('is_digital', false);
+
+        $products = $blog->category_id
+            ? (clone $query)->where('category_id', $blog->category_id)->orderByDesc('is_featured')->take(4)->get()
+            : collect();
+
+        if ($products->count() < 4) {
+            $stopWords = ['yang', 'untuk', 'dan', 'atau', 'di', 'dari', 'cara', 'tips', 'panduan', 'dengan', 'lengkap', 'menarik', 'efektif', 'tepat', 'vs', 'pas', 'foto'];
+            $words = collect(preg_split('/[^\pL\pN-]+/u', mb_strtolower($blog->title)))
+                ->filter(fn ($word) => mb_strlen($word) >= 4 && !in_array($word, $stopWords, true))
+                ->take(6);
+
+            if ($words->isNotEmpty()) {
+                $extra = (clone $query)
+                    ->whereNotIn('id', $products->pluck('id'))
+                    ->where(function ($q) use ($words) {
+                        foreach ($words as $word) {
+                            $q->orWhere('name', 'like', '%' . $word . '%');
+                        }
+                    })
+                    ->take(4 - $products->count())
+                    ->get();
+                $products = $products->concat($extra);
+            }
+        }
+
+        return $products->map(fn (Product $product) => [
+            'id' => $product->id,
+            'name' => $product->name,
+            'slug' => $product->slug,
+            'price' => (int) $product->price,
+            'image' => $product->image_url,
+        ])->values()->all();
     }
 
     private function getPopularTags()
@@ -204,6 +252,8 @@ class BlogController extends Controller
                 'title' => 'Tag: ' . $decodedTag . ' - Blog',
                 'description' => 'Artikel bertag "' . $decodedTag . '" dari ' . config('app.name') . '.',
                 'url' => url()->current(),
+                // Halaman tag isinya tipis & tumpang tindih: jangan diindeks, tapi link tetap diikuti
+                'robots' => 'noindex, follow',
             ]
         ]);
     }

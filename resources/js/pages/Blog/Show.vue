@@ -1,11 +1,12 @@
 <template>
   <StoreLayout>
     <SEO 
-      :title="blog.title"
-      :description="blog.excerpt || blog.title"
-      :keywords="`${blog.category?.name || 'blog'}, digital printing, ${blog.title}`"
+      :title="blog.meta_title || blog.title"
+      :description="blog.meta_description || blog.excerpt || blog.title"
+      :keywords="blog.meta_keywords || `${blog.category?.name || 'blog'}, digital printing`"
       type="article"
-      :image="blog.featured_image || ''"
+      :url="articleUrl"
+      :image="blog.featured_image || undefined"
       :structuredData="blogStructuredData"
     />
     
@@ -16,8 +17,12 @@
           <Link href="/" class="hover:text-red-600">Beranda</Link>
           <span>›</span>
           <Link href="/blog" class="hover:text-red-600">Blog</Link>
+          <template v-if="blog.category">
+            <span>›</span>
+            <Link :href="`/blog/category/${blog.category.slug}`" class="hover:text-red-600">{{ blog.category.name }}</Link>
+          </template>
           <span>›</span>
-          <span class="text-gray-900">{{ blog.title }}</span>
+          <span class="text-gray-900 line-clamp-1">{{ blog.title }}</span>
         </nav>
       </div>
     </section>
@@ -37,10 +42,11 @@
                <!-- Article Meta -->
                <div class="flex items-center gap-4 text-sm text-gray-600 mb-6">
                  <div class="flex items-center space-x-2">
-                   <span class="font-medium">Redaksi</span>
+                   <span class="font-medium">Redaksi Daeng Digital Printing</span>
                    <div class="w-2 h-2 bg-red-600 rounded-full"></div>
                  </div>
-                 <span>{{ blog.formatted_published_at }}</span>
+                 <time v-if="blog.published_at" :datetime="blog.published_at">{{ blog.formatted_published_at }}</time>
+                 <span v-if="blog.reading_time">{{ blog.reading_time }}</span>
                </div>
              </div>
 
@@ -51,6 +57,9 @@
                    v-if="blog.featured_image" 
                    :src="blog.featured_image" 
                    :alt="blog.title"
+                   width="1200"
+                   height="630"
+                   fetchpriority="high"
                    class="w-full h-full object-cover"
                    @error="($event.target as HTMLImageElement).style.display = 'none'"
                  />
@@ -65,27 +74,32 @@
                 <div v-html="blog.content"></div>
               </article>
 
+             <!-- Produk yang dibahas artikel -->
+             <section v-if="relatedProducts && relatedProducts.length" class="mt-10 p-5 rounded-2xl bg-red-50 border border-red-100">
+               <h2 class="text-xl font-bold text-gray-900 mb-4">Pesan Produknya di Daeng Digital Printing</h2>
+               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                 <Link
+                   v-for="product in relatedProducts"
+                   :key="product.id"
+                   :href="`/products/${product.slug}`"
+                   class="block bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
+                 >
+                   <img v-if="product.image" :src="product.image" :alt="product.name" loading="lazy" width="200" height="200" class="w-full aspect-square object-cover" />
+                   <span class="block p-2 text-sm font-semibold text-gray-900 line-clamp-2">{{ product.name }}</span>
+                   <span class="block px-2 pb-2 text-sm font-bold text-red-600">Rp {{ product.price.toLocaleString('id-ID') }}</span>
+                 </Link>
+               </div>
+             </section>
+
              <!-- Article Footer -->
              <div class="mt-12 pt-8 border-t border-gray-200">
                <div class="flex items-center justify-between">
                  <div class="flex items-center space-x-4">
                    <span class="text-gray-600 font-medium">Bagikan artikel:</span>
                    <div class="flex space-x-3">
-                     <button class="w-10 h-10 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-full flex items-center justify-center hover:from-blue-600 hover:to-blue-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
-                       <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                         <path d="M24 4.557c-.883.392-1.832.656-2.828.775 1.017-.609 1.798-1.574 2.165-2.724-.951.564-2.005.974-3.127 1.195-.897-.957-2.178-1.555-3.594-1.555-3.179 0-5.515 2.966-4.797 6.045-4.091-.205-7.719-2.165-10.148-5.144-1.29 2.213-.669 5.108 1.523 6.574-.806-.026-1.566-.247-2.229-.616-.054 2.281 1.581 4.415 3.949 4.89-.693.188-1.452.232-2.224.084.626 1.956 2.444 3.379 4.6 3.419-2.07 1.623-4.678 2.348-7.29 2.04 2.179 1.397 4.768 2.212 7.548 2.212 9.142 0 14.307-7.721 13.995-14.646.962-.695 1.797-1.562 2.457-2.549z"/>
-                       </svg>
-                     </button>
-                     <button class="w-10 h-10 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-full flex items-center justify-center hover:from-green-600 hover:to-green-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
-                       <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                         <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.654 3.107 3.4-.66zm-1.977-7.584c.407-.66 1.08-1.075 1.793-1.075.275 0 .545.052.797.155.252.103.487.249.697.435.21.187.39.4.535.64.145.242.252.51.318.793.066.283.082.58.048.873-.034.292-.116.573-.243.834-.127.262-.297.498-.504.704-.207.206-.449.367-.72.479-.271.112-.566.168-.868.168-.275 0-.545-.052-.797-.155-.252-.103-.487-.249-.697-.435-.21-.187-.39-.4-.535-.64-.145-.242-.252-.51-.318-.793-.066-.283-.082-.58-.048-.873.034-.292.116-.573.243-.834.127-.262.297-.498.504-.704.207-.206.449-.367.72-.479.271-.112.566-.168.868-.168.275 0 .545.052.797.155.252.103.487.249.697.435.21.187.39.4.535.64.145.242.252.51.318.793.066.283.082.58.048.873-.034.292-.116.573-.243.834-.127.262-.297.498-.504.704-.207.206-.449.367-.72.479-.271.112-.566.168-.868.168z"/>
-                       </svg>
-                     </button>
-                     <button class="w-10 h-10 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-full flex items-center justify-center hover:from-red-600 hover:to-red-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
-                       <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                         <path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-5.934 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/>
-                       </svg>
-                     </button>
+                     <a :href="`https://wa.me/?text=${encodeURIComponent(blog.title + ' ' + articleUrl)}`" target="_blank" rel="noopener" aria-label="Bagikan ke WhatsApp" class="inline-flex items-center h-10 px-4 rounded-full bg-green-600 text-white text-sm font-semibold hover:bg-green-700">WhatsApp</a>
+                     <a :href="`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(articleUrl)}`" target="_blank" rel="noopener" aria-label="Bagikan ke Facebook" class="inline-flex items-center h-10 px-4 rounded-full bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">Facebook</a>
+                     <a :href="`https://x.com/intent/post?url=${encodeURIComponent(articleUrl)}&text=${encodeURIComponent(blog.title)}`" target="_blank" rel="noopener" aria-label="Bagikan ke X" class="inline-flex items-center h-10 px-4 rounded-full bg-gray-900 text-white text-sm font-semibold hover:bg-black">X</a>
                    </div>
                  </div>
                  <Link 
@@ -102,7 +116,7 @@
            <div class="lg:w-1/3">
             <!-- Tag Populer -->
             <div v-if="popularTags && popularTags.length > 0" class="mb-8">
-              <h3 class="text-lg font-semibold text-gray-700 mb-4">Tag Populer</h3>
+              <h2 class="text-lg font-semibold text-gray-700 mb-4">Tag Populer</h2>
               <div class="flex flex-wrap gap-2">
                 <Link 
                   v-for="tag in popularTags" 
@@ -117,7 +131,7 @@
 
                         <!-- Post Populer -->
             <div class="sticky top-4">
-              <h3 class="text-xl font-bold text-gray-800 mb-6">Post Populer</h3>
+              <h2 class="text-xl font-bold text-gray-800 mb-6">Artikel Terbaru</h2>
               <div class="space-y-3">
                 <div 
                   v-for="(popularBlog, index) in recentBlogs.slice(0, 8)" 
@@ -280,7 +294,9 @@
               <li><Link href="/how-to-order" class="text-gray-600 hover:text-gray-800 transition-colors">How to Order</Link></li>
               <li><Link href="/shipping-info" class="text-gray-600 hover:text-gray-800 transition-colors">Shipping</Link></li>
               <li><Link href="/faqs" class="text-gray-600 hover:text-gray-800 transition-colors">FAQs</Link></li>
-              <li><Link href="/privacy-policy" class="text-gray-600 hover:text-gray-800 transition-colors">Privacy Policy</Link></li>
+              <li><Link href="/privacy-policy" class="text-gray-600 hover:text-gray-800 transition-colors">Kebijakan Privasi</Link></li>
+              <li><Link href="/syarat-ketentuan" class="text-gray-600 hover:text-gray-800 transition-colors">Syarat &amp; Ketentuan</Link></li>
+              <li><Link href="/kebijakan-refund" class="text-gray-600 hover:text-gray-800 transition-colors">Kebijakan Refund</Link></li>
             </ul>
           </div>
         </div>
@@ -293,11 +309,14 @@
               <p class="text-gray-600 text-sm">Phone: +62 851 5920 5506</p>
             </div>
             <div class="flex space-x-4">
-              <a href="#" class="w-10 h-10 bg-gray-800/20 rounded-full flex items-center justify-center hover:bg-gray-800/30 transition-colors">
-                <span class="text-sm font-bold text-white">f</span>
-              </a>
-              <a href="#" class="w-10 h-10 bg-gray-800/20 rounded-full flex items-center justify-center hover:bg-gray-800/30 transition-colors">
-                <span class="text-sm font-bold text-white">📷</span>
+              <a
+                v-if="$page.props.storeWhatsapp"
+                :href="`https://wa.me/${$page.props.storeWhatsapp}`"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex items-center h-10 px-4 rounded-full bg-green-600 text-sm font-semibold text-white hover:bg-green-700 transition-colors"
+              >
+                Chat WhatsApp
               </a>
             </div>
           </div>
@@ -336,9 +355,22 @@ interface Blog {
   featured_image: string | null;
   view_count: number;
   formatted_published_at: string;
+  published_at?: string | null;
+  updated_at?: string | null;
+  meta_title?: string | null;
+  meta_description?: string | null;
+  meta_keywords?: string | null;
   reading_time: string;
   author: Author;
   category: Category | null;
+}
+
+interface RelatedProduct {
+  id: number;
+  name: string;
+  slug: string;
+  price: number;
+  image: string | null;
 }
 
 interface Props {
@@ -346,56 +378,60 @@ interface Props {
   relatedBlogs: Blog[];
   recentBlogs: Blog[];
   popularTags: string[];
+  relatedProducts?: RelatedProduct[];
 }
 
 const props = defineProps<Props>();
 
-const blogStructuredData = computed(() => [
-    {
-        '@context': 'https://schema.org',
-        '@type': 'Article',
-        'headline': props.blog.title,
-        'description': props.blog.excerpt || props.blog.title,
-        'image': props.blog.featured_image || '',
-        'datePublished': props.blog.formatted_published_at || '',
-        'author': {
-            '@type': 'Person',
-            'name': props.blog.author?.name || 'Daeng Digital Printing'
+const articleUrl = computed(() => `${siteUrl}/blog/${props.blog.slug}`);
+
+const blogStructuredData = computed(() => {
+    const breadcrumb = [
+        { name: 'Beranda', item: siteUrl },
+        { name: 'Blog', item: `${siteUrl}/blog` },
+        ...(props.blog.category ? [{ name: props.blog.category.name, item: `${siteUrl}/blog/category/${props.blog.category.slug}` }] : []),
+        { name: props.blog.title, item: articleUrl.value },
+    ];
+
+    return [
+        {
+            '@context': 'https://schema.org',
+            '@type': 'BlogPosting',
+            'mainEntityOfPage': { '@type': 'WebPage', '@id': articleUrl.value },
+            'headline': props.blog.title.slice(0, 110),
+            'description': props.blog.meta_description || props.blog.excerpt || props.blog.title,
+            ...(props.blog.featured_image ? { 'image': [props.blog.featured_image] } : {}),
+            // Format ISO 8601 (Google tidak membaca "14 Aug 2025")
+            ...(props.blog.published_at ? { 'datePublished': props.blog.published_at } : {}),
+            ...(props.blog.updated_at || props.blog.published_at ? { 'dateModified': props.blog.updated_at || props.blog.published_at } : {}),
+            ...(props.blog.category ? { 'articleSection': props.blog.category.name } : {}),
+            'inLanguage': 'id-ID',
+            'author': {
+                '@type': 'Organization',
+                'name': 'Daeng Digital Printing',
+                'url': siteUrl,
+            },
+            'publisher': {
+                '@type': 'Organization',
+                'name': 'Daeng Digital Printing',
+                'logo': {
+                    '@type': 'ImageObject',
+                    'url': `${siteUrl}/images/logo.png`
+                }
+            }
         },
-        'publisher': {
-            '@type': 'Organization',
-            'name': 'Daeng Digital Printing',
-            'logo': {
-                '@type': 'ImageObject',
-                'url': `${siteUrl}/images/logo.png`
-            }
-        }
-    },
-    {
-        '@context': 'https://schema.org',
-        '@type': 'BreadcrumbList',
-        'itemListElement': [
-            {
+        {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            'itemListElement': breadcrumb.map((crumb, index) => ({
                 '@type': 'ListItem',
-                'position': 1,
-                'name': 'Beranda',
-                'item': siteUrl
-            },
-            {
-                '@type': 'ListItem',
-                'position': 2,
-                'name': 'Blog',
-                'item': `${siteUrl}/blog`
-            },
-            {
-                '@type': 'ListItem',
-                'position': 3,
-                'name': props.blog.title,
-                'item': `${siteUrl}/blog/${props.blog.slug}`
-            }
-        ]
-    }
-]);
+                'position': index + 1,
+                'name': crumb.name,
+                'item': crumb.item,
+            })),
+        },
+    ];
+});
 
 // Scroll functionality for related articles
 const scrollContainer = ref<HTMLElement>();

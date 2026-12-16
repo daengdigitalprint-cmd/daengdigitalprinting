@@ -1,9 +1,11 @@
 <template>
   <StoreLayout>
     <SEO 
-      title="Blog"
-      description="Baca tips, tutorial, dan informasi terbaru seputar digital printing, desain grafis, dan inovasi produk dari Daeng Digital Printing Makassar."
+      :title="seoTitle"
+      description="Tips cetak banner, spanduk, stiker, brosur dan desain siap cetak dari Daeng Digital Printing, percetakan di Makassar. Panduan bahan, ukuran dan harga."
       keywords="blog digital printing, tips desain, tutorial cetak, artikel printing makassar"
+      :url="canonicalUrl"
+      :robots="filters.search ? 'noindex, follow' : undefined"
     />
     
     <!-- Hero Section -->
@@ -18,8 +20,8 @@
               Digital Printing & Design
             </div>
           </div>
-          <h1 class="text-5xl font-bold text-white mb-6 leading-tight">
-            Blog & Artikel
+          <h1 class="text-4xl md:text-5xl font-bold text-white mb-6 leading-tight px-4">
+            Blog Tips Cetak &amp; Desain
           </h1>
           <p class="text-xl text-red-100 max-w-3xl mx-auto leading-relaxed">
             Temukan tips, tutorial, dan informasi terbaru seputar digital printing, desain grafis, dan inovasi produk
@@ -38,12 +40,12 @@
           <div class="hidden lg:block lg:w-1/4">
             <!-- Search -->
             <div class="bg-gradient-to-br from-gray-50 to-red-50 rounded-2xl p-6 border border-gray-200 mb-6">
-              <h3 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+              <h2 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
                 <svg class="w-5 h-5 mr-2 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                 </svg>
                 Cari Artikel
-              </h3>
+              </h2>
               <form @submit.prevent="searchBlogs" class="space-y-4">
                 <div class="relative">
                   <input
@@ -67,12 +69,12 @@
 
             <!-- Categories -->
             <div class="bg-gradient-to-br from-gray-50 to-red-50 rounded-2xl p-6 border border-gray-200">
-              <h3 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+              <h2 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
                 <svg class="w-5 h-5 mr-2 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
                 </svg>
                 Kategori
-              </h3>
+              </h2>
               <div class="space-y-2">
                 <Link
                   href="/blog"
@@ -91,7 +93,7 @@
                 <Link
                   v-for="category in categories"
                   :key="category.id"
-                  :href="`/blog?category=${category.id}`"
+                  :href="`/blog/category/${category.slug}`"
                   :class="[
                     'flex items-center px-4 py-3 rounded-xl transition-all duration-200 font-medium',
                     filters.category == category.id 
@@ -112,11 +114,12 @@
           <div class="w-full lg:w-3/4">
             <!-- Blog Grid -->
             <div v-if="blogs.data && blogs.data.length > 0" class="space-y-4 md:space-y-6">
-              <div 
+              <h2 class="sr-only">Artikel terbaru</h2>
+              <Link 
                 v-for="blog in blogs.data" 
                 :key="blog.id"
-                @click="goToBlog(blog.slug)"
-                class="group cursor-pointer bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1 border border-gray-100"
+                :href="`/blog/${blog.slug}`"
+                class="block group cursor-pointer bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1 border border-gray-100"
               >
                 <div class="flex flex-col md:flex-row">
                   <div class="md:w-1/3">
@@ -168,7 +171,7 @@
 
                   </div>
                 </div>
-              </div>
+              </Link>
             </div>
 
             <!-- Empty State -->
@@ -247,7 +250,9 @@
               <li><Link href="/how-to-order" class="text-gray-600 hover:text-gray-800 transition-colors">How to Order</Link></li>
               <li><Link href="/shipping-info" class="text-gray-600 hover:text-gray-800 transition-colors">Shipping</Link></li>
               <li><Link href="/faqs" class="text-gray-600 hover:text-gray-800 transition-colors">FAQs</Link></li>
-              <li><Link href="/privacy-policy" class="text-gray-600 hover:text-gray-800 transition-colors">Privacy Policy</Link></li>
+              <li><Link href="/privacy-policy" class="text-gray-600 hover:text-gray-800 transition-colors">Kebijakan Privasi</Link></li>
+              <li><Link href="/syarat-ketentuan" class="text-gray-600 hover:text-gray-800 transition-colors">Syarat &amp; Ketentuan</Link></li>
+              <li><Link href="/kebijakan-refund" class="text-gray-600 hover:text-gray-800 transition-colors">Kebijakan Refund</Link></li>
             </ul>
           </div>
         </div>
@@ -260,11 +265,14 @@
               <p class="text-gray-600 text-sm">Phone: +62 851 5920 5506</p>
             </div>
             <div class="flex space-x-4">
-              <a href="#" class="w-10 h-10 bg-gray-800/20 rounded-full flex items-center justify-center hover:bg-gray-800/30 transition-colors">
-                <span class="text-sm font-bold text-white">f</span>
-              </a>
-              <a href="#" class="w-10 h-10 bg-gray-800/20 rounded-full flex items-center justify-center hover:bg-gray-800/30 transition-colors">
-                <span class="text-sm font-bold text-white">📷</span>
+              <a
+                v-if="$page.props.storeWhatsapp"
+                :href="`https://wa.me/${$page.props.storeWhatsapp}`"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex items-center h-10 px-4 rounded-full bg-green-600 text-sm font-semibold text-white hover:bg-green-700 transition-colors"
+              >
+                Chat WhatsApp
               </a>
             </div>
           </div>
@@ -275,8 +283,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import SEO from '@/components/SEO.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import Pagination from '@/components/Pagination.vue';
@@ -307,6 +315,7 @@ interface Blog {
 interface PaginationData {
   data: Blog[];
   links: any[];
+  current_page?: number;
 }
 
 interface Props {
@@ -335,9 +344,20 @@ const searchBlogs = () => {
   });
 };
 
-const goToBlog = (slug: string) => {
-  router.visit(`/blog/${slug}`);
-};
+// Halaman 2 dst. punya canonical sendiri agar artikel lama tetap ditemukan Google;
+// filter kategori lewat query diarahkan ke halaman kategorinya.
+const SITE_URL: string = ((usePage().props as any).ziggy?.url as string | undefined) || (typeof window !== 'undefined' ? window.location.origin : '');
+const currentPage = computed(() => props.blogs.current_page || 1);
+const canonicalUrl = computed(() => {
+  const category = props.categories.find((c) => c.id == props.filters.category);
+  if (category) return `${SITE_URL}/blog/category/${category.slug}`;
+  return currentPage.value > 1 ? `${SITE_URL}/blog?page=${currentPage.value}` : `${SITE_URL}/blog`;
+});
+const seoTitle = computed(() =>
+  currentPage.value > 1
+    ? `Blog Tips Cetak & Desain Makassar - Halaman ${currentPage.value}`
+    : 'Blog Tips Cetak & Desain Makassar',
+);
 
 const clearFilters = () => {
   searchQuery.value = '';

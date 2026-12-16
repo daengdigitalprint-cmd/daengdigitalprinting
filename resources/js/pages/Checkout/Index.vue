@@ -2291,6 +2291,12 @@ const goToVouchers = () => {
                                 <p class="hidden lg:flex items-center justify-center gap-1.5 mt-3 text-xs text-gray-500">
                                     <Lock class="w-3.5 h-3.5 text-green-600" aria-hidden="true" /> Data dan pembayaran Anda terlindungi
                                 </p>
+                                <p class="mt-3 text-xs text-center text-gray-600">
+                                    Dengan membuat pesanan, Anda menyetujui
+                                    <a href="/syarat-ketentuan" target="_blank" class="text-red-700 underline">Syarat &amp; Ketentuan</a>
+                                    dan
+                                    <a href="/kebijakan-refund" target="_blank" class="text-red-700 underline">Kebijakan Refund</a>.
+                                </p>
                             </template>
                             <template v-else>
                                 <div class="p-2 bg-blue-50 border border-blue-100 rounded-xl my-4">

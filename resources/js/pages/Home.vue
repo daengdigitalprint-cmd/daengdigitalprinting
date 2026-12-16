@@ -1019,7 +1019,9 @@ const setupCategoryTouchScrolling = () => {
                                 <li><Link href="/how-to-order" class="text-gray-600 hover:text-gray-800 transition-colors">How to Order</Link></li>
                                 <li><Link href="/shipping-info" class="text-gray-600 hover:text-gray-800 transition-colors">Shipping</Link></li>
                                 <li><Link href="/faqs" class="text-gray-600 hover:text-gray-800 transition-colors">FAQs</Link></li>
-                                <li><Link href="/privacy-policy" class="text-gray-600 hover:text-gray-800 transition-colors">Privacy Policy</Link></li>
+                                <li><Link href="/privacy-policy" class="text-gray-600 hover:text-gray-800 transition-colors">Kebijakan Privasi</Link></li>
+                                <li><Link href="/syarat-ketentuan" class="text-gray-600 hover:text-gray-800 transition-colors">Syarat &amp; Ketentuan</Link></li>
+                                <li><Link href="/kebijakan-refund" class="text-gray-600 hover:text-gray-800 transition-colors">Kebijakan Refund</Link></li>
                             </ul>
                         </div>
                     </div>
@@ -1148,6 +1150,8 @@ const setupCategoryTouchScrolling = () => {
                         <div class="absolute left-0 top-1/2 transform -translate-y-1/2 flex items-center">
                             <button 
                                 @click="scrollCategorySlider('left', true)"
+                                type="button"
+                                aria-label="Kategori sebelumnya"
                                 class="w-6 h-6 sm:w-8 sm:h-8 bg-white rounded-full flex items-center justify-center transition-shadow shadow-sm hover:shadow-md"
                             >
                                 <svg class="w-3 h-3 sm:w-4 sm:h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1158,6 +1162,8 @@ const setupCategoryTouchScrolling = () => {
                         <div class="absolute right-0 top-1/2 transform -translate-y-1/2 flex items-center">
                             <button 
                                 @click="scrollCategorySlider('right', true)"
+                                type="button"
+                                aria-label="Kategori berikutnya"
                                 class="w-6 h-6 sm:w-8 sm:h-8 bg-white rounded-full flex items-center justify-center transition-shadow shadow-sm hover:shadow-md"
                             >
                                 <svg class="w-3 h-3 sm:w-4 sm:h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">

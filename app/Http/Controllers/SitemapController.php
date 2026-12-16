@@ -106,7 +106,9 @@ class SitemapController extends Controller
             $page('how-to-order', 'monthly', '0.6'),
             $page('shipping-info', 'monthly', '0.6'),
             $page('faqs', 'monthly', '0.6'),
-            $page('privacy-policy', 'monthly', '0.3'),
+            $page('terms', 'yearly', '0.3'),
+            $page('privacy-policy', 'yearly', '0.3'),
+            $page('refund-policy', 'yearly', '0.3'),
         ];
     }
 
@@ -164,7 +166,7 @@ class SitemapController extends Controller
             ->get()
             ->map(fn($blog) => [
                 'loc' => route('blog.show', $blog->slug),
-                'lastmod' => $blog->published_at ? $blog->published_at->toISOString() : $blog->updated_at->toISOString(),
+                'lastmod' => ($blog->published_at && $blog->published_at->gt($blog->updated_at) ? $blog->published_at : $blog->updated_at)->toISOString(),
                 'changefreq' => 'monthly',
                 'priority' => '0.6'
             ]);
