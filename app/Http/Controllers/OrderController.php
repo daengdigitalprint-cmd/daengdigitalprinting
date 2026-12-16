@@ -237,7 +237,7 @@ class OrderController extends Controller
             }
             $quantity = $row['quantity'];
             if (!$product->is_digital) {
-                $stock = (int) $product->stock;
+                $stock = $product->availableStock();
                 if ($stock < 1) {
                     $notices[] = "Stok {$product->name} habis dan dikeluarkan dari pesanan.";
                     continue;
@@ -262,7 +262,7 @@ class OrderController extends Controller
                     'original_price' => $product->strikePrice(),
                     'image' => $product->image_url,
                     'image_url' => $product->image_url,
-                    'stock' => $product->is_digital ? null : (int) $product->stock,
+                    'stock' => $product->availableStock(),
                     'weight' => $product->weight,
                     'is_digital' => (bool) $product->is_digital,
                     'digital_file_name' => $product->digital_file_name,
@@ -597,8 +597,10 @@ class OrderController extends Controller
                 // Kunci baris produk fisik, cek stok, lalu kurangi stok secara atomik.
                 // (Stok dikembalikan otomatis bila order dibatalkan, lihat Order::booted.)
                 $physicalIds = collect($orderItems)->pluck('product_id');
+                // Produk cetak sesuai pesanan tidak dibatasi & tidak dikurangi stoknya
                 $locked = Product::whereIn('id', $physicalIds)
                     ->where('is_digital', false)
+                    ->where('made_to_order', false)
                     ->lockForUpdate()
                     ->get()
                     ->keyBy('id');

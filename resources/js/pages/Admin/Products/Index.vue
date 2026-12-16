@@ -110,7 +110,8 @@
                             <p class="mt-0.5 text-sm font-semibold text-gray-900">{{ formatPrice(product.price || 0) }}</p>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                                 <span :class="getStatusClass(product.status)" class="inline-flex px-2 py-0.5 font-medium rounded-full">{{ getStatusText(product.status) }}</span>
-                                <span :class="getStockClass(product.stock)" class="inline-flex px-2 py-0.5 font-medium rounded-full">Stok {{ product.stock || 0 }}</span>
+                                <span v-if="product.made_to_order" class="inline-flex px-2 py-0.5 font-medium rounded-full bg-blue-100 text-blue-800">Sesuai pesanan</span>
+                                <span v-else :class="getStockClass(product.stock)" class="inline-flex px-2 py-0.5 font-medium rounded-full">Stok {{ product.stock || 0 }}</span>
                                 <span v-if="product.is_featured" class="inline-flex px-2 py-0.5 rounded-full font-medium bg-yellow-100 text-yellow-800">Pilihan</span>
                                 <span class="text-gray-500">{{ product.category }}</span>
                             </div>
@@ -177,7 +178,8 @@
                                 <div class="text-sm text-gray-900">{{ formatPrice(product.price || 0) }}</div>
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap">
-                                <span :class="getStockClass(product.stock)" class="inline-flex px-2 py-1 text-xs font-medium rounded-full">
+                                <span v-if="product.made_to_order" class="inline-flex px-2 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-800">Sesuai pesanan</span>
+                                <span v-else :class="getStockClass(product.stock)" class="inline-flex px-2 py-1 text-xs font-medium rounded-full">
                                     {{ product.stock || 0 }}
                                 </span>
                             </td>
@@ -285,6 +287,7 @@ interface Product {
     price: number | null;
     originalPrice: number | null;
     stock: number | null;
+    made_to_order?: boolean;
     status: string | null;
     category: string | null;
     image: string | null;

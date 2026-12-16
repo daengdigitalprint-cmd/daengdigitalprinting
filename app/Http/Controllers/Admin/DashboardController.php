@@ -36,7 +36,7 @@ class DashboardController extends Controller
         $stats = [
             'totalProducts' => Product::count(),
             'totalOrders' => Order::count(),
-            'lowStockProducts' => Product::where('stock', '<', 10)->where('is_digital', false)->count(),
+            'lowStockProducts' => Product::where('stock', '<', 10)->where('is_digital', false)->where('made_to_order', false)->count(),
             'currentMonthRevenue' => $currentMonthRevenue,
             // null = bulan lalu belum ada data, jadi tidak ada pembanding
             'revenueGrowth' => $this->growth($currentMonthRevenue, $lastMonthRevenue),

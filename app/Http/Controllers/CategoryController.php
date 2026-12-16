@@ -48,7 +48,7 @@ class CategoryController extends Controller
                         'description' => $product->excerpt(),
                         'price' => $product->sellingPrice(),
                         'image' => $product->image ? asset('storage/' . $product->image) : null,
-                        'stock' => $product->stock,
+                        'stock' => $product->availableStock() ?? 0,
                     ];
                 }),
             ],

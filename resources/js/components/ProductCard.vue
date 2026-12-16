@@ -46,7 +46,7 @@ const discountPercentage = computed(() => {
 const productUrl = computed(() => (props.product.is_digital ? '/digital-products/' : '/products/') + props.product.slug);
 
 // Stok hanya ditampilkan bila perlu diperhatikan pembeli
-const LOW_STOCK = 10;
+const LOW_STOCK = 20;
 const stockNote = computed(() => {
     if (props.product.is_digital) return null;
     if (props.product.stock <= 0) return 'Habis';

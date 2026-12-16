@@ -39,13 +39,13 @@ class ProductController extends Controller
         if ($request->filled('stock')) {
             switch ($request->stock) {
                 case 'in_stock':
-                    $query->where('stock', '>', 10);
+                    $query->where(fn ($q) => $q->where('stock', '>', 10)->orWhere('made_to_order', true));
                     break;
                 case 'low_stock':
-                    $query->whereBetween('stock', [1, 10]);
+                    $query->where('made_to_order', false)->whereBetween('stock', [1, 10]);
                     break;
                 case 'out_of_stock':
-                    $query->where('stock', 0);
+                    $query->where('made_to_order', false)->where('stock', 0);
                     break;
             }
         }
@@ -68,6 +68,7 @@ class ProductController extends Controller
                     'price' => $product->price ?? 0,
                     'originalPrice' => $product->price ?? 0,
                     'stock' => $product->stock ?? 0,
+                    'made_to_order' => (bool) $product->made_to_order,
                     'status' => $product->is_active ? 'active' : 'inactive',
                     'category' => $product->category ? $product->category->name : 'Uncategorized',
                     'image' => $imageUrl,
@@ -112,7 +113,8 @@ class ProductController extends Controller
             'description' => 'required|string',
             'category_id' => 'required|exists:categories,id',
             'price' => 'required|numeric|min:0',
-            'stock' => 'required|integer|min:0',
+            'made_to_order' => 'boolean',
+            'stock' => 'exclude_if:made_to_order,1|required|integer|min:0',
             'weight' => 'nullable|numeric|min:0',
             'original_price' => 'nullable|numeric|min:0',
             'shopee_link' => 'nullable|url|max:255',
@@ -126,7 +128,8 @@ class ProductController extends Controller
             'category_id' => $validated['category_id'],
             'price' => $validated['price'],
             'original_price' => $validated['original_price'] ? (float) $validated['original_price'] : null,
-            'stock' => $validated['stock'],
+            'made_to_order' => $request->boolean('made_to_order'),
+            'stock' => $validated['stock'] ?? 0,
             'weight' => $validated['weight'] ? (int) $validated['weight'] : null,
             'shopee_link' => $validated['shopee_link'],
             'product_details' => json_decode($request->input('product_details', '{}'), true),
@@ -203,7 +206,8 @@ class ProductController extends Controller
                 'category_id' => 'required|exists:categories,id',
                 'price' => 'required|numeric|min:0',
                 'original_price' => 'nullable|numeric|min:0',
-                'stock' => 'required|integer|min:0',
+                'made_to_order' => 'boolean',
+                'stock' => 'exclude_if:made_to_order,1|required|integer|min:0',
                 'weight' => 'nullable|numeric|min:0',
                 'shopee_link' => 'nullable|url|max:255',
                 'images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:8192',
@@ -216,7 +220,8 @@ class ProductController extends Controller
                 'category_id' => $validated['category_id'],
                 'price' => $validated['price'],
                 'original_price' => $validated['original_price'] ? (float) $validated['original_price'] : null,
-                'stock' => $validated['stock'],
+                'made_to_order' => $request->boolean('made_to_order'),
+                'stock' => $validated['stock'] ?? $product->stock,
                 'weight' => $validated['weight'] ? (int) $validated['weight'] : null,
                 'shopee_link' => $validated['shopee_link'],
                 'specifications' => json_decode($request->input('specifications', '{}'), true),

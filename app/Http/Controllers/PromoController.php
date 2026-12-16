@@ -41,7 +41,7 @@ class PromoController extends Controller
                     'discount' => (int) round((($strike - $price) / $strike) * 100),
                     'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
                     'image_url' => $product->image_url,
-                    'stock' => $product->is_digital ? null : (int) $product->stock,
+                    'stock' => $product->availableStock(),
                     'isLiked' => in_array($product->id, $likedIds, true),
                 ];
             })

@@ -70,7 +70,7 @@ class Order extends Model
     private function adjustPhysicalStock(int $direction): void
     {
         foreach ($this->items()->with('product')->get() as $item) {
-            if ($item->product && !$item->product->is_digital) {
+            if ($item->product && $item->product->tracksStock()) {
                 $direction > 0
                     ? $item->product->increment('stock', $item->quantity)
                     : $item->product->decrement('stock', $item->quantity);

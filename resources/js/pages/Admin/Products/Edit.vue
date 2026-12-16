@@ -119,8 +119,19 @@
 
                     <!-- Stok -->
                     <div>
-                        <label for="product-stock" class="block text-sm font-medium text-gray-700 mb-2">Stok *</label>
-                        <input :aria-invalid="!!errors.stock" id="product-stock" 
+                        <label for="product-stock" class="block text-sm font-medium text-gray-700 mb-2">Stok {{ form.made_to_order ? '' : '*' }}</label>
+                        <label class="flex items-start gap-2 mb-2 cursor-pointer">
+                            <input
+                                v-model="form.made_to_order"
+                                type="checkbox"
+                                class="mt-0.5 rounded border-gray-300 text-green-600 shadow-sm focus:border-green-300 focus:ring focus:ring-green-200 focus:ring-opacity-50"
+                            >
+                            <span class="text-sm text-gray-700">
+                                Cetak sesuai pesanan (tanpa batas stok)
+                                <span class="block text-xs text-gray-500">Pembeli bisa pesan berapa pun (maks. 9.999 per pesanan) dan stok tidak berkurang.</span>
+                            </span>
+                        </label>
+                        <input v-if="!form.made_to_order" :aria-invalid="!!errors.stock" id="product-stock" 
                             v-model="form.stock"
                             type="number" 
                             required
@@ -320,6 +331,7 @@ interface Product {
     price: number;
     original_price: number;
     stock: number;
+    made_to_order?: boolean;
     category_id: number;
     image: string;
     images: string[];
@@ -371,6 +383,7 @@ const form = reactive({
     price: Number(props.product.price || 0).toString(),
     original_price: Number(props.product.original_price || 0).toString(),
     stock: props.product.stock.toString(),
+    made_to_order: !!props.product.made_to_order,
     weight: props.product.weight ? props.product.weight.toString() : '',
     shopee_link: props.product.shopee_link || '',
     specifications: (() => {
@@ -390,6 +403,7 @@ const form = reactive({
     price: string;
     original_price: string;
     stock: string;
+    made_to_order: boolean;
     weight: string;
     shopee_link: string;
     specifications: Record<string, string>;
@@ -495,7 +509,8 @@ const submitForm = () => {
     formData.append('status', form.status);
     formData.append('price', parseRupiah(form.price));
     formData.append('original_price', parseRupiah(form.original_price));
-    formData.append('stock', form.stock);
+    formData.append('made_to_order', form.made_to_order ? '1' : '0');
+    if (!form.made_to_order) formData.append('stock', form.stock);
     formData.append('weight', form.weight);
     formData.append('shopee_link', form.shopee_link);
     

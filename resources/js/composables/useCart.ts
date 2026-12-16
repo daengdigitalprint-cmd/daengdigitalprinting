@@ -23,6 +23,7 @@ export interface CartItem {
         image_url?: string;
         /** null untuk produk digital */
         stock: number | null;
+        made_to_order?: boolean;
         weight?: number;
         is_active?: boolean;
         is_digital?: boolean;
@@ -46,9 +47,8 @@ const cart = ref<CartState>({
 const cartCount = ref(0);
 const isAuthenticated = ref(false);
 
-const totalItems = computed(() => {
-    return cart.value.items.reduce((sum: number, item: CartItem) => sum + item.quantity, 0);
-});
+// Jumlah PRODUK di keranjang (bukan lembar/pcs): 100 lembar brosur dihitung 1
+const totalItems = computed(() => cart.value.items.length);
 
 const subtotal = computed(() => {
     return cart.value.items.reduce((sum: number, item: CartItem) => {

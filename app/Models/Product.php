@@ -22,6 +22,7 @@ class Product extends Model
         'price',
         'original_price',
         'stock',
+        'made_to_order',
         'weight',
         'category_id',
         'image',
@@ -42,6 +43,7 @@ class Product extends Model
         'price' => 'decimal:2',
         'original_price' => 'decimal:2',
         'stock' => 'integer',
+        'made_to_order' => 'boolean',
         'weight' => 'integer',
         'is_featured' => 'boolean',
         'is_active' => 'boolean',
@@ -121,6 +123,28 @@ class Product extends Model
     }
 
     /** Harga yang benar-benar dibayar pembeli saat ini (flash sale atau normal). */
+    /** Batas pesanan produk cetak sesuai pesanan (sama dengan batas validasi keranjang) */
+    public const MADE_TO_ORDER_LIMIT = 9999;
+
+    /**
+     * Stok yang boleh dibeli. Produk cetak sesuai pesanan tidak dibatasi stok;
+     * produk digital tidak punya stok fisik (null).
+     */
+    public function availableStock(): ?int
+    {
+        if ($this->is_digital) {
+            return null;
+        }
+
+        return $this->made_to_order ? self::MADE_TO_ORDER_LIMIT : max(0, (int) $this->stock);
+    }
+
+    /** Stok fisik yang dikurangi/dikembalikan saat pesanan dibuat/dibatalkan */
+    public function tracksStock(): bool
+    {
+        return !$this->is_digital && !$this->made_to_order;
+    }
+
     public function sellingPrice(): int
     {
         $flash = $this->currentFlashSale();

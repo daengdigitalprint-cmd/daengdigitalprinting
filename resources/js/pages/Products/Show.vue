@@ -25,6 +25,7 @@ interface Product {
     original_price?: number | null;
     discount?: number;
     flash_sale_ends_at?: string | null;
+    made_to_order?: boolean;
     image: string;
     images: string[];
     rating: number;
@@ -189,6 +190,7 @@ const onQuantityBlur = (e: Event) => {
 
 // Label stok: angka besar tidak berarti bagi pembeli produk cetak
 const stockLabel = computed(() => {
+    if (props.product.made_to_order) return 'Siap cetak sesuai pesanan';
     if (isOutOfStock.value) return 'Stok habis';
     if (props.product.stock <= 20) return `Sisa ${props.product.stock}`;
     return 'Tersedia';
@@ -606,7 +608,7 @@ const jsonLd = computed(() => {
                 <!-- Stock Status -->
                 <div class="flex items-center space-x-2">
                     <span class="text-sm text-gray-600">Stok:</span>
-                    <span class="text-sm font-medium" :class="product.stock > 20 ? 'text-green-600' : 'text-red-600'">
+                    <span class="text-sm font-medium" :class="(product.made_to_order || product.stock > 20) ? 'text-green-600' : 'text-red-600'">
                         {{ stockLabel }}
                     </span>
                 </div>
@@ -1001,8 +1003,8 @@ const jsonLd = computed(() => {
 
                         <!-- Stock Status -->
                         <div class="flex items-center space-x-2">
-                            <div class="w-3 h-3 rounded-full" :class="product.stock > 20 ? 'bg-green-500' : 'bg-red-500'"></div>
-                            <span class="text-sm" :class="product.stock > 20 ? 'text-green-600' : 'text-red-600'">
+                            <div class="w-3 h-3 rounded-full" :class="(product.made_to_order || product.stock > 20) ? 'bg-green-500' : 'bg-red-500'"></div>
+                            <span class="text-sm" :class="(product.made_to_order || product.stock > 20) ? 'text-green-600' : 'text-red-600'">
                                 {{ stockLabel }}
                             </span>
                         </div>

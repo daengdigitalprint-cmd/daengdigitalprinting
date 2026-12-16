@@ -536,7 +536,7 @@ onUnmounted(() => {
                         </span>
                         <span :class="['text-[11px] leading-tight', isActive(item.href) ? 'font-semibold' : 'font-medium']">
                             {{ item.label }}
-                            <span v-if="item.href === '/cart' && safeCartCount > 0" class="sr-only">({{ safeCartCount }} item)</span>
+                            <span v-if="item.href === '/cart' && safeCartCount > 0" class="sr-only">({{ safeCartCount }} produk)</span>
                         </span>
                     </Link>
                 </li>

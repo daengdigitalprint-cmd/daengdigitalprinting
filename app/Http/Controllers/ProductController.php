@@ -62,7 +62,8 @@ class ProductController extends Controller
             'price' => $product->sellingPrice(),
             'original_price' => $product->strikePrice(),
             'image' => $product->image ? asset('storage/' . $product->image) : null,
-            'stock' => $product->stock,
+            'stock' => $product->availableStock() ?? 0,
+            'made_to_order' => (bool) $product->made_to_order,
             'is_digital' => (bool) $product->is_digital,
             'isLiked' => in_array($product->id, $likedIds, true),
             'category' => [
@@ -137,7 +138,8 @@ class ProductController extends Controller
             })->toArray() : [],
             'rating' => round($averageRating, 1),
             'reviewCount' => $ratingCount,
-            'stock' => $product->stock,
+            'stock' => $product->availableStock() ?? 0,
+            'made_to_order' => (bool) $product->made_to_order,
             'category' => $product->category ? $product->category?->name : 'Uncategorized',
             'category_slug' => $product->category?->slug,
             'brand' => $product->product_details['brand'] ?? config('app.name'),
@@ -204,7 +206,7 @@ class ProductController extends Controller
                         ? (int) round((($relatedProduct->strikePrice() - $relatedProduct->sellingPrice()) / $relatedProduct->strikePrice()) * 100)
                         : 0,
                     'image' => $relatedProduct->image ? asset('storage/' . $relatedProduct->image) : '/images/placeholder-product.svg',
-                    'stock' => $relatedProduct->stock,
+                    'stock' => $relatedProduct->availableStock() ?? 0,
                     'isLiked' => $isLiked,
                     'category' => [
                         'id' => $relatedProduct->category?->id,

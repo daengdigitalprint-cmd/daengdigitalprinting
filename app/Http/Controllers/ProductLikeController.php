@@ -58,7 +58,7 @@ class ProductLikeController extends Controller
                     'price' => $price,
                     // Harga coret hanya jika memang lebih mahal dari harga jual
                     'original_price' => $originalPrice > $price ? $originalPrice : null,
-                    'stock' => (int) $product->stock,
+                    'stock' => (int) $product->availableStock(),
                     'is_digital' => (bool) $product->is_digital,
                     'image' => $product->image ? asset('storage/' . $product->image) : '/images/placeholder-product.svg',
                     'category_name' => $product->category?->name,

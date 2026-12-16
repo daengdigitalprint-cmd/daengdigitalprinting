@@ -83,8 +83,8 @@ const cartSavings = computed(() => selectedCartItems.value.reduce(
     (total, item) => total + (hasDiscount(item) ? (item.product.original_price! - item.product.price) * qtyOf(item) : 0),
     0,
 ));
-// Hanya barang yang bisa dibeli yang dihitung di judul
-const totalItems = computed(() => availableItems.value.reduce((sum, item) => sum + qtyOf(item), 0));
+// Judul menghitung produk yang bisa dibeli, bukan total lembar/pcs
+const totalItems = computed(() => availableItems.value.length);
 const isSyncing = computed(() => Object.keys(draftQty.value).length > 0 || busyIds.value.size > 0);
 const allSelected = computed(() => availableItems.value.length > 0 && selectedCartItems.value.length === availableItems.value.length);
 
@@ -301,7 +301,7 @@ onMounted(() => {
                     </Link>
                     <h1 class="text-lg lg:text-2xl font-bold text-gray-900 flex-1">
                         Keranjang<span class="hidden lg:inline"> Belanja</span>
-                        <span v-if="totalItems > 0" class="ml-1 text-base lg:text-lg font-semibold text-gray-500">({{ totalItems }})</span>
+                        <span v-if="totalItems > 0" class="ml-1 text-base lg:text-lg font-semibold text-gray-500">({{ totalItems }} produk)</span>
                     </h1>
                 </div>
             </div>
@@ -327,7 +327,7 @@ onMounted(() => {
                     </div>
                 </section>
 
-                <div v-else class="lg:flex lg:items-start lg:gap-6">
+                <div v-if="!isEmpty" class="lg:flex lg:items-start lg:gap-6">
                     <div class="flex-1 min-w-0 space-y-3">
                         <!-- Peringatan item tidak tersedia -->
                         <div v-if="unavailableCount > 0" class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
@@ -419,7 +419,7 @@ onMounted(() => {
                                             <p v-else-if="item.product.is_digital" class="mt-1 inline-flex items-center gap-1 text-xs text-gray-500">
                                                 <Download class="w-3.5 h-3.5" aria-hidden="true" /> Produk digital
                                             </p>
-                                            <p v-else-if="(item.product.stock ?? 0) <= 10" class="mt-1 text-xs text-gray-500">
+                                            <p v-else-if="!item.product.made_to_order && (item.product.stock ?? 0) <= 20" class="mt-1 text-xs text-gray-500">
                                                 Sisa stok {{ item.product.stock }}
                                             </p>
 
@@ -490,7 +490,7 @@ onMounted(() => {
                             <h2 class="text-lg font-bold text-gray-900 mb-4">Ringkasan Belanja</h2>
                             <div class="space-y-2 text-sm">
                                 <div class="flex justify-between">
-                                    <span class="text-gray-600">Subtotal ({{ selectedQuantity }} barang)</span>
+                                    <span class="text-gray-600">Subtotal ({{ selectedCartItems.length }} produk, {{ selectedQuantity }} pcs)</span>
                                     <span class="font-semibold text-gray-900">{{ formatPrice(cartSubtotal) }}</span>
                                 </div>
                                 <div v-if="cartSavings > 0" class="flex justify-between">
@@ -514,7 +514,7 @@ onMounted(() => {
                                 class="mt-4 w-full h-12 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
                                 @click="proceedToCheckout"
                             >
-                                {{ isSyncing ? 'Menyimpan jumlah...' : `Checkout (${selectedQuantity})` }}
+                                {{ isSyncing ? 'Menyimpan jumlah...' : `Checkout (${selectedCartItems.length})` }}
                             </button>
                             <Link href="/products" class="mt-3 block text-center text-sm text-gray-600 hover:text-gray-900">Lanjutkan Belanja</Link>
 
@@ -553,7 +553,7 @@ onMounted(() => {
                         class="h-11 px-4 rounded-xl bg-red-600 text-white text-sm font-semibold whitespace-nowrap hover:bg-red-700 disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
                         @click="proceedToCheckout"
                     >
-                        Checkout ({{ selectedQuantity }})
+                        Checkout ({{ selectedCartItems.length }})
                     </button>
                 </div>
             </div>

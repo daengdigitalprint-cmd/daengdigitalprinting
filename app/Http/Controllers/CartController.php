@@ -99,7 +99,8 @@ class CartController extends Controller
                 'price' => $product->sellingPrice(),
                 'original_price' => $product->strikePrice(),
                 // Produk digital tidak punya stok fisik
-                'stock' => $product->is_digital ? null : (int) $product->stock,
+                'stock' => $product->availableStock(),
+                'made_to_order' => (bool) $product->made_to_order,
                 'weight' => $product->weight,
                 'image' => $product->image_url,
                 'image_url' => $product->image_url,
@@ -115,7 +116,7 @@ class CartController extends Controller
     private function recommendations(): array
     {
         return Product::active()
-            ->where(fn ($q) => $q->where('is_digital', true)->orWhere('stock', '>', 0))
+            ->where(fn ($q) => $q->where('is_digital', true)->orWhere('made_to_order', true)->orWhere('stock', '>', 0))
             ->orderByDesc('is_featured')->latest('id')
             ->take(6)
             ->get()
@@ -126,7 +127,7 @@ class CartController extends Controller
                 'price' => $p->sellingPrice(),
                 'original_price' => $p->strikePrice(),
                 'image' => $p->image_url,
-                'stock' => (int) $p->stock,
+                'stock' => (int) $p->availableStock(),
                 'is_digital' => (bool) $p->is_digital,
             ])
             ->all();
@@ -139,7 +140,7 @@ class CartController extends Controller
     private function maxQuantity(Product $product): int
     {
         // Produk digital cukup dibeli sekali (file yang sama)
-        return $product->is_digital ? 1 : max(0, (int) $product->stock);
+        return $product->is_digital ? 1 : $product->availableStock();
     }
 
     private const QUANTITY_MESSAGES = [
@@ -302,7 +303,8 @@ class CartController extends Controller
     public function count(Request $request): JsonResponse
     {
         if (Auth::check()) {
-            $count = (int) Cart::where('user_id', Auth::id())->has('product')->sum('quantity');
+            // Jumlah produk (baris), bukan total lembar/pcs
+            $count = Cart::where('user_id', Auth::id())->has('product')->count();
             return response()->json([
                 'count' => $count,
                 'authenticated' => true,
@@ -311,7 +313,7 @@ class CartController extends Controller
 
         $sessionId = $request->header('X-Session-Id') ?: $request->cookie('guest_session_id');
         // Item yang produknya sudah dihapus tidak tampil di keranjang, jadi tidak dihitung
-        $count = $sessionId ? (int) Cart::forSession($sessionId)->has('product')->sum('quantity') : 0;
+        $count = $sessionId ? Cart::forSession($sessionId)->has('product')->count() : 0;
 
         return response()->json([
             'count' => $count,

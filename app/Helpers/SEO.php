@@ -67,7 +67,7 @@ class SEO
                 '@type' => 'Offer',
                 'price' => $product->sellingPrice(),
                 'priceCurrency' => 'IDR',
-                'availability' => $product->stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+                'availability' => ($product->made_to_order || $product->stock > 0) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
                 'url' => route('products.show', $product->slug),
             ],
             'aggregateRating' => [

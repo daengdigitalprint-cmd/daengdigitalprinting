@@ -75,7 +75,8 @@ class FlashSale extends Model
                 $product = $flashSale->product;
                 $salePrice = (int) $flashSale->discount_price;
                 $normalPrice = max((int) $product->price, (int) $product->original_price);
-                $stock = $product->is_digital ? null : (int) $product->stock;
+                // Sesuai pesanan: tidak ada "sisa stok" yang perlu ditampilkan
+                $stock = ($product->is_digital || $product->made_to_order) ? null : (int) $product->stock;
 
                 return [
                     'id' => $product->id,
