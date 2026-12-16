@@ -819,6 +819,10 @@ const jsonLd = computed(() => {
                     </div>
                 </div>
             </div>
+
+            <!-- Ruang untuk bar Tambah/Beli Sekarang yang menempel di bawah layar,
+                 supaya isi paling bawah (Produk Lainnya) tidak tertutup -->
+            <div class="h-16" aria-hidden="true"></div>
         </div>
 
         <!-- Desktop Layout -->
