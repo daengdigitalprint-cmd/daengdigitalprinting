@@ -2,10 +2,13 @@
 
 return [
     'accepted' => ':Attribute harus disetujui.',
+    'boolean' => ':Attribute harus bernilai ya atau tidak.',
     'confirmed' => 'Konfirmasi :attribute tidak cocok.',
+    'digits' => ':Attribute harus berupa :digits digit angka.',
     'email' => ':Attribute harus berupa alamat email yang valid.',
     'exists' => ':Attribute yang dipilih tidak ditemukan.',
     'image' => ':Attribute harus berupa gambar.',
+    'in' => ':Attribute yang dipilih tidak valid.',
     'integer' => ':Attribute harus berupa bilangan bulat.',
     'lowercase' => ':Attribute harus memakai huruf kecil.',
     'max' => [

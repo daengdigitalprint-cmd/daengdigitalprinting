@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Services\RajaOngkirService;
 use App\Services\ApiCoIdShippingService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ShippingSettingsController extends Controller
@@ -38,13 +40,16 @@ class ShippingSettingsController extends Controller
     {
         $settings = [
             'shipping_api_provider' => config('shipping.shipping_api_provider', 'rajaongkir'),
-            'rajaongkir_api_key' => config('shipping.rajaongkir_api_key', ''),
+            // API key tidak dikirim ke browser; cukup tanda sudah tersimpan atau belum.
+            'rajaongkir_api_key' => '',
+            'rajaongkir_api_key_set' => config('shipping.rajaongkir_api_key', '') !== '',
             'rajaongkir_base_url' => config('shipping.rajaongkir_base_url', 'https://api.rajaongkir.com'),
             'rajaongkir_type' => config('shipping.rajaongkir_type', 'starter'),
             'default_origin_city' => config('shipping.default_origin_city', ''),
             'default_origin_city_id' => config('shipping.default_origin_city_id', ''),
             'enable_rajaongkir' => config('shipping.enable_rajaongkir', true),
-            'api_co_id_api_key' => config('shipping.api_co_id_api_key', ''),
+            'api_co_id_api_key' => '',
+            'api_co_id_api_key_set' => config('shipping.api_co_id_api_key', '') !== '',
             'api_co_id_base_url' => config('shipping.api_co_id_base_url', 'https://use.api.co.id'),
             'api_co_id_enabled' => config('shipping.api_co_id_enabled', false),
             'api_co_id_origin_village_code' => config('shipping.api_co_id_origin_village_code', ''),
@@ -64,25 +69,51 @@ class ShippingSettingsController extends Controller
      */
     public function saveSettings(Request $request)
     {
+        $hasRajaOngkirKey = config('shipping.rajaongkir_api_key', '') !== '';
+        $hasApiCoIdKey = config('shipping.api_co_id_api_key', '') !== '';
+
         $validator = Validator::make($request->all(), [
-            'rajaongkir_api_key' => 'required|string',
-            'rajaongkir_base_url' => 'required|url',
-            'rajaongkir_type' => 'required|in:starter,basic,pro',
-            'default_origin_city' => 'nullable|string',
-            'default_origin_city_id' => 'nullable|string',
+            'shipping_api_provider' => 'required|in:rajaongkir,api_co_id',
+            // API key boleh kosong = pakai yang sudah tersimpan
+            'rajaongkir_api_key' => [
+                'nullable', 'string', 'max:255',
+                Rule::requiredIf(fn () => $request->input('shipping_api_provider') === 'rajaongkir' && !$hasRajaOngkirKey),
+            ],
+            'rajaongkir_base_url' => 'nullable|url',
+            'rajaongkir_type' => 'nullable|in:starter,basic,pro',
+            'default_origin_city' => 'nullable|string|max:255',
+            'default_origin_city_id' => 'nullable|string|max:20',
             'enable_rajaongkir' => 'boolean',
+            'api_co_id_api_key' => [
+                'nullable', 'string', 'max:255',
+                Rule::requiredIf(fn () => $request->input('shipping_api_provider') === 'api_co_id' && !$hasApiCoIdKey),
+            ],
+            'api_co_id_base_url' => 'nullable|url',
+            'api_co_id_enabled' => 'boolean',
+            'api_co_id_origin_village_code' => [
+                'nullable', 'digits:10',
+                Rule::requiredIf(fn () => $request->input('shipping_api_provider') === 'api_co_id'),
+            ],
             'fallback_shipping_methods' => 'boolean',
             'test_mode' => 'boolean',
             'cache_duration' => 'integer|min:300|max:86400',
             'max_weight' => 'integer|min:1|max:100',
             'insurance_enabled' => 'boolean',
             'insurance_rate' => 'numeric|min:0|max:10',
+        ], [], [
+            'shipping_api_provider' => 'provider ongkir',
+            'rajaongkir_api_key' => 'API key RajaOngkir',
+            'rajaongkir_base_url' => 'Base URL RajaOngkir',
+            'api_co_id_api_key' => 'API key api.co.id',
+            'api_co_id_base_url' => 'Base URL api.co.id',
+            'api_co_id_origin_village_code' => 'kode desa asal',
+            'cache_duration' => 'durasi cache',
         ]);
 
         if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Validasi gagal',
+                'message' => $validator->errors()->first(),
                 'errors' => $validator->errors()
             ], 422);
         }
@@ -91,7 +122,8 @@ class ShippingSettingsController extends Controller
             $this->saveConfigToFile($request->all());
             
             Cache::forget('shipping_settings');
-            
+            $this->refreshConfigCache();
+
             return response()->json([
                 'success' => true,
                 'message' => 'Pengaturan berhasil disimpan'
@@ -111,7 +143,7 @@ class ShippingSettingsController extends Controller
     public function testConnection(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'api_key' => 'required|string',
+            'api_key' => 'nullable|string',
             'base_url' => 'required|url',
             'type' => 'required|in:starter,basic,pro',
         ]);
@@ -125,7 +157,7 @@ class ShippingSettingsController extends Controller
 
         try {
             // Temporarily update config for testing
-            config(['shipping.rajaongkir_api_key' => $request->api_key]);
+            config(['shipping.rajaongkir_api_key' => $request->input('api_key') ?: config('shipping.rajaongkir_api_key')]);
             config(['shipping.rajaongkir_base_url' => $request->base_url]);
             config(['shipping.rajaongkir_type' => $request->type]);
 
@@ -246,7 +278,7 @@ class ShippingSettingsController extends Controller
     public function testApiCoId(Request $request)
     {
         try {
-            $apiKey = $request->input('api_key', config('shipping.api_co_id_api_key'));
+            $apiKey = $request->input('api_key') ?: config('shipping.api_co_id_api_key');
             
             $result = $this->apiCoIdService->testConnection($apiKey);
             
@@ -274,13 +306,13 @@ class ShippingSettingsController extends Controller
         
         $newSettings = [
             'shipping_api_provider' => $settings['shipping_api_provider'] ?? ($existingConfig['shipping_api_provider'] ?? 'rajaongkir'),
-            'rajaongkir_api_key' => $settings['rajaongkir_api_key'] ?? ($existingConfig['rajaongkir_api_key'] ?? ''),
+            'rajaongkir_api_key' => ($settings['rajaongkir_api_key'] ?? '') ?: ($existingConfig['rajaongkir_api_key'] ?? ''),
             'rajaongkir_base_url' => $settings['rajaongkir_base_url'] ?? ($existingConfig['rajaongkir_base_url'] ?? 'https://api.rajaongkir.com'),
             'rajaongkir_type' => $settings['rajaongkir_type'] ?? ($existingConfig['rajaongkir_type'] ?? 'starter'),
             'default_origin_city' => $settings['default_origin_city'] ?? ($existingConfig['default_origin_city'] ?? ''),
             'default_origin_city_id' => $settings['default_origin_city_id'] ?? ($existingConfig['default_origin_city_id'] ?? ''),
             'enable_rajaongkir' => filter_var($settings['enable_rajaongkir'] ?? ($existingConfig['enable_rajaongkir'] ?? true), FILTER_VALIDATE_BOOLEAN),
-            'api_co_id_api_key' => $settings['api_co_id_api_key'] ?? ($existingConfig['api_co_id_api_key'] ?? ''),
+            'api_co_id_api_key' => ($settings['api_co_id_api_key'] ?? '') ?: ($existingConfig['api_co_id_api_key'] ?? ''),
             'api_co_id_base_url' => $settings['api_co_id_base_url'] ?? ($existingConfig['api_co_id_base_url'] ?? 'https://use.api.co.id'),
             'api_co_id_enabled' => filter_var($settings['api_co_id_enabled'] ?? ($existingConfig['api_co_id_enabled'] ?? false), FILTER_VALIDATE_BOOLEAN),
             'api_co_id_origin_village_code' => $settings['api_co_id_origin_village_code'] ?? ($existingConfig['api_co_id_origin_village_code'] ?? ''),
@@ -297,6 +329,33 @@ class ShippingSettingsController extends Controller
 
         $content = "<?php\n\nreturn " . var_export($finalConfig, true) . ";\n";
         
-        file_put_contents($configPath, $content);
+        file_put_contents($configPath, $content, LOCK_EX);
+
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($configPath, true);
+        }
+    }
+
+    /**
+     * Di server config di-cache (php artisan config:cache), sehingga file
+     * pengaturan tidak dibaca ulang. Tanpa ini, pengaturan yang disimpan
+     * tidak berlaku sampai deploy berikutnya.
+     */
+    private function refreshConfigCache(): void
+    {
+        if (!app()->configurationIsCached()) {
+            return;
+        }
+
+        try {
+            Artisan::call('config:cache');
+        } catch (\Throwable $e) {
+            Log::warning('config:cache gagal setelah simpan pengaturan pengiriman: ' . $e->getMessage());
+            Artisan::call('config:clear');
+        }
+
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate(app()->getCachedConfigPath(), true);
+        }
     }
 } 

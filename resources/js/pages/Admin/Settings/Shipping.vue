@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { 
     Truck, 
-    Settings, 
     Save, 
     TestTube, 
     AlertCircle, 
@@ -19,7 +17,6 @@ import {
     Globe,
     MapPin,
     Package,
-    Shield,
     Search
 } from 'lucide-vue-next';
 import { showSuccessMessage, showErrorMessage } from '@/lib/authHelpers';
@@ -42,6 +39,8 @@ interface ShippingConfig {
     max_weight: number;
     insurance_enabled: boolean;
     insurance_rate: number;
+    rajaongkir_api_key_set?: boolean;
+    api_co_id_api_key_set?: boolean;
 }
 
 const form = ref<ShippingConfig>({
@@ -65,6 +64,45 @@ const form = ref<ShippingConfig>({
 });
 
 const isSaving = ref(false);
+const isLoaded = ref(false);
+const errors = ref<Record<string, string>>({});
+const savedSnapshot = ref('');
+const originVillageName = ref('');
+const villageSearchError = ref('');
+
+// API key tidak dikirim dari server; kolom kosong = pakai key yang tersimpan.
+const snapshot = () => JSON.stringify({ ...form.value, rajaongkir_api_key_set: undefined, api_co_id_api_key_set: undefined });
+const isDirty = computed(() => isLoaded.value && snapshot() !== savedSnapshot.value);
+
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+// Baca respons JSON dengan aman (419/500 bisa berupa halaman HTML).
+const readJson = async (response: Response) => {
+    try {
+        return await response.json();
+    } catch {
+        if (response.status === 419) {
+            return { success: false, message: 'Sesi login sudah habis. Muat ulang halaman lalu coba lagi.' };
+        }
+        return { success: false, message: `Server mengembalikan kesalahan (${response.status}). Coba lagi.` };
+    }
+};
+
+const beforeUnload = (e: BeforeUnloadEvent) => {
+    if (isDirty.value) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+};
+const removeLeaveGuard = router.on('before', (event) => {
+    if (isDirty.value && event.detail.visit.method === 'get' && !window.confirm('Ada perubahan yang belum disimpan. Tinggalkan halaman ini?')) {
+        event.preventDefault();
+    }
+});
+onBeforeUnmount(() => {
+    window.removeEventListener('beforeunload', beforeUnload);
+    removeLeaveGuard();
+});
 const isTesting = ref(false);
 const isTestingApiCoId = ref(false);
 const testResult = ref<any>(null);
@@ -90,32 +128,45 @@ watch(() => form.value.shipping_api_provider, (newVal) => {
         form.value.api_co_id_enabled = true;
     } else {
         form.value.enable_rajaongkir = true;
+        if (isLoaded.value && provinces.value.length === 0) loadProvinces();
     }
 });
 
 const saveSettings = async () => {
     try {
         isSaving.value = true;
-        
+        errors.value = {};
+
         const response = await fetch('/admin/settings/shipping', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
             },
             body: JSON.stringify(form.value)
         });
+        const result = await readJson(response);
 
-        if (response.ok) {
-            showSuccessMessage('Berhasil', 'Pengaturan berhasil disimpan!');
+        if (response.ok && result.success !== false) {
+            if (form.value.rajaongkir_api_key) form.value.rajaongkir_api_key_set = true;
+            if (form.value.api_co_id_api_key) form.value.api_co_id_api_key_set = true;
+            form.value.rajaongkir_api_key = '';
+            form.value.api_co_id_api_key = '';
+            savedSnapshot.value = snapshot();
+            showSuccessMessage('Berhasil', 'Pengaturan pengiriman disimpan dan langsung berlaku.');
         } else {
-            const errorData = await response.json();
-            const errorMessage = errorData.message || 'Terjadi kesalahan saat menyimpan pengaturan';
-            showErrorMessage('Error', errorMessage);
+            const fieldErrors: Record<string, string> = {};
+            for (const [key, value] of Object.entries(result.errors || {})) {
+                fieldErrors[key] = Array.isArray(value) ? String(value[0]) : String(value);
+            }
+            errors.value = fieldErrors;
+            const list = Object.values(fieldErrors);
+            showErrorMessage('Belum tersimpan', list.length > 1 ? list.join('\n') : (result.message || 'Terjadi kesalahan saat menyimpan pengaturan'));
         }
     } catch (error) {
         console.error('Error saving settings:', error);
-        showErrorMessage('Error', 'Terjadi kesalahan saat menyimpan pengaturan');
+        showErrorMessage('Belum tersimpan', 'Koneksi terputus. Periksa internet lalu coba lagi.');
     } finally {
         isSaving.value = false;
     }
@@ -131,7 +182,8 @@ const testConnection = async () => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
             },
             body: JSON.stringify({
                 api_key: form.value.rajaongkir_api_key,
@@ -140,7 +192,7 @@ const testConnection = async () => {
             })
         });
 
-        const result = await response.json();
+        const result = await readJson(response);
         testResult.value = result;
         showTestResult.value = true;
     } catch (error) {
@@ -165,14 +217,15 @@ const testApiCoIdConnection = async () => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
             },
             body: JSON.stringify({
                 api_key: form.value.api_co_id_api_key,
             })
         });
 
-        const result = await response.json();
+        const result = await readJson(response);
         testResultApiCoId.value = result;
         showTestResultApiCoId.value = true;
     } catch (error) {
@@ -193,36 +246,45 @@ const searchVillages = async () => {
     
     isSearchingVillages.value = true;
     showVillageResults.value = true;
-    
+    villageSearchError.value = '';
+
     try {
-        const response = await fetch(`/api/shipping/villages?search=${encodeURIComponent(villageSearchQuery.value)}`);
-        const result = await response.json();
-        
+        const response = await fetch(`/api/shipping/villages?search=${encodeURIComponent(villageSearchQuery.value)}`, { headers: { Accept: 'application/json' } });
+        const result = await readJson(response);
+
         if (result.success) {
-            villageSearchResults.value = result.data;
+            villageSearchResults.value = result.data || [];
         } else {
             villageSearchResults.value = [];
+            villageSearchError.value = response.status === 429
+                ? 'Terlalu banyak pencarian. Tunggu sebentar lalu coba lagi.'
+                : (result.message || 'Pencarian gagal. Coba lagi.');
         }
     } catch (error) {
         console.error('Error searching villages:', error);
         villageSearchResults.value = [];
+        villageSearchError.value = 'Koneksi terputus. Coba lagi.';
     } finally {
         isSearchingVillages.value = false;
     }
 };
 
 const selectOriginVillage = (village: any) => {
-    form.value.api_co_id_origin_village_code = village.code || village.id || '';
-    villageSearchQuery.value = village.name || village.village_name || '';
+    form.value.api_co_id_origin_village_code = String(village.code || village.id || '');
+    const name = village.name || village.village_name || '';
+    const area = [village.district_name || village.sub_district, village.city_name || village.city].filter(Boolean).join(', ');
+    originVillageName.value = area ? `${name} (${area})` : name;
+    villageSearchQuery.value = name;
     showVillageResults.value = false;
+    delete errors.value.api_co_id_origin_village_code;
 };
 
 // Load provinces from API
 const loadProvinces = async () => {
     isLoadingProvinces.value = true;
     try {
-        const response = await fetch('/api/shipping/provinces');
-        const result = await response.json();
+        const response = await fetch('/admin/settings/shipping/provinces', { headers: { Accept: 'application/json' } });
+        const result = await readJson(response);
         
         if (result.success) {
             provinces.value = result.data;
@@ -249,8 +311,12 @@ const onProvinceChange = async () => {
     cities.value = [];
     
     try {
-        const response = await fetch(`/api/shipping/cities?province_id=${selectedProvince.value}`);
-        const result = await response.json();
+        const response = await fetch('/admin/settings/shipping/cities', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+            body: JSON.stringify({ province_id: selectedProvince.value }),
+        });
+        const result = await readJson(response);
         
         if (result.success) {
             cities.value = result.data;
@@ -279,27 +345,24 @@ const onCityChange = () => {
     }
 };
 
-// Load provinces on component mount
 onMounted(async () => {
-    // Load existing configuration first
+    window.addEventListener('beforeunload', beforeUnload);
     try {
-        const response = await fetch('/admin/settings/shipping/config');
+        const response = await fetch('/admin/settings/shipping/config', { headers: { Accept: 'application/json' } });
         if (response.ok) {
             const data = await response.json();
             form.value = { ...form.value, ...data };
-            
-            // Load provinces
-            await loadProvinces();
-            
-            // If we have a default city ID, try to find its province
-            if (form.value.default_origin_city_id && provinces.value.length > 0) {
-                // This is a simplified approach - in production you might need to
-                // make an API call to get the province ID for the city
-                // For now, we'll just load all provinces and let admin select
-            }
         }
     } catch (error) {
         console.error('Error loading shipping settings:', error);
+        showErrorMessage('Gagal memuat', 'Pengaturan pengiriman gagal dimuat. Muat ulang halaman.');
+    }
+    savedSnapshot.value = snapshot();
+    isLoaded.value = true;
+
+    // Data wilayah RajaOngkir hanya perlu saat RajaOngkir dipakai
+    if (form.value.shipping_api_provider === 'rajaongkir') {
+        await loadProvinces();
     }
 });
 </script>
@@ -310,12 +373,13 @@ onMounted(async () => {
 
         <div class="space-y-6">
             <!-- Header -->
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 class="text-2xl font-bold text-gray-900">Pengaturan Pengiriman</h1>
                     <p class="text-gray-600">Konfigurasi API ongkir dan pengaturan pengiriman</p>
                 </div>
-                <div class="flex items-center space-x-3">
+                <div class="hidden sm:flex items-center gap-3">
+                    <span v-if="isDirty" class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">Belum disimpan</span>
                     <Button
                         @click="saveSettings"
                         :disabled="isSaving"
@@ -406,14 +470,17 @@ onMounted(async () => {
                     </CardHeader>
                     <CardContent class="space-y-4">
                         <div class="space-y-2">
-                            <Label for="api_key">API Key RajaOngkir *</Label>
+                            <Label for="api_key">API Key RajaOngkir <span v-if="form.shipping_api_provider === 'rajaongkir' && !form.rajaongkir_api_key_set">*</span></Label>
                             <Input
                                 id="api_key"
                                 v-model="form.rajaongkir_api_key"
                                 type="password"
-                                placeholder="Masukkan API key RajaOngkir"
+                                autocomplete="off"
+                                :placeholder="form.rajaongkir_api_key_set ? 'Tersimpan — isi hanya untuk mengganti' : 'Masukkan API key RajaOngkir'"
+                                :aria-invalid="!!errors.rajaongkir_api_key"
                                 class="font-mono text-sm"
                             />
+                            <p v-if="errors.rajaongkir_api_key" class="text-sm text-red-600" role="alert">{{ errors.rajaongkir_api_key }}</p>
                         </div>
 
                         <div class="space-y-2">
@@ -422,7 +489,9 @@ onMounted(async () => {
                                 id="base_url"
                                 v-model="form.rajaongkir_base_url"
                                 placeholder="https://api.rajaongkir.com"
+                                :aria-invalid="!!errors.rajaongkir_base_url"
                             />
+                            <p v-if="errors.rajaongkir_base_url" class="text-sm text-red-600" role="alert">{{ errors.rajaongkir_base_url }}</p>
                         </div>
 
                         <div class="space-y-2">
@@ -449,7 +518,7 @@ onMounted(async () => {
                         <!-- Test RajaOngkir -->
                         <Button
                             @click="testConnection"
-                            :disabled="isTesting || !form.rajaongkir_api_key"
+                            :disabled="isTesting || (!form.rajaongkir_api_key && !form.rajaongkir_api_key_set)"
                             variant="outline"
                             class="w-full flex items-center justify-center space-x-2"
                         >
@@ -483,14 +552,17 @@ onMounted(async () => {
                     </CardHeader>
                     <CardContent class="space-y-4">
                         <div class="space-y-2">
-                            <Label for="apicoid_key">API Key (x-api-co-id) *</Label>
+                            <Label for="apicoid_key">API Key (x-api-co-id) <span v-if="form.shipping_api_provider === 'api_co_id' && !form.api_co_id_api_key_set">*</span></Label>
                             <Input
                                 id="apicoid_key"
                                 v-model="form.api_co_id_api_key"
                                 type="password"
-                                placeholder="sk-..."
+                                autocomplete="off"
+                                :placeholder="form.api_co_id_api_key_set ? 'Tersimpan — isi hanya untuk mengganti' : 'sk-...'"
+                                :aria-invalid="!!errors.api_co_id_api_key"
                                 class="font-mono text-sm"
                             />
+                            <p v-if="errors.api_co_id_api_key" class="text-sm text-red-600" role="alert">{{ errors.api_co_id_api_key }}</p>
                             <p class="text-xs text-gray-500">
                                 Dapatkan API key dari <a href="https://api.co.id" target="_blank" class="text-blue-600 hover:underline">api.co.id</a>
                             </p>
@@ -502,7 +574,9 @@ onMounted(async () => {
                                 id="apicoid_url"
                                 v-model="form.api_co_id_base_url"
                                 placeholder="https://use.api.co.id"
+                                :aria-invalid="!!errors.api_co_id_base_url"
                             />
+                            <p v-if="errors.api_co_id_base_url" class="text-sm text-red-600" role="alert">{{ errors.api_co_id_base_url }}</p>
                         </div>
 
                         <div class="space-y-2">
@@ -513,9 +587,13 @@ onMounted(async () => {
                                     v-model="form.api_co_id_origin_village_code"
                                     placeholder="cth: 7371021003"
                                     maxlength="10"
+                                    inputmode="numeric"
+                                    :aria-invalid="!!errors.api_co_id_origin_village_code"
                                     class="font-mono text-sm"
                                 />
                             </div>
+                            <p v-if="originVillageName" class="text-sm text-green-700">Dipilih: {{ originVillageName }}</p>
+                            <p v-if="errors.api_co_id_origin_village_code" class="text-sm text-red-600" role="alert">{{ errors.api_co_id_origin_village_code }}</p>
                             <p class="text-xs text-gray-500">
                                 Kode desa/kelurahan asal pengiriman. Cari kode di 
                                 <a href="https://api.co.id/indonesia-regional-api/" target="_blank" class="text-blue-600 hover:underline">Regional API</a>
@@ -524,10 +602,12 @@ onMounted(async () => {
 
                         <!-- Village Search -->
                         <div class="space-y-2">
-                            <Label>Cari Desa/Kelurahan Asal</Label>
+                            <Label for="village_search">Cari Desa/Kelurahan Asal</Label>
                             <div class="flex space-x-2">
                                 <div class="relative flex-1">
                                     <Input
+                                        id="village_search"
+                                        type="search"
                                         v-model="villageSearchQuery"
                                         placeholder="Ketik nama desa/kelurahan (min 3 huruf)..."
                                         @keyup.enter="searchVillages"
@@ -551,6 +631,7 @@ onMounted(async () => {
                                 <button
                                     v-for="(village, index) in villageSearchResults"
                                     :key="index"
+                                    type="button"
                                     @click="selectOriginVillage(village)"
                                     class="w-full text-left px-3 py-2 hover:bg-blue-50 border-b border-gray-100 last:border-b-0 text-sm transition-colors"
                                 >
@@ -563,7 +644,8 @@ onMounted(async () => {
                                     </span>
                                 </button>
                             </div>
-                            <p v-if="showVillageResults && villageSearchResults.length === 0 && !isSearchingVillages" class="text-sm text-gray-500">
+                            <p v-if="villageSearchError" class="text-sm text-red-600">{{ villageSearchError }}</p>
+                            <p v-else-if="showVillageResults && villageSearchResults.length === 0 && !isSearchingVillages" class="text-sm text-gray-500">
                                 Tidak ada hasil ditemukan
                             </p>
                         </div>
@@ -579,7 +661,7 @@ onMounted(async () => {
                         <!-- Test api.co.id -->
                         <Button
                             @click="testApiCoIdConnection"
-                            :disabled="isTestingApiCoId || !form.api_co_id_api_key"
+                            :disabled="isTestingApiCoId || (!form.api_co_id_api_key && !form.api_co_id_api_key_set)"
                             variant="outline"
                             class="w-full flex items-center justify-center space-x-2"
                         >
@@ -674,83 +756,33 @@ onMounted(async () => {
                             <span>Opsi Pengiriman</span>
                         </CardTitle>
                         <CardDescription>
-                            Pengaturan tambahan untuk layanan pengiriman
+                            Pengaturan tambahan untuk cek ongkir
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="space-y-4">
-                        <div class="flex items-center space-x-2">
-                            <Checkbox
-                                id="fallback_shipping"
-                                v-model="form.fallback_shipping_methods"
-                            />
-                            <Label for="fallback_shipping">Aktifkan Metode Pengiriman Cadangan</Label>
-                        </div>
-
-                        <div class="flex items-center space-x-2">
-                            <Checkbox
-                                id="test_mode"
-                                v-model="form.test_mode"
-                            />
-                            <Label for="test_mode">Mode Testing</Label>
-                        </div>
-
-                        <div class="space-y-2">
-                            <Label for="max_weight">Berat Maksimal (kg)</Label>
-                            <Input
-                                id="max_weight"
-                                v-model.number="form.max_weight"
-                                type="number"
-                                min="1"
-                                max="100"
-                            />
-                        </div>
-
                         <div class="space-y-2">
                             <Label for="cache_duration">Durasi Cache (detik)</Label>
                             <Input
                                 id="cache_duration"
                                 v-model.number="form.cache_duration"
                                 type="number"
+                                inputmode="numeric"
                                 min="300"
                                 max="86400"
+                                :aria-invalid="!!errors.cache_duration"
                             />
+                            <p v-if="errors.cache_duration" class="text-sm text-red-600" role="alert">{{ errors.cache_duration }}</p>
                         </div>
 
-                        <!-- Insurance Settings -->
-                        <div class="border-t pt-4 mt-4">
-                            <h4 class="font-medium text-gray-900 mb-3 flex items-center space-x-2">
-                                <Shield class="w-4 h-4 text-orange-500" />
-                                <span>Asuransi</span>
-                            </h4>
-                            <div class="flex items-center space-x-2 mb-3">
-                                <Checkbox
-                                    id="insurance_enabled"
-                                    v-model="form.insurance_enabled"
-                                />
-                                <Label for="insurance_enabled">Aktifkan Asuransi</Label>
-                            </div>
-
-                            <div v-if="form.insurance_enabled" class="space-y-2">
-                                <Label for="insurance_rate">Rate Asuransi (%)</Label>
-                                <Input
-                                    id="insurance_rate"
-                                    v-model.number="form.insurance_rate"
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
-                                    max="10"
-                                />
-                                <p class="text-xs text-gray-500">
-                                    Persentase dari nilai barang untuk asuransi
-                                </p>
-                            </div>
-                        </div>
+                        <p class="text-xs text-gray-500">
+                            Berapa lama hasil cek ongkir disimpan sebelum ditanyakan ulang ke API. Bawaan 3600 detik (1 jam).
+                        </p>
                     </CardContent>
                 </Card>
             </div>
 
             <!-- Information Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Card>
                     <CardContent class="p-6">
                         <div class="flex items-center space-x-3">
@@ -783,21 +815,17 @@ onMounted(async () => {
                     </CardContent>
                 </Card>
 
-                <Card>
-                    <CardContent class="p-6">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-                                <Settings class="w-5 h-5 text-purple-600" />
-                            </div>
-                            <div>
-                                <h3 class="font-semibold text-gray-900">Mode</h3>
-                                <p class="text-sm text-gray-600">
-                                    {{ form.test_mode ? 'Testing' : 'Production' }}
-                                </p>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+            </div>
+
+            <!-- Tombol simpan menempel di bawah layar HP -->
+            <div class="sm:hidden sticky bottom-0 z-10 -mx-4 px-4 py-3 bg-white border-t border-gray-200 flex items-center gap-3">
+                <span v-if="isDirty" class="text-xs text-amber-700 flex-1">Belum disimpan</span>
+                <span v-else class="text-xs text-gray-500 flex-1">Semua tersimpan</span>
+                <Button @click="saveSettings" :disabled="isSaving" class="h-11 px-5">
+                    <Save v-if="!isSaving" class="w-4 h-4 mr-2" />
+                    <Loader2 v-else class="w-4 h-4 mr-2 animate-spin" />
+                    {{ isSaving ? 'Menyimpan...' : 'Simpan' }}
+                </Button>
             </div>
         </div>
     </AdminLayout>
