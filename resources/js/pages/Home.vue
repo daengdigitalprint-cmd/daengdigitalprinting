@@ -51,6 +51,8 @@ interface Slider {
     id: number;
     title: string;
     image?: string;
+    srcset?: string | null;
+    link?: string | null;
 }
 
 interface Banner {
@@ -192,50 +194,86 @@ const currentSlide = ref(0);
 // Category slider refs
 const categorySliderDesktop = ref<HTMLElement | null>(null);
 const categorySliderMobile = ref<HTMLElement | null>(null);
-const slideProgress = ref(0);
-const slideInterval = ref<number | null>(null);
 
 const totalSlides = computed(() => props.sliders?.length || 0);
+const SLIDE_DELAY = 5000;
+let slideTimer: ReturnType<typeof setTimeout> | null = null;
 
-const nextSlide = () => {
-    currentSlide.value = (currentSlide.value + 1) % totalSlides.value;
-    slideProgress.value = 0;
-};
-
-const startAutoSlide = () => {
-    slideInterval.value = setInterval(() => {
-        slideProgress.value += 1;
-        if (slideProgress.value >= 100) {
-            nextSlide();
-        }
-    }, 50); // Update every 50ms for smooth progress
+const goToSlide = (index: number) => {
+    if (totalSlides.value === 0) return;
+    currentSlide.value = (index + totalSlides.value) % totalSlides.value;
 };
 
 const stopAutoSlide = () => {
-    if (slideInterval.value) {
-        clearInterval(slideInterval.value);
-        slideInterval.value = null;
+    if (slideTimer) {
+        clearTimeout(slideTimer);
+        slideTimer = null;
     }
 };
 
+// Satu pengatur waktu saja: berganti tiap 5 detik, dan berhenti selama
+// slider disentuh. Tidak berjalan bila pengguna memilih "kurangi animasi".
+const startAutoSlide = () => {
+    stopAutoSlide();
+    if (totalSlides.value < 2) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    slideTimer = setTimeout(() => {
+        goToSlide(currentSlide.value + 1);
+        startAutoSlide();
+    }, SLIDE_DELAY);
+};
 
+// Geser dengan jari (seperti slider marketplace)
+let touchStartX = 0;
+let touchStartY = 0;
+const swipeOffset = ref(0);
+const isSwiping = ref(false);
+let swipeMoved = false;
 
-// Auto slide every 5 seconds
-let autoSlideInterval: number | null = null;
+const onSlideTouchStart = (e: TouchEvent) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    swipeOffset.value = 0;
+    swipeMoved = false;
+    isSwiping.value = true;
+    stopAutoSlide();
+};
 
-onMounted(() => {
-    if (totalSlides.value > 0) {
-        autoSlideInterval = setInterval(() => {
-            currentSlide.value = (currentSlide.value + 1) % totalSlides.value;
-        }, 5000);
+const onSlideTouchMove = (e: TouchEvent) => {
+    if (!isSwiping.value) return;
+    const dx = e.touches[0].clientX - touchStartX;
+    const dy = e.touches[0].clientY - touchStartY;
+    // Gerakan yang lebih vertikal adalah menggulir halaman, bukan menggeser slide.
+    if (!swipeMoved && Math.abs(dy) > Math.abs(dx)) {
+        isSwiping.value = false;
+        swipeOffset.value = 0;
+        return;
     }
-});
+    if (Math.abs(dx) > 6) swipeMoved = true;
+    swipeOffset.value = dx;
+};
 
-onUnmounted(() => {
-    if (autoSlideInterval) {
-        clearInterval(autoSlideInterval);
+const onSlideTouchEnd = (e: TouchEvent) => {
+    const width = (e.currentTarget as HTMLElement)?.offsetWidth || 1;
+    if (isSwiping.value && Math.abs(swipeOffset.value) > width * 0.15) {
+        goToSlide(currentSlide.value + (swipeOffset.value < 0 ? 1 : -1));
     }
-});
+    isSwiping.value = false;
+    swipeOffset.value = 0;
+    startAutoSlide();
+};
+
+// Ketukan setelah menggeser tidak boleh membuka tautan banner.
+const onSlideClick = (e: MouseEvent) => {
+    if (swipeMoved) {
+        e.preventDefault();
+        swipeMoved = false;
+    }
+};
+
+const sliderTransform = computed(() =>
+    `translateX(calc(-${currentSlide.value * 100}% + ${swipeOffset.value}px))`,
+);
 
 
 
@@ -320,16 +358,8 @@ onUnmounted(() => {
 });
 
 const handleDotClick = (index: number) => {
-    currentSlide.value = index;
-    slideProgress.value = 0;
-    
-    // Restart auto-slide after user interaction
-    stopAutoSlide();
-    setTimeout(() => {
-        if (totalSlides.value > 1) {
-            startAutoSlide();
-        }
-    }, 1000);
+    goToSlide(index);
+    startAutoSlide();
 };
 
 const handleImageError = (event: Event) => {
@@ -460,9 +490,17 @@ const setupCategoryTouchScrolling = () => {
                                 <div class="relative w-full h-full">
                                     <!-- Background Image -->
                                     <div class="w-full h-full relative">
+                                        <component
+                                            :is="slider.link ? (slider.link.startsWith('/') ? Link : 'a') : 'div'"
+                                            v-if="slider.image"
+                                            :href="slider.link || undefined"
+                                            :tabindex="currentSlide === sliderIndex ? undefined : -1"
+                                            class="block w-full h-full"
+                                        >
                                         <img 
-                                            v-if="slider.image" 
                                             :src="slider.image"
+                                            :srcset="slider.srcset || undefined"
+                                            sizes="(min-width: 1024px) 806px, calc(100vw - 2rem)"
                                             :loading="sliderIndex === 0 ? 'eager' : 'lazy'"
                                             :fetchpriority="sliderIndex === 0 ? 'high' : 'auto'"
                                             decoding="async" 
@@ -470,6 +508,7 @@ const setupCategoryTouchScrolling = () => {
                                             class="w-full h-full object-cover"
                                             @error="handleImageError"
                                         />
+                                        </component>
                                         <div v-else class="w-full h-full bg-white flex items-center justify-center">
                                             <div class="text-center text-gray-500">
                                                 <div class="text-6xl mb-4">🎨</div>
@@ -483,6 +522,9 @@ const setupCategoryTouchScrolling = () => {
                                         <button 
                                             v-for="(slider, index) in sliders" 
                                             :key="slider.id"
+                                            type="button"
+                                            :aria-label="`Tampilkan promo ${index + 1} dari ${sliders?.length ?? 0}`"
+                                            :aria-current="currentSlide === index ? 'true' : undefined"
                                             @click="handleDotClick(index)"
                                             class="group relative"
                                         >
@@ -958,63 +1000,72 @@ const setupCategoryTouchScrolling = () => {
         <!-- Mobile Layout -->
         <div class="lg:hidden">
         <!-- Hero Banner Slider -->
-        <section class="relative overflow-hidden mt-4 mx-4">
-            <!-- Slider Container -->
-            <div class="relative h-48 overflow-hidden rounded-2xl shadow-lg">
-                <div 
-                    class="flex transition-transform duration-500 ease-in-out h-full"
-                    :style="{ transform: `translateX(-${currentSlide * 100}%)` }"
+        <section
+            v-if="sliders && sliders.length"
+            class="relative mt-4 mx-4"
+            aria-roledescription="carousel"
+            aria-label="Promo"
+        >
+            <!-- Rasio kotak mengikuti banner (3000x1442) supaya desain tidak terpotong -->
+            <div
+                class="relative aspect-[25/12] overflow-hidden rounded-2xl bg-gray-100 shadow-sm touch-pan-y"
+                @touchstart.passive="onSlideTouchStart"
+                @touchmove.passive="onSlideTouchMove"
+                @touchend="onSlideTouchEnd"
+                @touchcancel="onSlideTouchEnd"
+            >
+                <div
+                    class="flex h-full"
+                    :class="isSwiping ? '' : 'transition-transform duration-500 ease-in-out'"
+                    :style="{ transform: sliderTransform }"
                 >
-                    <!-- Dynamic Slides -->
-                    <div 
-                            v-for="(slider, sliderIndex) in sliders" 
+                    <component
+                        :is="slider.link ? (slider.link.startsWith('/') ? Link : 'a') : 'div'"
+                        v-for="(slider, sliderIndex) in sliders"
                         :key="slider.id"
-                        class="w-full flex-shrink-0 h-full"
+                        :href="slider.link || undefined"
+                        class="block w-full h-full flex-shrink-0"
+                        role="group"
+                        aria-roledescription="slide"
+                        :aria-label="`${sliderIndex + 1} dari ${sliders.length}: ${slider.title}`"
+                        :aria-hidden="currentSlide !== sliderIndex"
+                        :tabindex="currentSlide === sliderIndex ? undefined : -1"
+                        draggable="false"
+                        @click="onSlideClick"
                     >
-                        <div class="relative w-full h-full">
-                            <!-- Slider Image -->
-                            <div v-if="slider.image" class="w-full h-full">
-                                <img 
-                                    :src="slider.image"
-                                            :loading="sliderIndex === 0 ? 'eager' : 'lazy'"
-                                            :fetchpriority="sliderIndex === 0 ? 'high' : 'auto'"
-                                            decoding="async" 
-                                    :alt="slider.title" 
-                                    class="w-full h-full object-cover rounded-2xl"
-                                />
-                            </div>
-                            <!-- Fallback if no image -->
-                            <div v-else class="w-full h-full bg-gray-200 flex items-center justify-center rounded-2xl">
-                                <span class="text-gray-500 text-lg">{{ slider.title }}</span>
-                            </div>
+                        <img
+                            v-if="slider.image"
+                            :src="slider.image"
+                            :srcset="slider.srcset || undefined"
+                            sizes="(min-width: 1024px) 806px, calc(100vw - 2rem)"
+                            :loading="sliderIndex === 0 ? 'eager' : 'lazy'"
+                            :fetchpriority="sliderIndex === 0 ? 'high' : 'auto'"
+                            decoding="async"
+                            :alt="slider.title"
+                            draggable="false"
+                            class="w-full h-full object-cover select-none"
+                        />
+                        <div v-else class="w-full h-full bg-gray-200 flex items-center justify-center">
+                            <span class="text-gray-500 text-lg">{{ slider.title }}</span>
                         </div>
-                    </div>
+                    </component>
                 </div>
 
-                <!-- Navigation Dots -->
-                <div class="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex items-center space-x-2">
-                    <button 
-                        v-for="(slider, index) in sliders" 
+                <!-- Titik navigasi di kiri bawah, tidak menutupi isi banner -->
+                <div v-if="sliders.length > 1" class="absolute bottom-1.5 left-2 flex items-center">
+                    <button
+                        v-for="(slider, index) in sliders"
                         :key="slider.id"
+                        type="button"
+                        class="p-1"
+                        :aria-label="`Tampilkan promo ${index + 1} dari ${sliders.length}`"
+                        :aria-current="currentSlide === index ? 'true' : undefined"
                         @click="handleDotClick(index)"
-                        class="group relative"
                     >
-                        <!-- Pill/Bar for active, Dot for inactive -->
-                        <div 
-                            v-if="currentSlide === index"
-                            class="w-8 h-2 bg-white rounded-full transition-all duration-300 ease-out relative overflow-hidden"
-                        >
-                            <!-- Active indicator with animation -->
-                            <div 
-                                class="absolute inset-0 bg-white rounded-full animate-pulse"
-                            ></div>
-                        </div>
-                        
-                        <!-- Dot for inactive slides -->
-                        <div 
-                            v-else
-                            class="w-2 h-2 bg-white/50 rounded-full transition-all duration-300 ease-out hover:bg-white/70"
-                        ></div>
+                        <span
+                            class="block h-1.5 rounded-full shadow-[0_0_2px_rgba(0,0,0,0.5)] transition-all duration-300"
+                            :class="currentSlide === index ? 'w-4 bg-white' : 'w-1.5 bg-white/60'"
+                        ></span>
                     </button>
                 </div>
             </div>

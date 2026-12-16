@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ResponsiveImage;
+
 use App\Models\Product;
 use App\Models\Category;
 use App\Models\FlashSale;
@@ -88,6 +90,8 @@ class HomeController extends Controller
                 'id' => $slider->id,
                 'title' => $slider->title,
                 'image' => $slider->image ? asset('storage/' . $slider->image) : null,
+                'srcset' => ResponsiveImage::srcset($slider->image, [800, 1600]),
+                'link' => self::safeLink($slider->button_url),
             ];
         });
 
@@ -153,5 +157,21 @@ class HomeController extends Controller
                 'url' => url('/'),
             ]
         ]);
+    }
+
+    /**
+     * Hanya tautan di situs ini (/promo) atau http(s) yang dipakai untuk banner.
+     */
+    private static function safeLink(?string $url): ?string
+    {
+        $url = trim((string) $url);
+        if ($url === '' || $url === '#') {
+            return null;
+        }
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+            return $url;
+        }
+
+        return preg_match('#^https?://#i', $url) ? $url : null;
     }
 }
