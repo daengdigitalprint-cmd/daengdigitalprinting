@@ -139,7 +139,9 @@ const formatPrice = (price?: number) => `Rp ${Math.round(price || 0).toLocaleStr
 // Contoh kata kunci bergilir di kolom cari (dari kategori populer)
 const placeholderIndex = ref(0);
 const placeholder = computed(() => {
-    const names = popular.value.map((c) => c.name.toLowerCase());
+    const names = popular.value.length
+        ? popular.value.map((c) => c.name.toLowerCase())
+        : ['spanduk', 'stiker', 'brosur', 'banner', 'kartu nama', 'x-banner'];
     return names.length ? `Cari ${names[placeholderIndex.value % names.length]}...` : 'Cari spanduk, stiker, brosur...';
 });
 let rotateTimer: ReturnType<typeof setInterval> | undefined;
@@ -150,10 +152,8 @@ const onKeydown = (event: KeyboardEvent) => {
 
 onMounted(() => {
     document.addEventListener('keydown', onKeydown);
-    // Ambil kategori populer untuk contoh kata kunci, tanpa menghambat halaman
-    setTimeout(() => {
-        if (!popular.value.length) fetchSuggestions('');
-    }, 1500);
+    // Kategori populer diambil saat kolom pencarian dibuka (lihat open()),
+    // bukan saat halaman dimuat, supaya tidak menambah request di awal.
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (!reduceMotion) {
         rotateTimer = setInterval(() => {

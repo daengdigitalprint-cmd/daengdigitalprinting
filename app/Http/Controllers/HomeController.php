@@ -36,6 +36,7 @@ class HomeController extends Controller
                     'price' => $product->sellingPrice(),
                     'original_price' => $product->strikePrice(),
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
+                    'image_srcset' => $product->image_srcset,
                     'stock' => $product->availableStock() ?? 0,
                     'isLiked' => in_array($product->id, $likedProductIds),
                     'category' => [
@@ -60,6 +61,7 @@ class HomeController extends Controller
                     'price' => $product->sellingPrice(),
                     'original_price' => $product->strikePrice(),
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
+                    'image_srcset' => $product->image_srcset,
                     'stock' => $product->availableStock() ?? 0,
                     'isLiked' => in_array($product->id, $likedProductIds),
                     'category' => [
@@ -128,6 +130,7 @@ class HomeController extends Controller
                     'price' => $product->sellingPrice(),
                     'original_price' => $product->strikePrice(),
                     'image' => $product->image ? asset('storage/' . $product->image) : null,
+                    'image_srcset' => $product->image_srcset,
                     'stock' => $product->availableStock() ?? 0,
                     'isLiked' => in_array($product->id, $likedProductIds),
                     'is_digital' => $product->is_digital,

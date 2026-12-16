@@ -58,7 +58,9 @@
         @endunless
 
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600&display=swap" rel="stylesheet" crossorigin="anonymous" />
+        {{-- Font dimuat tanpa memblokir render; teks tampil dulu dengan font sistem --}}
+        <link rel="preload" as="style" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600&display=swap" crossorigin="anonymous" onload="this.onload=null;this.rel='stylesheet'" />
+        <noscript><link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600&display=swap" rel="stylesheet" crossorigin="anonymous" /></noscript>
 
         {{--
             @vite membaca public/build/manifest.json di production (atau dev server

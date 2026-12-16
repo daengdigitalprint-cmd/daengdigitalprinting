@@ -12,6 +12,7 @@ interface FlashSaleProduct {
     salePrice: number;
     discount: number;
     image: string;
+    image_srcset?: string | null;
     stockLeft: number | null;
     lowStock: boolean;
     soldOut: boolean;
@@ -79,6 +80,8 @@ const formatEnd = (iso: string) =>
                                 <img
                                     loading="lazy"
                                     decoding="async"
+                                    :srcset="product.image_srcset || undefined"
+                                    sizes="(min-width: 1024px) 180px, 40vw"
                                     :src="product.image"
                                     alt=""
                                     class="aspect-square w-full rounded-lg object-cover bg-gray-100"

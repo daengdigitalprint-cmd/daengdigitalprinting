@@ -525,9 +525,9 @@ const setupCategoryTouchScrolling = () => {
                                             class="block w-full h-full"
                                         >
                                         <img 
-                                            :src="slider.image"
                                             :srcset="slider.srcset || undefined"
                                             sizes="(min-width: 1024px) 806px, calc(100vw - 2rem)"
+                                            :src="slider.image"
                                             :loading="sliderIndex === 0 ? 'eager' : 'lazy'"
                                             :fetchpriority="sliderIndex === 0 ? 'high' : 'auto'"
                                             decoding="async" 
@@ -580,7 +580,11 @@ const setupCategoryTouchScrolling = () => {
                             <!-- Background Image -->
                             <img 
                                 v-if="sliders[1]?.image" 
-                                :src="sliders[1].image" 
+                                :srcset="sliders[1].srcset || undefined"
+                                sizes="400px"
+                                :src="sliders[1].image"
+                                loading="lazy"
+                                decoding="async"
                                 :alt="sliders[1]?.title || 'Promo'"
                                 class="w-full h-full object-cover"
                                 @error="handleImageError"
@@ -595,7 +599,11 @@ const setupCategoryTouchScrolling = () => {
                             <!-- Background Image -->
                             <img 
                                 v-if="sliders[2]?.image" 
-                                :src="sliders[2].image" 
+                                :srcset="sliders[2].srcset || undefined"
+                                sizes="400px"
+                                :src="sliders[2].image"
+                                loading="lazy"
+                                decoding="async"
                                 :alt="sliders[2]?.title || 'Promo'"
                                 class="w-full h-full object-cover"
                                 @error="handleImageError"
@@ -1071,9 +1079,9 @@ const setupCategoryTouchScrolling = () => {
                     >
                         <img
                             v-if="slider.image"
-                            :src="slider.image"
                             :srcset="slider.srcset || undefined"
                             sizes="(min-width: 1024px) 806px, calc(100vw - 2rem)"
+                            :src="slider.image"
                             :loading="sliderIndex === 0 ? 'eager' : 'lazy'"
                             :fetchpriority="sliderIndex === 0 ? 'high' : 'auto'"
                             decoding="async"

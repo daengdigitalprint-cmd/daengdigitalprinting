@@ -11,7 +11,7 @@ class Product extends Model
 {
     use HasFactory;
 
-    protected $appends = ['image_url', 'images_urls'];
+    protected $appends = ['image_url', 'images_urls', 'image_srcset'];
 
     protected $fillable = [
         'name',
@@ -281,6 +281,12 @@ class Product extends Model
     /**
      * Get image URL attribute
      */
+    /** srcset WebP 400/800 px untuk kartu produk (null bila tidak bisa dibuat) */
+    public function getImageSrcsetAttribute(): ?string
+    {
+        return \App\Support\ResponsiveImage::thumbnailSrcset($this->image);
+    }
+
     public function getImageUrlAttribute()
     {
         if (!$this->image) {

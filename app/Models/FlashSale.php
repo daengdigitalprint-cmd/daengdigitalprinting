@@ -86,6 +86,7 @@ class FlashSale extends Model
                     'salePrice' => $salePrice,
                     'discount' => (int) round((($normalPrice - $salePrice) / $normalPrice) * 100),
                     'image' => $product->image ? asset('storage/' . $product->image) : asset('images/placeholder-product.svg'),
+                    'image_srcset' => \App\Support\ResponsiveImage::thumbnailSrcset($product->image),
                     // Stok asli; label "Sisa X" hanya bila memang tinggal sedikit
                     'stockLeft' => $stock,
                     'lowStock' => $stock !== null && $stock > 0 && $stock <= 20,

@@ -14,6 +14,7 @@ interface Product {
     original_price?: number | null;
     image: string;
     image_url?: string;
+    image_srcset?: string | null;
     stock: number;
     isLiked?: boolean;
     is_digital?: boolean;
@@ -125,6 +126,8 @@ const handleTouchEnd = () => {
         >
             <Link :href="productUrl" class="block">
                 <img loading="lazy" decoding="async"
+                    :srcset="product.image_srcset || undefined"
+                    sizes="(min-width: 1280px) 240px, (min-width: 768px) 30vw, 50vw"
                     :src="product.image_url || product.image"
                     :alt="product.name"
                     class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"

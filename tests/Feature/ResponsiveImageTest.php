@@ -32,3 +32,17 @@ test('small or missing images are left alone', function () {
         ->and(ResponsiveImage::srcset('sliders/missing.jpg', [800]))->toBeNull()
         ->and(ResponsiveImage::srcset(null, [800]))->toBeNull();
 });
+
+test('product thumbnails are webp even when the upload is smaller than the target width', function () {
+    Storage::fake('public');
+    $image = imagecreatetruecolor(600, 600);
+    ob_start();
+    imagepng($image);
+    Storage::disk('public')->put('products/kecil.png', ob_get_clean());
+
+    $srcset = ResponsiveImage::thumbnailSrcset('products/kecil.png');
+
+    expect($srcset)->toContain('variants/400/products/kecil.webp 400w')
+        ->toContain('variants/800/products/kecil.webp 600w');
+    expect(getimagesize(Storage::disk('public')->path('variants/800/products/kecil.webp'))[0])->toBe(600);
+});

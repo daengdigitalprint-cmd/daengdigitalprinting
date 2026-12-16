@@ -34,7 +34,33 @@ class ResponsiveImage
         return $parts ? implode(', ', $parts) : null;
     }
 
-    public static function variant(string $path, int $width): ?string
+    /**
+     * srcset untuk thumbnail (kartu produk): gambar yang lebih kecil dari lebar
+     * target tetap diubah ke WebP pada ukuran aslinya, karena file asli
+     * unggahan (PNG/JPG) sering berukuran ratusan KB sampai 1 MB.
+     *
+     * @param  int[]  $widths
+     */
+    public static function thumbnailSrcset(?string $path, array $widths = [400, 800]): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        $parts = [];
+        foreach ($widths as $width) {
+            $variant = self::variant($path, $width, true);
+            if (! $variant) {
+                continue;
+            }
+            $actual = (int) (@getimagesize(Storage::disk('public')->path($variant))[0] ?? 0) ?: $width;
+            $parts[$actual] = asset('storage/' . $variant) . " {$actual}w";
+        }
+
+        return $parts ? implode(', ', $parts) : null;
+    }
+
+    public static function variant(string $path, int $width, bool $allowOriginalSize = false): ?string
     {
         $disk = Storage::disk('public');
         $target = 'variants/' . $width . '/' . preg_replace('/\.[^.\/]+$/', '', $path) . '.webp';
@@ -51,9 +77,13 @@ class ResponsiveImage
             $source = $disk->path($path);
             [$origWidth, $origHeight, $type] = getimagesize($source) ?: [0, 0, 0];
 
-            // Gambar yang sudah kecil tidak perlu dibuat ulang.
+            // Gambar yang sudah kecil tidak perlu dibuat ulang, kecuali untuk
+            // thumbnail: tetap dijadikan WebP pada ukuran aslinya.
             if ($origWidth <= $width) {
-                return null;
+                if (! $allowOriginalSize || $type === IMAGETYPE_WEBP) {
+                    return null;
+                }
+                $width = $origWidth;
             }
 
             $image = match ($type) {
