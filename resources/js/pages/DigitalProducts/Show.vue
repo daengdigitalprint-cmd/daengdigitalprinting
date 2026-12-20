@@ -21,6 +21,7 @@ interface Product {
     digital_file_name?: string | null;
     digital_file_size?: string | null;
     digital_instructions?: string | null;
+    has_digital_file?: boolean;
     digital_download_limit?: number | null;
     digital_expires_at_label?: string | null;
     category?: string | null;
@@ -196,7 +197,7 @@ const hasDetails = computed(() =>
                     </div>
 
                     <!-- Informasi file -->
-                    <section aria-labelledby="digital-info-title" class="bg-white rounded-2xl border border-gray-100 p-4">
+                    <section v-if="product.has_digital_file" aria-labelledby="digital-info-title" class="bg-white rounded-2xl border border-gray-100 p-4">
                         <h2 id="digital-info-title" class="font-bold text-gray-900 flex items-center gap-2 mb-3">
                             <FileText class="w-5 h-5 text-red-600" aria-hidden="true" /> Informasi File
                         </h2>
@@ -226,7 +227,7 @@ const hasDetails = computed(() =>
 
                     <section v-if="product.digital_instructions" aria-labelledby="digital-howto-title" class="bg-amber-50 border border-amber-100 rounded-2xl p-4">
                         <h2 id="digital-howto-title" class="font-bold text-amber-900 flex items-center gap-2 mb-2">
-                            <Info class="w-5 h-5" aria-hidden="true" /> Petunjuk Penggunaan
+                            <Info class="w-5 h-5" aria-hidden="true" /> {{ product.has_digital_file ? 'Petunjuk Penggunaan' : 'Cara Pemesanan & Pengiriman' }}
                         </h2>
                         <p class="text-sm text-amber-900 whitespace-pre-line">{{ product.digital_instructions }}</p>
                     </section>

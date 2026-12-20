@@ -101,6 +101,8 @@ class DigitalProductController extends Controller
             'digital_file_name' => $product->digital_file_name,
             'digital_file_size' => $product->digital_file_size,
             'digital_instructions' => $product->digital_instructions,
+            // Produk digital tanpa file (mis. jasa desain) dikirim manual oleh admin
+            'has_digital_file' => $product->hasDigitalFile(),
             'digital_download_limit' => $product->digital_download_limit,
             'digital_expires_at_label' => $product->digital_expires_at
                 ? \Illuminate\Support\Carbon::parse($product->digital_expires_at)->setTimezone(config('store.timezone', 'Asia/Makassar'))->locale('id')->translatedFormat('j F Y')
