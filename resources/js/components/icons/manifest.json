@@ -101,6 +101,50 @@
         "pengguna"
       ],
       "component": "AccountIcon"
+    },
+    {
+      "name": "awaiting-payment",
+      "label": "Belum Bayar",
+      "group": "order-status",
+      "tags": [
+        "bayar",
+        "tagihan",
+        "menunggu"
+      ],
+      "component": "AwaitingPaymentIcon"
+    },
+    {
+      "name": "packing",
+      "label": "Dikemas",
+      "group": "order-status",
+      "tags": [
+        "kemas",
+        "proses",
+        "kardus"
+      ],
+      "component": "PackingIcon"
+    },
+    {
+      "name": "shipping",
+      "label": "Dikirim",
+      "group": "order-status",
+      "tags": [
+        "kirim",
+        "truk",
+        "kurir"
+      ],
+      "component": "ShippingIcon"
+    },
+    {
+      "name": "completed",
+      "label": "Selesai",
+      "group": "order-status",
+      "tags": [
+        "selesai",
+        "diterima",
+        "centang"
+      ],
+      "component": "CompletedIcon"
     }
   ]
 }

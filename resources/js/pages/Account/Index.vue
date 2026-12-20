@@ -10,12 +10,10 @@ import { alertConfirm } from '@/lib/sweetalert';
 import {
     User,
     CreditCard,
-    Star,
     ShoppingBag,
     Heart,
     Headphones,
     ChevronRight,
-    Receipt,
     LogOut,
     Package,
     Edit,
@@ -29,6 +27,7 @@ import {
     AlertTriangle,
     CheckCircle2,
 } from 'lucide-vue-next';
+import { AwaitingPaymentIcon, PackingIcon, ShippingIcon, CompletedIcon } from '@/components/icons/src';
 
 interface UserData {
     id: number;
@@ -124,10 +123,10 @@ const regionLine = (address: Address) =>
         .join(', ') + (address.postal_code ? ` ${address.postal_code}` : '');
 
 const orderStatuses = [
-    { id: 'pending', label: 'Belum Bayar', icon: Receipt, color: 'text-orange-600', bg: 'bg-orange-50' },
-    { id: 'processing', label: 'Dikemas', icon: Package, color: 'text-blue-600', bg: 'bg-blue-50' },
-    { id: 'shipped', label: 'Dikirim', icon: Truck, color: 'text-purple-600', bg: 'bg-purple-50' },
-    { id: 'completed', label: 'Selesai', icon: Star, color: 'text-green-600', bg: 'bg-green-50' },
+    { id: 'pending', label: 'Belum Bayar', icon: AwaitingPaymentIcon, color: 'text-orange-600', bg: 'bg-orange-50' },
+    { id: 'processing', label: 'Dikemas', icon: PackingIcon, color: 'text-blue-600', bg: 'bg-blue-50' },
+    { id: 'shipped', label: 'Dikirim', icon: ShippingIcon, color: 'text-purple-600', bg: 'bg-purple-50' },
+    { id: 'completed', label: 'Selesai', icon: CompletedIcon, color: 'text-green-600', bg: 'bg-green-50' },
 ] as const;
 
 const menuItems = [
@@ -271,7 +270,7 @@ const menuItems = [
                                 >
                                     <div class="relative mb-2">
                                         <div :class="[status.bg, 'w-12 h-12 lg:w-14 lg:h-14 rounded-xl lg:rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105']">
-                                            <component :is="status.icon" :class="['w-6 h-6 lg:w-7 lg:h-7', status.color]" aria-hidden="true" />
+                                            <component :is="status.icon" :class="['w-6 h-6 lg:w-7 lg:h-7', status.color]" />
                                         </div>
                                         <span
                                             v-if="props.orderStatusCounts[status.id] > 0"
