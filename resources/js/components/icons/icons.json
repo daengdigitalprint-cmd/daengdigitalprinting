@@ -506,6 +506,161 @@
           }
         ]
       }
+    ],
+    "store-benefits": [
+      {
+        "name": "ships-nationwide",
+        "label": "Kirim ke seluruh Indonesia",
+        "tags": [
+          "kirim",
+          "lokasi",
+          "indonesia"
+        ],
+        "shapes": [
+          {
+            "tone": "body",
+            "type": "path",
+            "d": "M12 21s-6.5-5.4-6.5-10.8a6.5 6.5 0 0 1 13 0C18.5 15.6 12 21 12 21z",
+            "paint": "fill"
+          },
+          {
+            "type": "path",
+            "d": "M12 21s-6.5-5.4-6.5-10.8a6.5 6.5 0 0 1 13 0C18.5 15.6 12 21 12 21z"
+          },
+          {
+            "type": "circle",
+            "cx": 12,
+            "cy": 10.2,
+            "r": 2.3
+          }
+        ]
+      },
+      {
+        "name": "quality",
+        "label": "Berkualitas",
+        "tags": [
+          "kualitas",
+          "medali",
+          "terbaik"
+        ],
+        "shapes": [
+          {
+            "tone": "body",
+            "type": "circle",
+            "cx": 12,
+            "cy": 9.5,
+            "r": 5.5,
+            "paint": "fill"
+          },
+          {
+            "type": "path",
+            "d": "M8.6 13.8L7.5 21l4.5-2.5 4.5 2.5-1.1-7.2"
+          },
+          {
+            "type": "circle",
+            "cx": 12,
+            "cy": 9.5,
+            "r": 5.5
+          },
+          {
+            "type": "path",
+            "d": "M9.8 9.6l1.5 1.5 2.9-3"
+          }
+        ]
+      },
+      {
+        "name": "fast-process",
+        "label": "Proses cepat",
+        "tags": [
+          "cepat",
+          "waktu",
+          "produksi"
+        ],
+        "shapes": [
+          {
+            "tone": "body",
+            "type": "circle",
+            "cx": 14,
+            "cy": 14,
+            "r": 7,
+            "paint": "fill"
+          },
+          {
+            "type": "circle",
+            "cx": 14,
+            "cy": 14,
+            "r": 7
+          },
+          {
+            "type": "path",
+            "d": "M12 3.5h4M14 3.5V7"
+          },
+          {
+            "type": "path",
+            "d": "M14 10.5V14l2.2 1.6"
+          },
+          {
+            "type": "path",
+            "d": "M3 11h2M3 15h1.5"
+          }
+        ]
+      },
+      {
+        "name": "support",
+        "label": "Online Support",
+        "tags": [
+          "bantuan",
+          "cs",
+          "headset",
+          "24 jam"
+        ],
+        "shapes": [
+          {
+            "tone": "body",
+            "type": "rect",
+            "x": 4,
+            "y": 13,
+            "width": 4,
+            "height": 6,
+            "rx": 1.5,
+            "paint": "fill"
+          },
+          {
+            "tone": "body",
+            "type": "rect",
+            "x": 16,
+            "y": 13,
+            "width": 4,
+            "height": 6,
+            "rx": 1.5,
+            "paint": "fill"
+          },
+          {
+            "type": "path",
+            "d": "M4 13v-1a8 8 0 0 1 16 0v1"
+          },
+          {
+            "type": "rect",
+            "x": 4,
+            "y": 13,
+            "width": 4,
+            "height": 6,
+            "rx": 1.5
+          },
+          {
+            "type": "rect",
+            "x": 16,
+            "y": 13,
+            "width": 4,
+            "height": 6,
+            "rx": 1.5
+          },
+          {
+            "type": "path",
+            "d": "M18 19v.5a1.5 1.5 0 0 1-1.5 1.5H13.5"
+          }
+        ]
+      }
     ]
   }
 }

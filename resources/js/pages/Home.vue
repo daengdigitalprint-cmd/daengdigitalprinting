@@ -7,7 +7,16 @@ import ProductCard from '@/components/ProductCard.vue';
 import { alertError } from '@/lib/sweetalert';
 
 import { ArrowRight } from 'lucide-vue-next';
-import { ChooseProductIcon, CustomizeIcon, UploadDesignIcon, CheckoutIcon } from '@/components/icons/src';
+import {
+    ChooseProductIcon,
+    CustomizeIcon,
+    UploadDesignIcon,
+    CheckoutIcon,
+    ShipsNationwideIcon,
+    QualityIcon,
+    FastProcessIcon,
+    SupportIcon,
+} from '@/components/icons/src';
 
 import FlashSaleSection from '@/components/FlashSaleSection.vue';
 
@@ -725,9 +734,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Shipping Feature -->
                         <div class="flex items-center space-x-3">
                             <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
-                                </svg>
+                                <ShipsNationwideIcon class="w-6 h-6 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-base font-bold text-gray-900 mb-1">Siap kirim ke seluruh Indonesia</h3>
@@ -738,9 +745,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Quality Feature -->
                         <div class="flex items-center space-x-3">
                             <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-                                </svg>
+                                <QualityIcon class="w-6 h-6 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-base font-bold text-gray-900 mb-1">Berkualitas</h3>
@@ -751,9 +756,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Fast Process Feature -->
                         <div class="flex items-center space-x-3">
                             <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                                </svg>
+                                <FastProcessIcon class="w-6 h-6 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-base font-bold text-gray-900 mb-1">Proses cepat</h3>
@@ -764,9 +767,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Online Support Feature -->
                         <div class="flex items-center space-x-3">
                             <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192L5.636 18.364M12 2.25a9.75 9.75 0 100 19.5 9.75 9.75 0 000-19.5z"></path>
-                                </svg>
+                                <SupportIcon class="w-6 h-6 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-base font-bold text-gray-900 mb-1">Online Support</h3>
@@ -1182,9 +1183,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Shipping Feature -->
                         <div class="flex items-center space-x-2 bg-white rounded-lg p-3">
                             <div class="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
-                                </svg>
+                                <ShipsNationwideIcon class="w-5 h-5 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-xs font-bold text-gray-900 mb-0.5">Siap kirim ke seluruh Indonesia</h3>
@@ -1195,9 +1194,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Quality Feature -->
                         <div class="flex items-center space-x-2 bg-white rounded-lg p-3">
                             <div class="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-                                </svg>
+                                <QualityIcon class="w-5 h-5 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-xs font-bold text-gray-900 mb-0.5">Berkualitas</h3>
@@ -1208,9 +1205,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Fast Process Feature -->
                         <div class="flex items-center space-x-2 bg-white rounded-lg p-3">
                             <div class="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                                </svg>
+                                <FastProcessIcon class="w-5 h-5 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-xs font-bold text-gray-900 mb-0.5">Proses cepat</h3>
@@ -1221,9 +1216,7 @@ const setupCategoryTouchScrolling = () => {
                         <!-- Online Support Feature -->
                         <div class="flex items-center space-x-2 bg-white rounded-lg p-3">
                             <div class="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192L5.636 18.364M12 2.25a9.75 9.75 0 100 19.5 9.75 9.75 0 000-19.5z"></path>
-                                </svg>
+                                <SupportIcon class="w-5 h-5 text-red-600" />
                             </div>
                             <div>
                                 <h3 class="text-xs font-bold text-gray-900 mb-0.5">Online Support</h3>

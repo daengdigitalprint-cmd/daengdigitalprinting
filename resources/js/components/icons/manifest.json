@@ -145,6 +145,51 @@
         "centang"
       ],
       "component": "CompletedIcon"
+    },
+    {
+      "name": "ships-nationwide",
+      "label": "Kirim ke seluruh Indonesia",
+      "group": "store-benefits",
+      "tags": [
+        "kirim",
+        "lokasi",
+        "indonesia"
+      ],
+      "component": "ShipsNationwideIcon"
+    },
+    {
+      "name": "quality",
+      "label": "Berkualitas",
+      "group": "store-benefits",
+      "tags": [
+        "kualitas",
+        "medali",
+        "terbaik"
+      ],
+      "component": "QualityIcon"
+    },
+    {
+      "name": "fast-process",
+      "label": "Proses cepat",
+      "group": "store-benefits",
+      "tags": [
+        "cepat",
+        "waktu",
+        "produksi"
+      ],
+      "component": "FastProcessIcon"
+    },
+    {
+      "name": "support",
+      "label": "Online Support",
+      "group": "store-benefits",
+      "tags": [
+        "bantuan",
+        "cs",
+        "headset",
+        "24 jam"
+      ],
+      "component": "SupportIcon"
     }
   ]
 }
