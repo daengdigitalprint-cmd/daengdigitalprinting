@@ -23,3 +23,8 @@ Route::get('/products', [ProductController::class, 'index']);
 
 // /api/store-couriers/shipping-methods dipindah ke routes/web.php: butuh sesi
 // untuk menyimpan penawaran ongkir (App\Support\ShippingQuotes). 
+// Server MCP kelola produk (Claude). Akses dengan token admin: php artisan mcp:token
+Route::post('/mcp', [App\Http\Controllers\Api\McpController::class, 'handle'])
+    ->middleware('throttle:120,1')
+    ->name('mcp');
+Route::get('/mcp', fn () => response()->json(['error' => 'Gunakan POST (MCP Streamable HTTP).'], 405)->header('Allow', 'POST'));
