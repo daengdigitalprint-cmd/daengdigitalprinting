@@ -7,7 +7,16 @@ import ProductCard from '@/components/ProductCard.vue';
 import { alertError } from '@/lib/sweetalert';
 
 import { ArrowRight } from 'lucide-vue-next';
+import { ChooseProductIcon, CustomizeIcon, UploadDesignIcon, CheckoutIcon } from '@/components/icons/src';
+
 import FlashSaleSection from '@/components/FlashSaleSection.vue';
+
+const orderSteps = [
+    { label: 'Tentukan pilihanmu', lines: ['Tentukan', 'pilihanmu'], icon: ChooseProductIcon },
+    { label: 'Sesuaikan dengan kebutuhanmu', lines: ['Sesuaikan dengan', 'kebutuhanmu'], icon: CustomizeIcon },
+    { label: 'Upload desain', lines: ['Upload', 'desain'], icon: UploadDesignIcon },
+    { label: 'Checkout', lines: ['Checkout'], icon: CheckoutIcon },
+];
 
 interface Product {
     id: number;
@@ -902,32 +911,15 @@ const setupCategoryTouchScrolling = () => {
                         </div>
                         
                         <!-- Steps -->
-                        <div class="flex space-x-8 justify-center">
-                            <div class="text-center flex-1 max-w-32">
-                                <div class="w-16 h-16 bg-red-500 rounded-full flex items-center justify-center mb-3 mx-auto">
-                                    <span class="text-2xl text-white">1</span>
+                        <ol class="flex space-x-8 justify-center">
+                            <li v-for="(step, i) in orderSteps" :key="step.label" class="text-center flex-1 max-w-32">
+                                <div class="relative w-16 h-16 bg-red-500 rounded-full flex items-center justify-center mb-3 mx-auto">
+                                    <component :is="step.icon" :size="32" class="text-white [--ic-body-opacity:0.25]" />
+                                    <span class="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-white text-red-600 text-xs font-bold flex items-center justify-center ring-2 ring-red-500" aria-hidden="true">{{ i + 1 }}</span>
                                 </div>
-                                <p class="text-sm text-gray-700 leading-tight text-center">Tentukan<br>pilihanmu</p>
-                            </div>
-                            <div class="text-center flex-1 max-w-32">
-                                <div class="w-16 h-16 bg-red-500 rounded-full flex items-center justify-center mb-3 mx-auto">
-                                    <span class="text-2xl text-white">2</span>
-                                </div>
-                                <p class="text-sm text-gray-700 leading-tight text-center">Sesuaikan dengan<br>kebutuhanmu</p>
-                            </div>
-                            <div class="text-center flex-1 max-w-32">
-                                <div class="w-16 h-16 bg-red-500 rounded-full flex items-center justify-center mb-3 mx-auto">
-                                    <span class="text-2xl text-white">3</span>
-                                </div>
-                                <p class="text-sm text-gray-700 leading-tight text-center">Upload<br>desain</p>
-                            </div>
-                            <div class="text-center flex-1 max-w-32">
-                                <div class="w-16 h-16 bg-red-500 rounded-full flex items-center justify-center mb-3 mx-auto">
-                                    <span class="text-2xl text-white">4</span>
-                                </div>
-                                <p class="text-sm text-gray-700 leading-tight text-center">Checkout</p>
-                            </div>
-                        </div>
+                                <p class="text-sm text-gray-700 leading-tight text-center"><span class="sr-only">Langkah {{ i + 1 }}: </span><template v-for="(line, j) in step.lines" :key="j"><br v-if="j">{{ line }}</template></p>
+                            </li>
+                        </ol>
                     </div>
                 </div>
             </div>

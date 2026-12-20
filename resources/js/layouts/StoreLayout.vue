@@ -13,10 +13,8 @@ import {
     MessageCircle,
     X,
     Headphones,
-    Home,
-    Tag,
-    ClipboardList,
 } from 'lucide-vue-next';
+import { HomeIcon, PromoIcon, OrdersIcon, CartIcon, AccountIcon } from '@/components/icons/src';
 import { Menu as HeadlessMenu, MenuButton as HeadlessMenuButton, MenuItems as HeadlessMenuItems, MenuItem as HeadlessMenuItem } from '@headlessui/vue';
 import { useCart } from '@/composables/useCart';
 import { toast } from '@/lib/sweetalert';
@@ -123,11 +121,11 @@ const stickyMobileHeader = computed(() => page.component !== 'Products/Show');
 const isSearchOpen = ref(false);
 
 const bottomNavItems = [
-    { href: '/', label: 'Beranda', icon: Home },
-    { href: '/promo', label: 'Promo', icon: Tag },
-    { href: '/orders', label: 'Pesanan', icon: ClipboardList },
-    { href: '/cart', label: 'Keranjang', icon: ShoppingCart },
-    { href: '/account', label: 'Akun', icon: User },
+    { href: '/', label: 'Beranda', icon: HomeIcon },
+    { href: '/promo', label: 'Promo', icon: PromoIcon },
+    { href: '/orders', label: 'Pesanan', icon: OrdersIcon },
+    { href: '/cart', label: 'Keranjang', icon: CartIcon },
+    { href: '/account', label: 'Akun', icon: AccountIcon },
 ];
 
 const handleSearch = () => {
@@ -529,7 +527,7 @@ onUnmounted(() => {
                         ]"
                     >
                         <span class="relative">
-                            <component :is="item.icon" class="w-6 h-6" :stroke-width="isActive(item.href) ? 2.25 : 1.75" aria-hidden="true" />
+                            <component :is="item.icon" :class="['w-6 h-6', isActive(item.href) ? '[--ic-body-opacity:0.25]' : '']" />
                             <span
                                 v-if="item.href === '/cart' && safeCartCount > 0"
                                 class="absolute -top-1.5 -right-2.5 bg-red-600 text-white text-[11px] leading-none font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center border-2 border-white"

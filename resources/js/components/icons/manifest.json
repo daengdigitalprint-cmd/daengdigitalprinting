@@ -1,0 +1,106 @@
+{
+  "name": "toko-icons",
+  "style": "toko-soft-outline",
+  "framework": "vue",
+  "grid": 24,
+  "icons": [
+    {
+      "name": "choose-product",
+      "label": "Tentukan pilihan",
+      "group": "order-steps",
+      "tags": [
+        "pilih",
+        "produk",
+        "katalog"
+      ],
+      "component": "ChooseProductIcon"
+    },
+    {
+      "name": "customize",
+      "label": "Sesuaikan kebutuhan",
+      "group": "order-steps",
+      "tags": [
+        "atur",
+        "ukuran",
+        "bahan",
+        "opsi"
+      ],
+      "component": "CustomizeIcon"
+    },
+    {
+      "name": "upload-design",
+      "label": "Upload desain",
+      "group": "order-steps",
+      "tags": [
+        "unggah",
+        "file",
+        "desain"
+      ],
+      "component": "UploadDesignIcon"
+    },
+    {
+      "name": "checkout",
+      "label": "Checkout",
+      "group": "order-steps",
+      "tags": [
+        "bayar",
+        "tas",
+        "selesai"
+      ],
+      "component": "CheckoutIcon"
+    },
+    {
+      "name": "home",
+      "label": "Beranda",
+      "group": "navigation",
+      "tags": [
+        "rumah",
+        "home"
+      ],
+      "component": "HomeIcon"
+    },
+    {
+      "name": "promo",
+      "label": "Promo",
+      "group": "navigation",
+      "tags": [
+        "diskon",
+        "label",
+        "tag"
+      ],
+      "component": "PromoIcon"
+    },
+    {
+      "name": "orders",
+      "label": "Pesanan",
+      "group": "navigation",
+      "tags": [
+        "daftar",
+        "riwayat",
+        "order"
+      ],
+      "component": "OrdersIcon"
+    },
+    {
+      "name": "cart",
+      "label": "Keranjang",
+      "group": "navigation",
+      "tags": [
+        "troli",
+        "belanja"
+      ],
+      "component": "CartIcon"
+    },
+    {
+      "name": "account",
+      "label": "Akun",
+      "group": "navigation",
+      "tags": [
+        "profil",
+        "user",
+        "pengguna"
+      ],
+      "component": "AccountIcon"
+    }
+  ]
+}

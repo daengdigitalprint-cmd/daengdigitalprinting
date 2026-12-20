@@ -1,0 +1,79 @@
+{
+  "package": { "name": "toko-icons", "version": "0.1.0" },
+  "framework": "vue",
+  "style": "./icon-style.json",
+  "groups": {
+    "order-steps": [
+      { "name": "choose-product", "label": "Tentukan pilihan", "tags": ["pilih", "produk", "katalog"],
+        "shapes": [
+          { "tone": "body", "type": "rect", "x": 4, "y": 4, "width": 6.5, "height": 6.5, "rx": 2, "paint": "fill" },
+          { "tone": "body", "type": "rect", "x": 13.5, "y": 4, "width": 6.5, "height": 6.5, "rx": 2, "paint": "fill" },
+          { "tone": "body", "type": "rect", "x": 4, "y": 13.5, "width": 6.5, "height": 6.5, "rx": 2, "paint": "fill" },
+          { "type": "rect", "x": 4, "y": 4, "width": 6.5, "height": 6.5, "rx": 2 },
+          { "type": "rect", "x": 13.5, "y": 4, "width": 6.5, "height": 6.5, "rx": 2 },
+          { "type": "rect", "x": 4, "y": 13.5, "width": 6.5, "height": 6.5, "rx": 2 },
+          { "type": "circle", "cx": 16.75, "cy": 16.75, "r": 3.75 },
+          { "type": "path", "d": "M15 16.9l1.2 1.2 2.3-2.5" }
+        ] },
+      { "name": "customize", "label": "Sesuaikan kebutuhan", "tags": ["atur", "ukuran", "bahan", "opsi"],
+        "shapes": [
+          { "type": "path", "d": "M4 7h3M11 7h9M4 12h9M17 12h3M4 17h2M10 17h10" },
+          { "tone": "body", "type": "circle", "cx": 9, "cy": 7, "r": 2, "paint": "fill" },
+          { "tone": "body", "type": "circle", "cx": 15, "cy": 12, "r": 2, "paint": "fill" },
+          { "tone": "body", "type": "circle", "cx": 8, "cy": 17, "r": 2, "paint": "fill" },
+          { "type": "circle", "cx": 9, "cy": 7, "r": 2 },
+          { "type": "circle", "cx": 15, "cy": 12, "r": 2 },
+          { "type": "circle", "cx": 8, "cy": 17, "r": 2 }
+        ] },
+      { "name": "upload-design", "label": "Upload desain", "tags": ["unggah", "file", "desain"],
+        "shapes": [
+          { "tone": "body", "type": "path", "d": "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "paint": "fill" },
+          { "type": "path", "d": "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" },
+          { "type": "path", "d": "M14 3v4a1 1 0 0 0 1 1h4" },
+          { "type": "path", "d": "M12 17.5v-6M9.5 14L12 11.5l2.5 2.5" }
+        ] },
+      { "name": "checkout", "label": "Checkout", "tags": ["bayar", "tas", "selesai"],
+        "shapes": [
+          { "tone": "body", "type": "path", "d": "M6 8h12l-.8 11.2a2 2 0 0 1-2 1.8H8.8a2 2 0 0 1-2-1.8z", "paint": "fill" },
+          { "type": "path", "d": "M6 8h12l-.8 11.2a2 2 0 0 1-2 1.8H8.8a2 2 0 0 1-2-1.8z" },
+          { "type": "path", "d": "M9 8V7a3 3 0 0 1 6 0v1" },
+          { "type": "path", "d": "M9.5 14.5l2 2 3.5-3.5" }
+        ] }
+    ],
+    "navigation": [
+      { "name": "home", "label": "Beranda", "tags": ["rumah", "home"],
+        "shapes": [
+          { "tone": "body", "type": "path", "d": "M4 10.5L12 4l8 6.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "paint": "fill" },
+          { "type": "path", "d": "M4 10.5L12 4l8 6.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" },
+          { "type": "path", "d": "M10 21v-4.5a2 2 0 0 1 4 0V21" }
+        ] },
+      { "name": "promo", "label": "Promo", "tags": ["diskon", "label", "tag"],
+        "shapes": [
+          { "tone": "body", "type": "path", "d": "M6 4h4.6Q12 4 13 5l6 6q1 1 0 2l-6 6q-1 1-2 0l-6-6q-1-1-1-2.4V6q0-2 2-2z", "paint": "fill" },
+          { "type": "path", "d": "M6 4h4.6Q12 4 13 5l6 6q1 1 0 2l-6 6q-1 1-2 0l-6-6q-1-1-1-2.4V6q0-2 2-2z" },
+          { "type": "circle", "cx": 8.5, "cy": 8.5, "r": 1.4, "paint": "fill" }
+        ] },
+      { "name": "orders", "label": "Pesanan", "tags": ["daftar", "riwayat", "order"],
+        "shapes": [
+          { "tone": "body", "type": "rect", "x": 5, "y": 4.5, "width": 14, "height": 16.5, "rx": 2, "paint": "fill" },
+          { "type": "path", "d": "M9 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2" },
+          { "type": "rect", "x": 9, "y": 3, "width": 6, "height": 3.5, "rx": 1 },
+          { "type": "path", "d": "M9 11.5h6M9 15.5h4" }
+        ] },
+      { "name": "cart", "label": "Keranjang", "tags": ["troli", "belanja"],
+        "shapes": [
+          { "tone": "body", "type": "path", "d": "M5.9 8h14.6l-1.7 6.3a1.5 1.5 0 0 1-1.5 1.1H8.7a1.5 1.5 0 0 1-1.5-1.2z", "paint": "fill" },
+          { "type": "path", "d": "M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L20.5 8H5.9" },
+          { "type": "circle", "cx": 9, "cy": 19.5, "r": 1.6, "paint": "fill" },
+          { "type": "circle", "cx": 17, "cy": 19.5, "r": 1.6, "paint": "fill" }
+        ] },
+      { "name": "account", "label": "Akun", "tags": ["profil", "user", "pengguna"],
+        "shapes": [
+          { "tone": "body", "type": "circle", "cx": 12, "cy": 8, "r": 4, "paint": "fill" },
+          { "tone": "body", "type": "path", "d": "M5 19a7 6 0 0 1 14 0v.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5z", "paint": "fill" },
+          { "type": "circle", "cx": 12, "cy": 8, "r": 4 },
+          { "type": "path", "d": "M5 19a7 6 0 0 1 14 0v.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5z" }
+        ] }
+    ]
+  }
+}
