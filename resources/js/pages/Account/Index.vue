@@ -123,10 +123,10 @@ const regionLine = (address: Address) =>
         .join(', ') + (address.postal_code ? ` ${address.postal_code}` : '');
 
 const orderStatuses = [
-    { id: 'pending', label: 'Belum Bayar', icon: AwaitingPaymentIcon, color: 'text-orange-600', bg: 'bg-orange-50' },
-    { id: 'processing', label: 'Dikemas', icon: PackingIcon, color: 'text-blue-600', bg: 'bg-blue-50' },
-    { id: 'shipped', label: 'Dikirim', icon: ShippingIcon, color: 'text-purple-600', bg: 'bg-purple-50' },
-    { id: 'completed', label: 'Selesai', icon: CompletedIcon, color: 'text-green-600', bg: 'bg-green-50' },
+    { id: 'pending', label: 'Belum Bayar', icon: AwaitingPaymentIcon, color: 'text-red-600', bg: 'bg-red-50' },
+    { id: 'processing', label: 'Dikemas', icon: PackingIcon, color: 'text-red-600', bg: 'bg-red-50' },
+    { id: 'shipped', label: 'Dikirim', icon: ShippingIcon, color: 'text-red-600', bg: 'bg-red-50' },
+    { id: 'completed', label: 'Selesai', icon: CompletedIcon, color: 'text-red-600', bg: 'bg-red-50' },
 ] as const;
 
 const menuItems = [
