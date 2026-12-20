@@ -148,6 +148,23 @@ class ProductController extends Controller
             'productDetails' => $product->product_details ?? [],
             'specifications' => $product->specifications ?? [],
             'shopee_link' => $product->shopee_link,
+            // Ulasan asli dari Shopee: ditampilkan dengan label sumbernya dan
+            // sengaja tidak masuk rating/reviewCount maupun schema Google
+            'marketplaceReviews' => $product->marketplace_rating_count > 0 ? [
+                'source' => 'Shopee',
+                'rating' => $product->marketplace_rating,
+                'count' => $product->marketplace_rating_count,
+                'url' => $product->shopee_link,
+                'items' => $product->marketplaceReviews()->latest('reviewed_at')->take(30)->get()
+                    ->map(fn ($review) => [
+                        'id' => $review->id,
+                        'user' => $review->reviewer,
+                        'rating' => $review->rating,
+                        'comment' => $review->comment,
+                        'variation' => $review->variation,
+                        'date' => $review->reviewed_at->translatedFormat('d M Y'),
+                    ])->all(),
+            ] : null,
             'reviews' => $ratings->map(function ($rating) {
                 return [
                     'id' => $rating->id,

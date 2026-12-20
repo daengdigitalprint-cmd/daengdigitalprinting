@@ -37,6 +37,8 @@ class Product extends Model
         'digital_download_limit',
         'digital_expires_at',
         'shopee_link',
+        'marketplace_rating',
+        'marketplace_rating_count',
     ];
 
     protected $casts = [
@@ -52,6 +54,8 @@ class Product extends Model
         'product_details' => 'array',
         'specifications' => 'array',
         'digital_expires_at' => 'datetime',
+        'marketplace_rating' => 'float',
+        'marketplace_rating_count' => 'integer',
     ];
 
     protected static function boot()
@@ -199,6 +203,11 @@ class Product extends Model
     public function productLikes()
     {
         return $this->hasMany(ProductLike::class);
+    }
+
+    public function marketplaceReviews()
+    {
+        return $this->hasMany(MarketplaceReview::class);
     }
 
     public function ratings()

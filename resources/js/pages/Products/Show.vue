@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import SEO from '@/components/SEO.vue';
 import ProductCard from '@/components/ProductCard.vue';
+import MarketplaceReviews from '@/components/MarketplaceReviews.vue';
 import {
     Star,
     ShoppingCart,
@@ -49,6 +50,13 @@ interface Product {
     brand: string;
     weight: string;
     shopee_link?: string;
+    marketplaceReviews?: {
+        source: string;
+        rating: number;
+        count: number;
+        url?: string | null;
+        items: Array<{ id: number; user: string; rating: number; comment: string; variation?: string | null; date: string }>;
+    } | null;
     seller: {
         name: string;
         location: string;
@@ -748,7 +756,7 @@ const jsonLd = computed(() => {
                         <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
                             <StarIcon class="w-8 h-8 text-gray-400" />
                         </div>
-                        <p class="text-gray-500 text-sm">Belum ada ulasan untuk produk ini</p>
+                        <p class="text-gray-500 text-sm">Belum ada ulasan dari pembeli website</p>
                         <p class="text-gray-400 text-xs mt-1">Jadilah yang pertama memberikan ulasan!</p>
                     </div>
                     
@@ -791,6 +799,8 @@ const jsonLd = computed(() => {
                             </button>
                         </div>
                     </div>
+
+                    <MarketplaceReviews v-if="product.marketplaceReviews" :reviews="product.marketplaceReviews" class="mt-4" />
                 </div>
             </div>
 
@@ -1065,6 +1075,10 @@ const jsonLd = computed(() => {
                 <div class="bg-white rounded-xl p-8 mt-8">
                     <h3 class="text-2xl font-bold text-gray-900 mb-6">Deskripsi Produk</h3>
                     <div class="text-gray-600 leading-relaxed whitespace-pre-line break-words text-base">{{ product.description }}</div>
+                </div>
+
+                <div v-if="product.marketplaceReviews" class="bg-white rounded-xl p-8 mt-8">
+                    <MarketplaceReviews :reviews="product.marketplaceReviews" :initial="4" />
                 </div>
 
                 <!-- Related Products -->
